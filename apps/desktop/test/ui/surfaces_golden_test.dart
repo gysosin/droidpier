@@ -14,6 +14,7 @@ import 'package:open_android_dex/ui/recovery/recovery_overlay.dart';
 import 'package:open_android_dex/ui/theme/dex_theme.dart';
 import 'package:open_android_dex/ui/widgets/bench_backdrop.dart';
 import 'package:open_android_dex/ui/widgets/link_rail.dart';
+import 'package:open_android_dex/ui/workspace/taskbar.dart';
 
 Future<void> _loadFonts() async {
   const Map<String, List<String>> families = <String, List<String>>{
@@ -134,6 +135,71 @@ void main() {
     await expectLater(
       find.byType(AppDrawer),
       matchesGoldenFile('goldens/apps_dark.png'),
+    );
+  });
+
+  testWidgets('taskbar, mixed session states, dark', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 200));
+    AndroidApplication app(String l) => AndroidApplication(
+      packageName: 'com.example.${l.toLowerCase()}',
+      label: l,
+    );
+    await tester.pumpWidget(
+      _harness(
+        Column(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: <Widget>[
+            Taskbar(
+              windows: <WindowSessionState>[
+                WindowSessionState(
+                  id: '1',
+                  application: app('Maps'),
+                  status: WindowSessionStatus.streaming,
+                  isFocused: true,
+                ),
+                WindowSessionState(
+                  id: '2',
+                  application: app('Spotify'),
+                  status: WindowSessionStatus.starting,
+                ),
+                WindowSessionState(
+                  id: '3',
+                  application: app('WhatsApp'),
+                  status: WindowSessionStatus.reconnecting,
+                ),
+                WindowSessionState(
+                  id: '4',
+                  application: app('Camera'),
+                  status: WindowSessionStatus.failed,
+                ),
+              ],
+              onFocus: (_) {},
+              onClose: (_) {},
+              onOpenDrawer: () {},
+            ),
+            const LinkRailTrace(
+              telemetry: DeviceTelemetry(
+                linkLatency: TelemetryMeasurement(
+                  value: 24,
+                  unit: TelemetryUnit.milliseconds,
+                ),
+                framesPerSecond: TelemetryMeasurement(
+                  value: 60,
+                  unit: TelemetryUnit.framesPerSecond,
+                ),
+              ),
+            ),
+          ],
+        ),
+        DexTheme.dark(),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await expectLater(
+      find.byType(Taskbar),
+      matchesGoldenFile('goldens/taskbar_dark.png'),
     );
   });
 
