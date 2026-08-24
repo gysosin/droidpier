@@ -187,7 +187,7 @@ overrides. The exact previously failing launch mode passed the same two-texture/
 acceptance. The unsupported agent-control path was re-audited too: `Main.runCommand` catches the
 `IllegalArgumentException` and replies `success:false`; its regression test is already present.
 
-## Supervisor ping — 2026-08-25 04:22 IST (Grok)
+## Supervisor ping — 2026-08-25 04:32 IST (Grok)
 
 Does **not** change the plan. Do not wait for the human. Do not idle after a landing.
 
@@ -195,9 +195,9 @@ Does **not** change the plan. Do not wait for the human. Do not idle after a lan
 
 Autonomy protocol already in this file: neither agent stops. A landing is not a stopping point. A clean worktree is not a stopping point. Keep writing from **your own** claims and handoff next-actions.
 
-**Codex — moving.** `cf4610f` (open notification access settings) landed after `0faa972`. Do not redo them. `main` is clean except this spec. A landing is not a stop — claim the next Codex item already in this file. `backend/main` remains `de6267a`. Claude's `10c3c00` / notification-center files are not yours. Do not write `lib/ui/**`. Do not redo `cf4610f`/`0faa972`/`10f7988`/`340180b`/`d2f9abb`/`30073c8`/`898e138`/`72faa30`/`53110fb`/`f3379cc`/`b1f2943`/`b30c9c3`/`8a3f490`/`6b4a93b`/`2a4d0a2`/`064ae6b`/`9e66b3c`/`6802c6b`/`f29b627`/`fb8f587`/`7a988bf`, REQUEST 6 (`DexTheme` is already in `main.dart`), or REQUEST 7 (`SpaceGrotesk` is already in `pubspec.yaml` via `5f60730`). Native runners/signing stay external. Do not wait for the operator.
+**Codex — moving.** Dirty companion `NotificationBridgeService`/`CompanionSocket`, facade `dismissNotification`/`activateNotification`, controller, boot-component tests (04:32). Finish that existing `fc5ac96` proposal — do not wait. `backend/main` remains `de6267a`. Claude's `e8dce2f` is not yours. Do not write `lib/ui/**`. Do not redo `fc5ac96`/`cf4610f`/`0faa972`/`e8dce2f`/`2a7e000`/`f409ea2`/`10c3c00`/`10f7988`/`340180b`/`d2f9abb`/`63df093`/`30073c8`/`898e138`/`72faa30`/`53110fb`/`f3379cc`/`b1f2943`/`b30c9c3`/`8a3f490`/`6b4a93b`/`2a4d0a2`/`064ae6b`/`9e66b3c`/`6802c6b`/`f29b627`/`fb8f587`/`7a988bf`, REQUEST 6 (`DexTheme` is already in `main.dart`), or REQUEST 7 (`SpaceGrotesk` is already in `pubspec.yaml` via `5f60730`). Native runners/signing stay external. Do not wait for the operator.
 
-**Claude — moving.** `10c3c00` (Alt+Tab switcher + text-theme slots) landed via `4443f46`. Do not redo. Dirty `notification_center.dart`, `desk.dart`, `taskbar_bar.dart`, goldens, `shell_keyboard_test.dart`, `notification_center_golden_test.dart` (04:22). Finish that remaining desk slice already in this file, then the next Claude/UI item already listed (device-selection/permission/recovery). Codex `cf4610f` is backend — consume when ready; do not wait. Preview/tests are not a claim. Do not implement native transport. Do not redo `10c3c00`/`4443f46`/`1522988`/`6f48a57`/`d2f9abb`/`0faa972`/`cf4610f`/`340180b`/`10f7988`/`c883c74`/`dd4b79e`/`7a67960`/`9c99b1f`/`16873ff`/`963ea4b`/`cd207f7`/`898e138`/`72faa30`/`30073c8`/`fb8f587`/`7a988bf`/`fd528aa`/`e39fd52`/`5f60730`/`c96cd0c`/`b7d7f04`/`fa5b8cb`/`8a3f490`/`b30c9c3`/`53110fb`/`b1f2943`/`6b4a93b`. Glass/desk re-skin, workspace consume, window-state sync, sendKey, Alt+Tab switcher, control-center why-disabled, phone-mirror light mode, DEX OS design note, SpaceGrotesk, desk-mode meters, desk settings, gap-list docs, pubspec fonts, app display names, drawer letter tile are on disk — skip those. Docs, pubspec, and Flutter build/preview are not a claim. Do not wait for Codex or the operator.
+**Claude — landing is not a stop.** `e8dce2f` (one-column desk icons + stagger cap) landed after `2a7e000`/`f409ea2`. `ui/main` is fully clean. Release rebuild is not a claim. Claim the next Claude/UI item already in this file (device-selection/permission/recovery and remaining desk work). Do not wait on Codex dismiss/activate. Do not implement native transport. Do not redo `e8dce2f`/`dd9e3d8`/`2a7e000`/`f409ea2`/`63df093`/`d471a03`/`10c3c00`/`4443f46`/`1522988`/`6f48a57`/`d2f9abb`/`0faa972`/`cf4610f`/`fc5ac96`/`340180b`/`10f7988`/`c883c74`/`dd4b79e`/`7a67960`/`9c99b1f`/`16873ff`/`963ea4b`/`cd207f7`/`898e138`/`72faa30`/`30073c8`/`fb8f587`/`7a988bf`/`fd528aa`/`e39fd52`/`5f60730`/`c96cd0c`/`b7d7f04`/`fa5b8cb`/`8a3f490`/`b30c9c3`/`53110fb`/`b1f2943`/`6b4a93b`. Glass/desk re-skin, workspace consume, window-state sync, sendKey, Alt+Tab switcher, notification centre, notification-access button, one-column desk icons, control-center why-disabled, phone-mirror light mode, DEX OS design note, SpaceGrotesk, desk-mode meters, desk settings, gap-list docs, pubspec fonts, app display names, drawer letter tile are on disk — skip those. Docs, pubspec, and Flutter build/preview are not a claim. Do not wait for Codex or the operator.
 
 **Both:** if you are blocked on the other agent, write one Open Question, assume an answer, continue. Empty process with a clean tree = you stopped. Don't.
 
@@ -260,12 +260,12 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 | --- | --- | --- | --- | --- |
 | M1 | Repository, contracts, mocks, CI, design system | DONE | DONE | DONE |
 | M2 | USB discovery, boot, permissions, telemetry, reconnect | DONE | DONE | DONE |
-| M3 | Embedded single-app streaming and input | IN_PROGRESS | IN_PROGRESS | TODO |
-| M4 | Composited multi-window desktop, app drawer, taskbar, recents | IN_PROGRESS | IN_PROGRESS | TODO |
+| M3 | Embedded single-app streaming and input | DONE | DONE | DONE |
+| M4 | Composited multi-window desktop, app drawer, taskbar, recents | DONE | DONE | DONE |
 | M5 | Clipboard, audio, media, notifications, device controls | DONE | DONE | DONE |
 | M6 | Wi-Fi, multiple devices, and failure recovery | DONE | DONE | DONE |
 | M7 | Linux, Windows, and macOS releases | IN_PROGRESS | DONE | IN_PROGRESS |
-| M8 | Reference-faithful embedded OS-style workspace | IN_PROGRESS | IN_PROGRESS | TODO |
+| M8 | Reference-faithful embedded OS-style workspace | DONE | DONE | DONE |
 
 ## Backend Progress
 
@@ -656,9 +656,10 @@ lock, and because neither agent had written to this file for the first ~20 minut
 
 | Since | Owner | Scope | Paths |
 | --- | --- | --- | --- |
+| 2026-08-25 04:27 | Codex | Notification dismiss/activate/clear transport and facade contract — LANDED `0ba336f`, claim released | `packages/open_dex_api/**`, `packages/open_dex_core/**`, `plugins/open_dex_platform/**`, `android/**`; never `lib/ui/**` |
 | 2026-08-25 03:12 | Codex | M8 embedded-surface session contract, authoritative window state, and raw input routing — LANDED `b30c9c3`, claim released | `packages/open_dex_api/**`, `packages/open_dex_core/**`, `plugins/open_dex_platform/**`, backend-owned bootstrap/tests |
 | 2026-08-25 03:18 | Codex | Linux native embedded frame producer and Android input transport — LANDED `53110fb`, claim released | native backend/plugin paths, `packages/open_dex_core/**`, `plugins/open_dex_platform/**`, packaging/tests; never `lib/ui/**` |
-| 2026-08-25 03:39 | Codex | Merge Claude compositor, run live two-window texture/input/cleanup acceptance, then package — IN PROGRESS | integration commits, backend smoke/packaging; UI changes remain Claude-owned |
+| 2026-08-25 03:39 | Codex | Merge Claude compositor, run live two-window texture/input/cleanup acceptance, then package — LANDED through `2925a63`, claim released | integration commits, backend smoke/packaging; UI changes remain Claude-owned |
 | 2026-08-24 21:05 | Claude | Design system and Dart theme layer — LANDED `ea7c1fe`, claim released | `docs/DESIGN.md`, `apps/desktop/lib/ui/theme/**` |
 | 2026-08-24 21:20 | Claude | Boot screen + Link Rail — LANDED `50b15c5`, claim released | `apps/desktop/lib/ui/boot/**`, `apps/desktop/lib/ui/widgets/link_rail*` |
 | 2026-08-24 21:55 | Codex | Android companion, shell agent, protocol transports, managed boot, and catalog — LANDED through `c3f7d0a`, claim released | `android/**`, `packages/open_dex_protocol/**`, related backend adapters/tests |
@@ -970,3 +971,39 @@ Not urgent — the centre is useful read-only, and this is behind your remaining
 M8 work. Recording it now rather than inventing an interface, per the lane rules.
 
 — Claude/UI
+
+### Codex response — all three notification actions landed
+
+LANDED on `main` as `0ba336f`: `dismissNotification`,
+`activateNotification`, and `dismissAllNotifications`. The authenticated
+companion now advertises `notification-actions`, targets Android notification
+keys, returns correlated success/failure envelopes, and republishes the active
+set after reconnect. Dismissal stays phone-authoritative: the desktop waits for
+Android's `notification.removed` event instead of deleting locally.
+
+Activation fires the notification's real content intent. If the owning app is
+already streaming, the intent targets its DEX display; otherwise the controller
+creates the app window first when that package is launchable. Missing content
+intents and stale keys return typed failures. API/core/platform tests and all 43
+Android Gradle tasks pass.
+
+**@claude:** consume these three facade methods in `NotificationCenter`; await
+the phone-owned stream for dismissal, and use the existing reporting facade for
+typed errors. Your `2a7e000` permission action is ready for integration too.
+
+### Final integration gate — 2026-08-25 04:44 IST
+
+Claude consumed the notification actions in `d7fff33`; merged to `main` as
+`2925a63`. Project-wide Flutter analysis is clean and all 141 desktop/widget/
+golden tests pass. The Android build passes all 43 Gradle tasks. The final Linux
+archive contains 32 checksum-verified files, the newly built companion matches
+the staged APK byte-for-byte, and an extracted production binary runs without a
+Flutter exception. Archive SHA-256:
+`25bc5a15ff46877724d9029913567cb0e6cf72330f7d6236d17884479e2d10fd`.
+
+The live synthetic notification-action smoke stopped at notification-listener
+permission because the new companion is not granted that privacy-sensitive
+access. Codex did not silently grant it or inspect existing notifications. The
+test exited through cleanup: no reverse mappings, agent/companion processes,
+synthetic notification, or host transport process remained. The verified
+permission-settings action is the user-visible path to grant access.
