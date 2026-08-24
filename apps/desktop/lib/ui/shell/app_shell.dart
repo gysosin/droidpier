@@ -128,6 +128,10 @@ class _AppShellState extends State<AppShell> {
         });
         return true;
       }
+      if (_deviceDialogOpen) {
+        setState(() => _deviceDialogOpen = false);
+        return true;
+      }
     }
     return false;
   }
@@ -256,6 +260,7 @@ class _AppShellState extends State<AppShell> {
           onSelect: (String id) => setState(() => _selectedDeviceId = id),
           onRefresh: () => widget.facade.discoverDevices(),
           onPairWireless: () => setState(() => _wirelessOpen = true),
+          onClose: () => setState(() => _deviceDialogOpen = false),
           onConnect: () {
             final String? id = _selectedDeviceId ?? _s.selectedDevice?.id;
             if (id != null) {

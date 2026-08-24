@@ -131,6 +131,24 @@ void main() {
     await tester.tap(find.text('Phones…'));
     await settle();
     expect(find.text('Choose a phone'), findsOneWidget);
+
+    // And back out of it without connecting — opened from the desk this was a
+    // trap, with no close button and Escape not reaching it.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle();
+    expect(find.text('Choose a phone'), findsNothing);
+
+    await tester.tap(find.byTooltip('Phone controls'));
+    await settle();
+    await tester.tap(find.text('Phones…'));
+    await settle();
+    await tester.tap(find.text('Close'));
+    await settle();
+    expect(
+      find.text('Choose a phone'),
+      findsNothing,
+      reason: 'no screen is a dead end',
+    );
   });
 
   testWidgets('Escape closes the launcher', (WidgetTester tester) async {
