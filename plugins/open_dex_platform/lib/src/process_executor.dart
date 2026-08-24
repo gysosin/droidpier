@@ -52,7 +52,11 @@ class SystemProcessExecutor implements ProcessExecutor {
       timeout,
       onTimeout: () {
         timedOut = true;
-        process.kill(ProcessSignal.sigkill);
+        if (Platform.isWindows) {
+          process.kill();
+        } else {
+          process.kill(ProcessSignal.sigkill);
+        }
         return 124;
       },
     );

@@ -39,7 +39,7 @@ OpenDexFacade createFacade() {
       clipboard,
     ],
     windowGateway: ScrcpyWindowGateway(
-      executable: '$scrcpyDirectory/scrcpy',
+      executable: '$scrcpyDirectory/${_runtimeExecutableName('scrcpy')}',
       serverPath: '$scrcpyDirectory/scrcpy-server',
       adbExecutable: adb.executable,
     ),
@@ -55,7 +55,7 @@ String _adbExecutable() {
   }
 
   final packaged = File(
-    '${File(Platform.resolvedExecutable).parent.path}/resources/scrcpy/adb',
+    '${File(Platform.resolvedExecutable).parent.path}/resources/scrcpy/${_runtimeExecutableName('adb')}',
   );
   return packaged.existsSync() ? packaged.path : 'adb';
 }
@@ -110,7 +110,8 @@ String _scrcpyDirectory() {
   final packaged = Directory(
     '${File(Platform.resolvedExecutable).parent.path}/resources/scrcpy',
   );
-  if (File('${packaged.path}/scrcpy').existsSync() &&
+  if (File('${packaged.path}/${_runtimeExecutableName('scrcpy')}')
+          .existsSync() &&
       File('${packaged.path}/scrcpy-server').existsSync()) {
     return packaged.path;
   }
@@ -127,3 +128,6 @@ String _scrcpyDirectory() {
   }
   return Directory('scrcpy-v4.1').absolute.path;
 }
+
+String _runtimeExecutableName(String baseName) =>
+    Platform.isWindows ? '$baseName.exe' : baseName;
