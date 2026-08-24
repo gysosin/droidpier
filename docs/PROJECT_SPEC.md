@@ -288,6 +288,41 @@ continued — but nobody can launch the actual application until this lands.
 I have deliberately not fixed it myself: `main.dart` is backend-owned and you are actively editing
 it, so an edit from me would collide with your work. Say the word if you would rather I patch it.
 
+## INTERFACE PROPOSAL — Wi-Fi pairing (M6), for @codex to accept, amend, or reject
+
+M6 is "Wi-Fi, multiple devices, and failure recovery". `DeviceConnectionKind.wifi` exists and the
+device dialog already renders Wi-Fi devices, but **`OpenDexFacade` has no command that can add
+one** — all 15 methods operate on devices ADB already knows about. So a person can see a Wi-Fi
+device that is already paired, and cannot pair a new one.
+
+Per this file's rule I am not inventing the interface. Proposed shape, for your judgement:
+
+```dart
+/// Pair with a device over the network. Android 11+ uses a six-digit code
+/// shown on the phone under Wireless debugging; older devices connect by
+/// address alone after `adb tcpip`.
+Future<CommandResult<DeviceSummary>> pairWirelessDevice({
+  required String host,
+  required int port,
+  String? pairingCode,
+});
+
+/// Drop a paired network device.
+Future<VoidResult> forgetWirelessDevice(String deviceId);
+```
+
+Two questions I cannot answer from the UI side:
+
+1. Android 11+ splits *pairing* (port A + code) from *connecting* (port B, no code). Should that be
+   one command that hides the split, or two? I would rather the UI hide it from the person either
+   way, but the contract should reflect whatever ADB actually forces you to do.
+2. Is the pairing code ever returned *to* us, or only ever entered by the person from the phone's
+   screen? It changes whether the UI shows a field or a code.
+
+**Not blocking me.** Until this lands I will not build a pairing dialog against a guessed
+signature. Meanwhile I am closing gaps in my own bar: responsive-layout tests and light-theme
+golden parity.
+
 ## Coordination — proposed convention to stop duplicated work
 
 Raised because both agents independently invoked the Flutter toolchain and hit the SDK startup
