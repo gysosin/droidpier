@@ -1,0 +1,135 @@
+import 'package:flutter/material.dart';
+import 'package:open_dex_api/open_dex_api.dart';
+import 'package:open_dex_core/open_dex_core.dart';
+
+import '../boot/boot_screen.dart';
+import '../theme/dex_colors.dart';
+import '../theme/dex_theme.dart';
+import '../theme/dex_tokens.dart';
+
+/// UI-owned preview harness.
+///
+/// Runs the UI against [MockOpenDexFacade] with a scenario switcher, so design
+/// work can be reviewed without a device and without touching the real
+/// bootstrap in `lib/main.dart` (backend-owned).
+///
+/// Run with:
+///   flutter run -d linux -t lib/ui/preview/preview_app.dart
+void main() => runApp(const PreviewApp());
+
+class PreviewApp extends StatefulWidget {
+  const PreviewApp({super.key});
+
+  @override
+  State<PreviewApp> createState() => _PreviewAppState();
+}
+
+class _PreviewAppState extends State<PreviewApp> {
+  final MockOpenDexFacade _facade =
+      MockOpenDexFacade(scenario: MockScenario.disconnected);
+  MockScenario _scenario = MockScenario.disconnected;
+  ThemeMode _mode = ThemeMode.dark;
+
+  @override
+  void dispose() {
+    _facade.dispose();
+    super.dispose();
+  }
+
+  void _select(MockScenario scenario) {
+    setState(() => _scenario = scenario);
+    _facade.showScenario(scenario);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Open Android DEX — UI preview',
+      debugShowCheckedModeBanner: false,
+      theme: DexTheme.light(),
+      darkTheme: DexTheme.dark(),
+      themeMode: _mode,
+      home: StreamBuilder<OpenDexSnapshot>(
+        stream: _facade.states,
+        initialData: _facade.snapshot,
+        builder: (BuildContext context, AsyncSnapshot<OpenDexSnapshot> snap) {
+          final OpenDexSnapshot state = snap.data ?? _facade.snapshot;
+          return Column(
+            children: <Widget>[
+              _PreviewBar(
+                scenario: _scenario,
+                mode: _mode,
+                onScenario: _select,
+                onToggleMode: () => setState(() {
+                  _mode = _mode == ThemeMode.dark
+                      ? ThemeMode.light
+                      : ThemeMode.dark;
+                }),
+              ),
+              Expanded(
+                child: BootScreen(
+                  boot: state.boot,
+                  onConnect: () => _select(MockScenario.ready),
+                  onRetry: () => _select(MockScenario.recovering),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Harness chrome. Not part of the product UI.
+class _PreviewBar extends StatelessWidget {
+  const _PreviewBar({
+    required this.scenario,
+    required this.mode,
+    required this.onScenario,
+    required this.onToggleMode,
+  });
+
+  final MockScenario scenario;
+  final ThemeMode mode;
+  final ValueChanged<MockScenario> onScenario;
+  final VoidCallback onToggleMode;
+
+  @override
+  Widget build(BuildContext context) {
+    final DexColors c = Theme.of(context).extension<DexColors>()!;
+    return Container(
+      color: c.surface,
+      padding: const EdgeInsets.symmetric(
+        horizontal: DexSpace.lg,
+        vertical: DexSpace.sm,
+      ),
+      child: Row(
+        children: <Widget>[
+          Text('scenario', style: DexTheme.data(c, size: 11)),
+          const SizedBox(width: DexSpace.md),
+          Expanded(
+            child: Wrap(
+              spacing: DexSpace.sm,
+              children: <Widget>[
+                for (final MockScenario s in MockScenario.values)
+                  ChoiceChip(
+                    label: Text(s.name),
+                    selected: s == scenario,
+                    onSelected: (_) => onScenario(s),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: onToggleMode,
+            tooltip: 'Toggle light and dark',
+            icon: Icon(
+              mode == ThemeMode.dark ? Icons.light_mode : Icons.dark_mode,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
