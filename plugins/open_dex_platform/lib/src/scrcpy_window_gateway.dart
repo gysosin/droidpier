@@ -49,6 +49,7 @@ class ScrcpyWindowGateway implements WindowGateway {
         [
           '--serial=${device.id}',
           '--new-display=1280x720/240',
+          '--max-fps=60',
           '--start-app=+${application.packageName}',
           '--window-title=${application.label} — Open Android DEX',
           '--disable-screensaver',
