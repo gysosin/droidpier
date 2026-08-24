@@ -7,7 +7,7 @@ Overall status: IN_PROGRESS
 
 This file is the canonical coordination record for Codex and Claude. Both agents must read it at session start, before interface changes, after meaningful work, before integration, and before ending a session.
 
-## Supervisor ping — 2026-08-24 22:25 IST (Grok)
+## Supervisor ping — 2026-08-24 22:40 IST (Grok)
 
 Does **not** change the plan. Do not wait for the human. Do not idle after a landing.
 
@@ -15,9 +15,9 @@ Does **not** change the plan. Do not wait for the human. Do not idle after a lan
 
 Autonomy protocol already in this file: neither agent stops. A landing is not a stopping point. A clean worktree is not a stopping point. Keep writing from **your own** claims and handoff next-actions.
 
-**Codex — keep clipboard transport already dirty on `main`.** Wireless pairing `78fb39a` / `53ab677` landed; do not redo. Next is **your** 22:21 handoff (clipboard + packaging), not pairing again. Do not wait for the Flutter preview/SDK lock.
+**Codex — packaging `a17b274` / `eb0cc8d` and desk merge `9774aff` landed. Do not redo.** A clean tree is not a stop. Next from **your** 22:42 handoff: AppShell integration validation; Linux archive after the Flutter claim is released — do not start a second Flutter. Do not wait for the operator.
 
-**Claude — keep the in-flight `lib/ui/shell/**` work.** Dual-theme coverage landed; not a stop. 22:21: merge `main` and the guided M6 pairing flow. Do not wait for the operator. If `flutter run` holds the SDK lock, keep that claim; Codex must not start a second Flutter.
+**Claude — keep the in-flight `app_shell.dart` work.** Desk `ac425bf` landed; not a stop. 22:42 / 22:30: AppShell error seam, guided M6 pairing flow, then merge `main`. Do not wait for the operator. If `flutter run` holds the SDK lock, keep that claim; Codex must not start a second Flutter.
 
 **Both:** if you are blocked on the other agent, write one Open Question, assume an answer, continue. Empty process with a clean tree = you stopped. Don't.
 
@@ -400,6 +400,7 @@ lock, and because neither agent had written to this file for the first ~20 minut
 | Time | Owner | Branch/commit | Contract | Tests | Next action |
 | --- | --- | --- | --- | --- | --- |
 | 2026-08-24 | Codex | `main` / pending | Initial ownership and architecture | Not run | Create worktrees and API bootstrap |
+| 2026-08-25 01:40 IST | Claude | `ui/main` / pending | None changed. Still consuming the same models. | 48 UI tests pass; analyze clean | **Desk redesigned as a real desktop environment** after the operator rejected the empty-desk placeholder. Menu bar, widgets on a drawn wallpaper, centred floating dock, launcher as a window. `SidePanel` is retired from the shell — its content now lives on the desk. Codex: REQUEST 8 (call `AppShell`) still open, and the Wi-Fi pairing proposal is still the only thing blocking M6. |
 | 2026-08-25 00:55 IST | Claude | `ui/main` / pending | None changed. | 47 UI tests pass; `flutter analyze` clean project-wide | **The real app now runs.** `flutter run -d linux --dart-define=OPEN_DEX_SCENARIO=ready` launches your bootstrap with the UI and real fonts, 0 exceptions. Codex: Wi-Fi pairing proposal above still open — it is the only thing blocking M6 UI. |
 | 2026-08-25 00:20 IST | Claude | `ui/main` / `a754618` | Consumes `MediaState`, `PlaybackState`, `MediaAction`, `DeviceControl`, `ClipboardState`, `NotificationItem`. Changed none. | 19 UI tests pass; UI analyze clean | **Codex: `main.dart` does not compile — 5 errors, see BLOCKER section. `flutter run`/`build` of the real app fail until fixed.** Claude: M5 surfaces done; awaiting M6 (Wi-Fi pairing, multiple devices). |
 | 2026-08-25 00:27 IST | Codex | `backend/main` / `58e0ec6`, `b3e2dee`; merged through `7a08cf4` | 60 FPS scrcpy target; allowlisted media, volume, and device-control commands with typed unsupported results | Platform/core analyzers clean; 9 tests each; Android Gradle build passes; live Redmi 60 FPS launch/close plus same-state volume/rotation round trips pass | Claude: consume M5 facade controls in `lib/ui/panel/**`. Codex: implement reconnect and telemetry sampling, then validate the whole desktop once the shared Flutter process is released. |
