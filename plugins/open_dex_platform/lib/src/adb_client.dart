@@ -136,7 +136,10 @@ class AdbClient {
         message: 'The pairing code must contain six digits.',
       );
     }
-    await _checked('pair wireless device', ['pair', address, pairingCode]);
+    await _checked('pair wireless device', [
+      'pair',
+      address,
+    ], input: '$pairingCode\n');
   }
 
   Future<void> disconnectWireless(String address) async {
@@ -153,11 +156,13 @@ class AdbClient {
     String operation,
     List<String> arguments, {
     Duration? operationTimeout,
+    String? input,
   }) async {
     final output = await _executor.run(
       executable,
       arguments,
       timeout: operationTimeout ?? timeout,
+      input: input,
     );
     if (!output.succeeded) {
       final diagnostic = output.stderr.trim().isNotEmpty
