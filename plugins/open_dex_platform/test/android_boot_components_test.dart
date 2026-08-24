@@ -117,6 +117,30 @@ void main() {
       expect(component.clipboard.text, 'opt-in text');
     },
   );
+
+  test(
+    'companion notification actions use bounded protocol commands',
+    () async {
+      final companion = _NotificationCompanion();
+
+      await companion.dismiss('notification-key');
+      await companion.activate('notification-key', displayId: 14);
+      await companion.dismissAll();
+
+      expect(companion.requests.map((request) => request.$1), [
+        'notification.dismiss',
+        'notification.activate',
+        'notification.dismissAll',
+      ]);
+      expect(companion.requests[0].$2, {'key': 'notification-key'});
+      expect(companion.requests[1].$2, {
+        'key': 'notification-key',
+        'displayId': 14,
+      });
+      expect(companion.requests[2].$2, isEmpty);
+      await expectLater(companion.dismiss(''), throwsA(isA<BackendFailure>()));
+    },
+  );
 }
 
 class _UnusedExecutor implements ProcessExecutor {
@@ -155,6 +179,32 @@ class _ClipboardAgent extends AgentBootComponent {
       type: responseType,
       timestamp: DateTime.utc(2026, 8, 25),
       data: const {'success': true, 'text': 'opt-in text'},
+    );
+  }
+}
+
+class _NotificationCompanion extends CompanionBootComponent {
+  _NotificationCompanion()
+    : super(
+        adb: AdbClient(executor: _UnusedExecutor()),
+        sessionToken: 'd' * 43,
+        companionApkPath: '/unused',
+      );
+
+  final requests = <(String, Map<String, Object?>)>[];
+
+  @override
+  Future<ProtocolEnvelope> request(
+    String type, {
+    Map<String, Object?> data = const {},
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    requests.add((type, data));
+    return ProtocolEnvelope(
+      id: 'response',
+      type: 'notification.command.result',
+      timestamp: DateTime.utc(2026, 8, 25),
+      data: const {'success': true},
     );
   }
 }

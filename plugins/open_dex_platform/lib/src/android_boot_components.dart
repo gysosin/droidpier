@@ -158,7 +158,8 @@ class AgentBootComponent implements BootComponent {
   }
 }
 
-class CompanionBootComponent implements BootComponent, BackendStateProvider {
+class CompanionBootComponent
+    implements BootComponent, BackendStateProvider, NotificationGateway {
   CompanionBootComponent({
     required this.adb,
     required this.sessionToken,
@@ -206,6 +207,88 @@ class CompanionBootComponent implements BootComponent, BackendStateProvider {
 
   @override
   Stream<BackendStateUpdate> get updates => _updates.stream;
+
+  Future<ProtocolEnvelope> request(
+    String type, {
+    Map<String, Object?> data = const {},
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    final server = _server;
+    if (server == null || !server.isAuthenticated) {
+      throw _notificationFailure(
+        OpenDexErrorCode.connectionFailed,
+        'The Android companion is unavailable.',
+        retryable: true,
+      );
+    }
+    if (!_capabilities.contains('notification-actions')) {
+      throw _notificationFailure(
+        OpenDexErrorCode.capabilityUnavailable,
+        'Notification actions are unavailable on this companion build.',
+      );
+    }
+    final requestId =
+        'request-${DateTime.now().toUtc().microsecondsSinceEpoch.toRadixString(36)}';
+    final response = Completer<ProtocolEnvelope>();
+    final subscription = server.messages.listen((message) {
+      if (message.type == 'notification.command.result' &&
+          message.data['replyTo'] == requestId &&
+          !response.isCompleted) {
+        response.complete(message);
+      }
+    });
+    try {
+      server.send(
+        ProtocolEnvelope(
+          id: requestId,
+          type: type,
+          timestamp: DateTime.now().toUtc(),
+          data: data,
+        ),
+      );
+      final result = await response.future.timeout(timeout);
+      if (result.data['success'] != true) {
+        final unavailable = result.data['error'] == 'unavailable';
+        throw _notificationFailure(
+          unavailable
+              ? OpenDexErrorCode.capabilityUnavailable
+              : OpenDexErrorCode.connectionFailed,
+          unavailable
+              ? 'That notification cannot be opened on the phone.'
+              : 'The notification is no longer available.',
+        );
+      }
+      return result;
+    } on TimeoutException {
+      throw _notificationFailure(
+        OpenDexErrorCode.timeout,
+        'The phone did not answer the notification command in time.',
+        retryable: true,
+      );
+    } finally {
+      await subscription.cancel();
+    }
+  }
+
+  @override
+  Future<void> dismiss(String notificationId) async {
+    _validateNotificationId(notificationId);
+    await request('notification.dismiss', data: {'key': notificationId});
+  }
+
+  @override
+  Future<void> activate(String notificationId, {int? displayId}) async {
+    _validateNotificationId(notificationId);
+    await request(
+      'notification.activate',
+      data: {'key': notificationId, 'displayId': ?displayId},
+    );
+  }
+
+  @override
+  Future<void> dismissAll() async {
+    await request('notification.dismissAll');
+  }
 
   @override
   Future<void> start(DeviceSummary device) async {
@@ -376,6 +459,28 @@ class CompanionBootComponent implements BootComponent, BackendStateProvider {
       timestamp: DateTime.fromMillisecondsSinceEpoch(timestamp).toUtc(),
     );
   }
+
+  static void _validateNotificationId(String notificationId) {
+    if (notificationId.isEmpty || notificationId.length > 4096) {
+      throw _notificationFailure(
+        OpenDexErrorCode.capabilityUnavailable,
+        'That notification identifier is invalid.',
+      );
+    }
+  }
+
+  static BackendFailure _notificationFailure(
+    OpenDexErrorCode code,
+    String message, {
+    bool retryable = false,
+  }) => BackendFailure(
+    OpenDexError(
+      code: code,
+      message: message,
+      retryable: retryable,
+      capability: 'notification-actions',
+    ),
+  );
 }
 
 class ApplicationCatalogBootComponent

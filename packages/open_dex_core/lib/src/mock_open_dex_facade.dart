@@ -421,6 +421,41 @@ class MockOpenDexFacade implements OpenDexFacade {
         );
 
   @override
+  Future<VoidResult> dismissNotification(String notificationId) async {
+    if (!_snapshot.notifications.any((item) => item.id == notificationId)) {
+      return _missingNotification();
+    }
+    _emit(
+      _snapshot.copyWith(
+        notificationStatus: _snapshot.notifications.length == 1
+            ? LoadStatus.empty
+            : LoadStatus.ready,
+        notifications: _snapshot.notifications
+            .where((item) => item.id != notificationId)
+            .toList(),
+      ),
+    );
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<VoidResult> activateNotification(String notificationId) async =>
+      _snapshot.notifications.any((item) => item.id == notificationId)
+      ? const CommandSuccess(null)
+      : _missingNotification();
+
+  @override
+  Future<VoidResult> dismissAllNotifications() async {
+    _emit(
+      _snapshot.copyWith(
+        notificationStatus: LoadStatus.empty,
+        notifications: const [],
+      ),
+    );
+    return const CommandSuccess(null);
+  }
+
+  @override
   Future<VoidResult> pairWirelessDevice({
     required String host,
     required int pairingPort,
@@ -742,5 +777,13 @@ class MockOpenDexFacade implements OpenDexFacade {
       },
     ),
     agentStatus: AgentConnectionStatus.connected,
+  );
+
+  static CommandFailure<void> _missingNotification() => const CommandFailure(
+    OpenDexError(
+      code: OpenDexErrorCode.capabilityUnavailable,
+      message: 'That notification is no longer available.',
+      capability: 'notification-actions',
+    ),
   );
 }

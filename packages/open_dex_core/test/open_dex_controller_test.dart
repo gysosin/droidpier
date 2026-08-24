@@ -442,6 +442,67 @@ void main() {
     expect(permissions.opened, ['notifications']);
   });
 
+  test(
+    'routes notification actions and targets the owning app display',
+    () async {
+      final notifications = FakeNotificationGateway();
+      final windows = FakeWindowGateway();
+      final controller = OpenDexController(
+        deviceGateway: FakeDeviceGateway(),
+        components: [
+          FakeBootComponent('agent'),
+          NotificationStateComponent(),
+          FakeCatalogComponent(),
+        ],
+        windowGateway: windows,
+        notificationGateway: notifications,
+      );
+      addTearDown(controller.dispose);
+      await controller.discoverDevices();
+      await controller.connectSelectedDevice();
+
+      expect(
+        (await controller.dismissNotification('notification-1')).isSuccess,
+        isTrue,
+      );
+      expect(controller.snapshot.notifications, hasLength(1));
+      expect(
+        (await controller.activateNotification('notification-1')).isSuccess,
+        isTrue,
+      );
+      expect(
+        controller.snapshot.windows.single.application.packageName,
+        'com.example.demo',
+      );
+      expect(notifications.dismissed, ['notification-1']);
+      expect(notifications.activated, [('notification-1', 12)]);
+
+      expect((await controller.dismissAllNotifications()).isSuccess, isTrue);
+      expect(notifications.dismissAllCount, 1);
+    },
+  );
+
+  test('rejects a stale notification without contacting Android', () async {
+    final notifications = FakeNotificationGateway();
+    final controller = OpenDexController(
+      deviceGateway: FakeDeviceGateway(),
+      components: [
+        FakeBootComponent('agent'),
+        NotificationStateComponent(),
+        FakeCatalogComponent(),
+      ],
+      notificationGateway: notifications,
+    );
+    addTearDown(controller.dispose);
+    await controller.discoverDevices();
+    await controller.connectSelectedDevice();
+
+    final result = await controller.dismissNotification('stale');
+
+    expect(result, isA<CommandFailure<void>>());
+    expect(notifications.dismissed, isEmpty);
+  });
+
   test('writes clipboard text and toggles sync through its gateway', () async {
     final clipboard = FakeClipboardGateway();
     final controller = OpenDexController(
@@ -534,6 +595,28 @@ class FakeCatalogComponent extends FakeBootComponent
   List<AndroidApplication> get applications => const [
     AndroidApplication(packageName: 'com.example.demo', label: 'Demo'),
   ];
+}
+
+class NotificationStateComponent extends FakeBootComponent
+    implements BackendStateProvider {
+  NotificationStateComponent() : super('companion');
+
+  @override
+  BackendStateUpdate get currentUpdate => BackendStateUpdate(
+    notificationStatus: LoadStatus.ready,
+    notifications: [
+      NotificationItem(
+        id: 'notification-1',
+        packageName: 'com.example.demo',
+        title: 'Demo',
+        body: 'Open me',
+        timestamp: DateTime.utc(2026, 8, 25),
+      ),
+    ],
+  );
+
+  @override
+  Stream<BackendStateUpdate> get updates => const Stream.empty();
 }
 
 class FakeWindowGateway implements WindowGateway {
@@ -648,6 +731,27 @@ class FakePermissionGateway implements PermissionGateway {
 
   @override
   Future<void> openSettings(String capability) async => opened.add(capability);
+}
+
+class FakeNotificationGateway implements NotificationGateway {
+  final dismissed = <String>[];
+  final activated = <(String, int?)>[];
+  int dismissAllCount = 0;
+
+  @override
+  Future<void> dismiss(String notificationId) async {
+    dismissed.add(notificationId);
+  }
+
+  @override
+  Future<void> activate(String notificationId, {int? displayId}) async {
+    activated.add((notificationId, displayId));
+  }
+
+  @override
+  Future<void> dismissAll() async {
+    dismissAllCount++;
+  }
 }
 
 class FakeClipboardGateway implements ClipboardGateway {

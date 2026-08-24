@@ -103,6 +103,18 @@ class ReportingOpenDexFacade implements OpenDexFacade {
       _report(delegate.openPermissionSettings(capability));
 
   @override
+  Future<VoidResult> dismissNotification(String notificationId) =>
+      _report(delegate.dismissNotification(notificationId));
+
+  @override
+  Future<VoidResult> activateNotification(String notificationId) =>
+      _report(delegate.activateNotification(notificationId));
+
+  @override
+  Future<VoidResult> dismissAllNotifications() =>
+      _report(delegate.dismissAllNotifications());
+
+  @override
   Future<VoidResult> reconnect() => _report(delegate.reconnect());
 
   @override

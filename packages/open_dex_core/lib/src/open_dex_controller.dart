@@ -11,6 +11,7 @@ class OpenDexController implements OpenDexFacade {
     WindowGateway? windowGateway,
     DeviceCommandGateway? deviceCommandGateway,
     PermissionGateway? permissionGateway,
+    NotificationGateway? notificationGateway,
     WirelessDeviceGateway? wirelessDeviceGateway,
     ClipboardGateway? clipboardGateway,
     int reconnectAttempts = 3,
@@ -22,6 +23,7 @@ class OpenDexController implements OpenDexFacade {
        _windowGateway = windowGateway,
        _deviceCommandGateway = deviceCommandGateway,
        _permissionGateway = permissionGateway,
+       _notificationGateway = notificationGateway,
        _wirelessDeviceGateway =
            wirelessDeviceGateway ??
            (deviceGateway is WirelessDeviceGateway
@@ -48,6 +50,7 @@ class OpenDexController implements OpenDexFacade {
   final WindowGateway? _windowGateway;
   final DeviceCommandGateway? _deviceCommandGateway;
   final PermissionGateway? _permissionGateway;
+  final NotificationGateway? _notificationGateway;
   final WirelessDeviceGateway? _wirelessDeviceGateway;
   final ClipboardGateway? _clipboardGateway;
   final int _reconnectAttempts;
@@ -719,6 +722,93 @@ class OpenDexController implements OpenDexFacade {
   }
 
   @override
+  Future<VoidResult> dismissNotification(String notificationId) async {
+    final gateway = _notificationGateway;
+    if (gateway == null || !_snapshot.boot.isReady) {
+      return _unsupported('notification-actions');
+    }
+    if (!_snapshot.notifications.any((item) => item.id == notificationId)) {
+      return _missingNotification();
+    }
+    try {
+      await gateway.dismiss(notificationId);
+      return const CommandSuccess(null);
+    } on BackendFailure catch (failure) {
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
+  }
+
+  @override
+  Future<VoidResult> activateNotification(String notificationId) async {
+    final gateway = _notificationGateway;
+    if (gateway == null || !_snapshot.boot.isReady) {
+      return _unsupported('notification-actions');
+    }
+    final matches = _snapshot.notifications.where(
+      (item) => item.id == notificationId,
+    );
+    if (matches.isEmpty) return _missingNotification();
+    final notification = matches.single;
+
+    WindowSessionState? target;
+    final existing = _snapshot.windows.where(
+      (window) =>
+          window.application.packageName == notification.packageName &&
+          window.status == WindowSessionStatus.streaming,
+    );
+    if (existing.isNotEmpty) {
+      target = existing.reduce(
+        (front, candidate) =>
+            candidate.zOrder > front.zOrder ? candidate : front,
+      );
+      if (target.displayState == WindowDisplayState.minimised) {
+        await setWindowDisplayState(target.id, WindowDisplayState.normal);
+      }
+      await raiseWindow(target.id);
+      await focusWindow(target.id);
+    } else {
+      final applications = _snapshot.applications.where(
+        (application) => application.packageName == notification.packageName,
+      );
+      if (applications.isNotEmpty) {
+        final launched = await launchApplication(notification.packageName);
+        if (launched case CommandFailure<String>(:final error)) {
+          return CommandFailure(error);
+        }
+        final sessionId = (launched as CommandSuccess<String>).value;
+        target = _window(sessionId);
+      }
+    }
+
+    try {
+      await gateway.activate(notificationId, displayId: target?.displayId);
+      return const CommandSuccess(null);
+    } on BackendFailure catch (failure) {
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
+  }
+
+  @override
+  Future<VoidResult> dismissAllNotifications() async {
+    final gateway = _notificationGateway;
+    if (gateway == null || !_snapshot.boot.isReady) {
+      return _unsupported('notification-actions');
+    }
+    try {
+      await gateway.dismissAll();
+      return const CommandSuccess(null);
+    } on BackendFailure catch (failure) {
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
+  }
+
+  @override
   Future<VoidResult> reconnect() {
     final active = _activeReconnect;
     if (active != null) return active;
@@ -1160,6 +1250,14 @@ class OpenDexController implements OpenDexFacade {
       code: OpenDexErrorCode.capabilityUnavailable,
       message: 'That application window has closed.',
       capability: 'window-management',
+    ),
+  );
+
+  static CommandFailure<void> _missingNotification() => const CommandFailure(
+    OpenDexError(
+      code: OpenDexErrorCode.capabilityUnavailable,
+      message: 'That notification is no longer available.',
+      capability: 'notification-actions',
     ),
   );
 
