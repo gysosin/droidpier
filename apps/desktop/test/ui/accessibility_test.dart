@@ -295,6 +295,12 @@ void main() {
       await tester.pump();
 
       expect(find.bySemanticsLabel(RegExp('Focus Maps')), findsOneWidget);
+      // Closing a window is right-click only, so the spoken label has to say
+      // so — a screen reader user cannot discover a tooltip.
+      expect(
+        find.bySemanticsLabel(RegExp('right-click to close')),
+        findsWidgets,
+      );
       // A failed window says so to a screen reader, not only by colour.
       expect(
         find.bySemanticsLabel(RegExp('Focus Camera — failed')),

@@ -160,14 +160,18 @@ class _DockItem extends StatelessWidget {
     return Semantics(
       button: true,
       selected: session.isFocused,
-      label: 'Focus ${session.application.label}$status',
+      label:
+          'Focus ${session.application.label}$status, '
+          'right-click to close',
       child: Tooltip(
-        message: '${session.application.label}$status',
+        message: '${session.application.label}$status\nRight-click to close',
         child: HoverLift(
           builder: (BuildContext context, bool hovered) => InkWell(
             onTap: onFocus,
-            // Middle-click closes, as on a desktop taskbar; the launcher's
-            // own list carries an explicit close for anyone who wants one.
+            // Right-click closes, the macOS dock convention. It is the only
+            // way to close a window — the launcher lists installed apps, not
+            // running ones — so the tooltip and the spoken label both say so
+            // rather than leaving it to be discovered.
             onSecondaryTap: onClose,
             borderRadius: BorderRadius.circular(14),
             child: Padding(
