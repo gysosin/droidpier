@@ -7,11 +7,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_dex_api/open_dex_api.dart';
+import 'package:open_android_dex/ui/apps/app_drawer.dart';
 import 'package:open_android_dex/ui/devices/device_selection_dialog.dart';
 import 'package:open_android_dex/ui/permissions/permission_panel.dart';
 import 'package:open_android_dex/ui/recovery/recovery_overlay.dart';
 import 'package:open_android_dex/ui/theme/dex_theme.dart';
 import 'package:open_android_dex/ui/widgets/bench_backdrop.dart';
+import 'package:open_android_dex/ui/widgets/link_rail.dart';
 
 Future<void> _loadFonts() async {
   const Map<String, List<String>> families = <String, List<String>>{
@@ -24,7 +26,8 @@ Future<void> _loadFonts() async {
   };
   // Material's icon font is not loaded in the test binding by default, so
   // icons render as tofu. Load it from the SDK cache so goldens show the truth.
-  final String flutterRoot = Platform.environment['FLUTTER_ROOT'] ??
+  final String flutterRoot =
+      Platform.environment['FLUTTER_ROOT'] ??
       '${Platform.environment['HOME']}/personal_projects/open-android-dex-tools/flutter';
   final File iconFont = File(
     '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
@@ -52,18 +55,87 @@ Future<void> _loadFonts() async {
 }
 
 Widget _harness(Widget child, ThemeData theme) => MaterialApp(
-      theme: theme,
-      debugShowCheckedModeBanner: false,
-      // Surfaces are never seen on bare white: put them on the product ground
-      // so the golden shows what the person actually sees.
-      home: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: BenchBackdrop(child: child),
-      ),
-    );
+  theme: theme,
+  debugShowCheckedModeBanner: false,
+  // Surfaces are never seen on bare white: put them on the product ground
+  // so the golden shows what the person actually sees.
+  home: Scaffold(
+    backgroundColor: Colors.transparent,
+    body: BenchBackdrop(child: child),
+  ),
+);
 
 void main() {
   setUpAll(_loadFonts);
+
+  testWidgets('app drawer with the live trace, dark', (
+    WidgetTester tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1100, 780));
+    const List<String> labels = <String>[
+      'Camera',
+      'Chrome',
+      'Files',
+      'Gallery',
+      'Gmail',
+      'Maps',
+      'Messages',
+      'Phone',
+      'Settings',
+      'Spotify',
+      'WhatsApp',
+      'YouTube',
+    ];
+    await tester.pumpWidget(
+      _harness(
+        Column(
+          children: <Widget>[
+            Expanded(
+              child: AppDrawer(
+                status: LoadStatus.ready,
+                applications: <AndroidApplication>[
+                  for (final String l in labels)
+                    AndroidApplication(
+                      packageName: 'com.example.${l.toLowerCase()}',
+                      label: l,
+                    ),
+                  const AndroidApplication(
+                    packageName: 'com.android.systemui',
+                    label: 'System UI',
+                    isSystemApp: true,
+                  ),
+                ],
+                onLaunch: (_) {},
+                onRefresh: () {},
+              ),
+            ),
+            const LinkRailTrace(
+              telemetry: DeviceTelemetry(
+                linkLatency: TelemetryMeasurement(
+                  value: 24,
+                  unit: TelemetryUnit.milliseconds,
+                ),
+                throughput: TelemetryMeasurement(
+                  value: 1887436,
+                  unit: TelemetryUnit.bytesPerSecond,
+                ),
+                framesPerSecond: TelemetryMeasurement(
+                  value: 60,
+                  unit: TelemetryUnit.framesPerSecond,
+                ),
+              ),
+            ),
+          ],
+        ),
+        DexTheme.dark(),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await expectLater(
+      find.byType(AppDrawer),
+      matchesGoldenFile('goldens/apps_dark.png'),
+    );
+  });
 
   testWidgets('permissions, mixed grants, dark', (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(1000, 860));

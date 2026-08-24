@@ -5,10 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 import 'package:open_dex_core/open_dex_core.dart';
 
+import '../apps/app_drawer.dart';
 import '../boot/boot_screen.dart';
 import '../devices/device_selection_dialog.dart';
 import '../permissions/permission_panel.dart';
 import '../recovery/recovery_overlay.dart';
+import '../widgets/link_rail.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
 import '../theme/dex_tokens.dart';
@@ -115,6 +117,24 @@ class _PreviewAppState extends State<PreviewApp> {
             onRefresh: () => _facade.discoverDevices(),
             onConnect: () => _select(MockScenario.ready),
           ),
+        );
+      case _Surface.apps:
+        return Column(
+          children: <Widget>[
+            Expanded(
+              child: AppDrawer(
+                status: state.applicationStatus,
+                applications: state.applications,
+                onLaunch: (String pkg) => _facade.launchApplication(pkg),
+                onRefresh: () => _facade.discoverDevices(),
+              ),
+            ),
+            // The rail's third state: collapsed to a live trace.
+            LinkRailTrace(
+              telemetry: state.telemetry,
+              live: state.recovery.phase != RecoveryPhase.failed,
+            ),
+          ],
         );
       case _Surface.permissions:
         return PermissionPanel(
@@ -229,4 +249,4 @@ class _PreviewBar extends StatelessWidget {
 }
 
 /// Which product surface the harness is showing.
-enum _Surface { boot, devices, permissions, recovery }
+enum _Surface { boot, devices, apps, permissions, recovery }
