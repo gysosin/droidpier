@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../theme/dex_colors.dart';
 
-/// The bench surface every full-screen view sits on.
+/// The wallpaper — the single ground every full-screen surface sits on.
 ///
-/// Two things only: a cold graphite ground, and one amber phosphor bloom above
-/// the Link Rail. The bloom is the light the instrument casts — it is the
-/// reason the palette is what it is, so it belongs behind the rail rather than
-/// anywhere decorative.
+/// Boot and the desk share it deliberately: when the link comes up the ground
+/// stays put and only the content changes, instead of the whole screen
+/// swapping out from under the person.
+///
+/// Drawn rather than shipped as an image: it stays sharp at any window size,
+/// adds nothing to the bundle, and follows the theme. Deep graphite with two
+/// slow light sources — the amber the instrument casts, and a cold counter-light
+/// so the ground never reads as brown.
 class BenchBackdrop extends StatelessWidget {
   const BenchBackdrop({required this.child, super.key});
 
@@ -15,57 +19,80 @@ class BenchBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[const DexWallpaper(), child],
+    );
+  }
+}
+
+class DexWallpaper extends StatelessWidget {
+  const DexWallpaper({super.key});
+
+  @override
+  Widget build(BuildContext context) {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
 
     return DecoratedBox(
-      decoration: BoxDecoration(color: c.bg),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark
+              ? <Color>[const Color(0xFF0C1017), const Color(0xFF070A0E)]
+              : <Color>[const Color(0xFFF7F9FB), const Color(0xFFEAEEF3)],
+        ),
+      ),
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          // Phosphor bloom. Deliberately off-centre and high, so the rail sits
-          // in the light rather than the light sitting behind the text.
           Positioned(
             top: -260,
-            right: -60,
-            child: IgnorePointer(
-              child: Container(
-                width: 860,
-                height: 760,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: <Color>[
-                      c.signal.withValues(alpha: isDark ? 0.16 : 0.09),
-                      c.signal.withValues(alpha: 0.0),
-                    ],
-                  ),
-                ),
-              ),
+            right: -160,
+            child: _Glow(
+              color: c.signal,
+              alpha: isDark ? 0.13 : 0.09,
+              size: 820,
             ),
           ),
-          // A cold counter-light, so the ground does not read as brown.
           Positioned(
-            left: -300,
             bottom: -300,
-            child: IgnorePointer(
-              child: Container(
-                width: 640,
-                height: 640,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: <Color>[
-                      c.trace.withValues(alpha: isDark ? 0.07 : 0.05),
-                      c.trace.withValues(alpha: 0.0),
-                    ],
-                  ),
-                ),
-              ),
+            left: -220,
+            child: _Glow(
+              color: c.trace,
+              alpha: isDark ? 0.09 : 0.07,
+              size: 760,
             ),
           ),
-          child,
         ],
+      ),
+    );
+  }
+}
+
+class _Glow extends StatelessWidget {
+  const _Glow({required this.color, required this.alpha, required this.size});
+
+  final Color color;
+  final double alpha;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: <Color>[
+              color.withValues(alpha: alpha),
+              color.withValues(alpha: 0),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -8,8 +8,8 @@ import '../devices/device_selection_dialog.dart';
 import '../permissions/permission_panel.dart';
 import '../recovery/recovery_overlay.dart';
 import '../shell/app_shell.dart';
-import '../workspace/taskbar.dart';
 import '../widgets/link_rail.dart';
+import '../wireless/wireless_pairing_dialog.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
 import '../theme/dex_tokens.dart';
@@ -70,7 +70,16 @@ class _PreviewAppState extends State<PreviewApp> {
             selectedId: _selectedDeviceId ?? state.selectedDevice?.id,
             onSelect: (String id) => setState(() => _selectedDeviceId = id),
             onRefresh: () => _facade.discoverDevices(),
+            onPairWireless: () => setState(() => _surface = _Surface.wireless),
             onConnect: () => _select(MockScenario.ready),
+          ),
+        );
+      case _Surface.wireless:
+        return Center(
+          child: WirelessPairingDialog.forFacade(
+            facade: _facade,
+            devices: state.devices,
+            onClose: () => setState(() => _surface = _Surface.devices),
           ),
         );
       case _Surface.apps:
@@ -83,12 +92,6 @@ class _PreviewAppState extends State<PreviewApp> {
                 onLaunch: (String pkg) => _facade.launchApplication(pkg),
                 onRefresh: () => _facade.discoverDevices(),
               ),
-            ),
-            Taskbar(
-              windows: state.windows,
-              onFocus: (String id) => _facade.focusWindow(id),
-              onClose: (String id) => _facade.closeWindow(id),
-              onOpenDrawer: () {},
             ),
             // The rail's third state: collapsed to a live trace.
             LinkRailTrace(
@@ -210,4 +213,4 @@ class _PreviewBar extends StatelessWidget {
 }
 
 /// Which product surface the harness is showing.
-enum _Surface { desktop, boot, devices, apps, permissions, recovery }
+enum _Surface { desktop, boot, devices, wireless, apps, permissions, recovery }

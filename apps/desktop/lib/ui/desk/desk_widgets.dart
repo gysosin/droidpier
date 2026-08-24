@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
 import '../motion/dex_motion.dart';
-import '../panel/notifications_list.dart';
+import '../util/relative_time.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
 import '../theme/dex_tokens.dart';
@@ -423,7 +423,7 @@ class NotificationsWidget extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    NotificationsList.age(n.timestamp, now),
+                                    relativeAge(n.timestamp, now),
                                     style: DexTheme.data(c, size: 9),
                                   ),
                                 ],

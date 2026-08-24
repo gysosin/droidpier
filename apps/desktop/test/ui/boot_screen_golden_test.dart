@@ -69,7 +69,13 @@ void main() {
   testWidgets('boot screen, connecting, dark', (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 800));
     await tester.pumpWidget(_harness(connecting, DexTheme.dark()));
-    await tester.pump(const Duration(milliseconds: 300));
+    // Entrance staggers with Future.delayed, which resolves *during* a pump,
+    // so the controller only advances on the frame after. One pump leaves the
+    // screen at opacity 0 — and --update-goldens will happily baseline that.
+    await tester.pump();
+    for (int i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
     await expectLater(
       find.byType(BootScreen),
       matchesGoldenFile('goldens/boot_connecting_dark.png'),
@@ -79,7 +85,13 @@ void main() {
   testWidgets('boot screen, connecting, light', (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 800));
     await tester.pumpWidget(_harness(connecting, DexTheme.light()));
-    await tester.pump(const Duration(milliseconds: 300));
+    // Entrance staggers with Future.delayed, which resolves *during* a pump,
+    // so the controller only advances on the frame after. One pump leaves the
+    // screen at opacity 0 — and --update-goldens will happily baseline that.
+    await tester.pump();
+    for (int i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
     await expectLater(
       find.byType(BootScreen),
       matchesGoldenFile('goldens/boot_connecting_light.png'),

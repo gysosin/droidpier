@@ -19,6 +19,7 @@ class DeviceSelectionDialog extends StatelessWidget {
     required this.onSelect,
     required this.onRefresh,
     required this.onConnect,
+    this.onPairWireless,
     super.key,
   });
 
@@ -28,6 +29,10 @@ class DeviceSelectionDialog extends StatelessWidget {
   final ValueChanged<String> onSelect;
   final VoidCallback onRefresh;
   final VoidCallback onConnect;
+
+  /// Opens the guided Wi-Fi flow. Absent where there is nothing to open it
+  /// over, such as a golden harness rendering the list on its own.
+  final VoidCallback? onPairWireless;
 
   @override
   Widget build(BuildContext context) {
@@ -52,19 +57,35 @@ class DeviceSelectionDialog extends StatelessWidget {
               const SizedBox(height: DexSpace.lg),
               Flexible(child: _body(context, c, t)),
               const SizedBox(height: DexSpace.lg),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: <Widget>[
-                  OutlinedButton(
-                    onPressed: onRefresh,
-                    child: const Text('Look again'),
-                  ),
-                  const SizedBox(width: DexSpace.sm),
-                  FilledButton(
-                    onPressed: _canConnect ? onConnect : null,
-                    child: const Text('Connect'),
-                  ),
-                ],
+              // Wrapped rather than a fixed row: three controls plus a long
+              // localised label do not fit a 520 px dialog at every text
+              // scale, and a clipped action is an unusable one.
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: DexSpace.sm,
+                  runSpacing: DexSpace.sm,
+                  children: <Widget>[
+                    // A phone that is not on the list yet is the one case
+                    // this dialog cannot answer by itself, so the way out of
+                    // it sits beside the actions that assume the phone is
+                    // already there.
+                    if (onPairWireless != null)
+                      TextButton(
+                        onPressed: onPairWireless,
+                        child: const Text('Pair over Wi-Fi'),
+                      ),
+                    OutlinedButton(
+                      onPressed: onRefresh,
+                      child: const Text('Look again'),
+                    ),
+                    FilledButton(
+                      onPressed: _canConnect ? onConnect : null,
+                      child: const Text('Connect'),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
