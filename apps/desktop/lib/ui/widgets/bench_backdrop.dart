@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/dex_colors.dart';
+import '../theme/glass.dart';
 
 /// The wallpaper — the single ground every full-screen surface sits on.
 ///
@@ -9,9 +10,9 @@ import '../theme/dex_colors.dart';
 /// swapping out from under the person.
 ///
 /// Drawn rather than shipped as an image: it stays sharp at any window size,
-/// adds nothing to the bundle, and follows the theme. Deep graphite with two
-/// slow light sources — the amber the instrument casts, and a cold counter-light
-/// so the ground never reads as brown.
+/// adds nothing to the bundle, and follows the theme. Blue falling through
+/// indigo to violet, after the DEX OS reference, lit from the top-right and
+/// darkened toward the taskbar.
 class BenchBackdrop extends StatelessWidget {
   const BenchBackdrop({required this.child, super.key});
 
@@ -31,75 +32,14 @@ class DexWallpaper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final DexColors c = Theme.of(context).extension<DexColors>()!;
-    final bool isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isDark
-              ? <Color>[const Color(0xFF0C1017), const Color(0xFF070A0E)]
-              : <Color>[const Color(0xFFF7F9FB), const Color(0xFFEAEEF3)],
-        ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          Positioned(
-            top: -260,
-            right: -160,
-            child: _Glow(
-              color: c.signal,
-              alpha: isDark ? 0.13 : 0.09,
-              size: 820,
-            ),
-          ),
-          Positioned(
-            bottom: -300,
-            left: -220,
-            child: _Glow(
-              color: c.trace,
-              alpha: isDark ? 0.09 : 0.07,
-              size: 760,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Glow extends StatelessWidget {
-  const _Glow({required this.color, required this.alpha, required this.size});
-
-  final Color color;
-  final double alpha;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: <Color>[
-              color.withValues(alpha: alpha),
-              color.withValues(alpha: 0),
-            ],
-          ),
-        ),
-      ),
-    );
+    // The gradient, bloom and vignette all live in [DeskWallpaper] so the
+    // phone mirror can paint the same ground at a different size.
+    return const DeskWallpaper(child: SizedBox.expand());
   }
 }
 
 /// The product mark: a link between two bodies. Drawn, not an icon font, so it
-/// carries the same amber-signal semantics as the rail.
+/// carries the same signal semantics as the rest of the chrome.
 class DexMark extends StatelessWidget {
   const DexMark({this.size = 28, super.key});
 

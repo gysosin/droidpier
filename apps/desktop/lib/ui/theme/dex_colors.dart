@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 /// widgets read roles rather than raw values: `Theme.of(context).extension<DexColors>()!`.
 ///
 /// Two roles are reserved and must not be used decoratively:
-///   * [signal] — link state and the primary action. Amber phosphor.
-///   * [trace]  — telemetry and data only. Teal.
+///   * [signal] — link state and the primary action. Blue.
+///   * [trace]  — telemetry and data only. Emerald.
 @immutable
 class DexColors extends ThemeExtension<DexColors> {
   const DexColors({
@@ -20,8 +20,9 @@ class DexColors extends ThemeExtension<DexColors> {
     required this.fault,
   });
 
-  /// Window ground. Cold graphite in dark, cool paper in light — never pure
-  /// black and never cream.
+  /// Window ground. Deep navy in dark, cool paper in light — never pure
+  /// black and never cream. The desk paints a wallpaper over this; the
+  /// value shows through only where glass is stacked deeply.
   final Color bg;
 
   /// Panels, drawer, taskbar.
@@ -39,7 +40,7 @@ class DexColors extends ThemeExtension<DexColors> {
   /// Secondary text, disabled states, captions.
   final Color muted;
 
-  /// Live link, primary action, focus ring.
+  /// Live link, primary action, focus ring. Blue, from the reference accent.
   final Color signal;
 
   /// Telemetry, throughput, charts.
@@ -48,28 +49,44 @@ class DexColors extends ThemeExtension<DexColors> {
   /// Errors and destructive actions.
   final Color fault;
 
+  /// Values are taken from the DEX OS reference the operator selected, not
+  /// invented: ground `#0B1120`, text `#F8FAFC`, and the accent family
+  /// blue-400 `#60A5FA` / emerald-400 `#34D399` / cyan `#22D3EE` that the
+  /// reference uses for links, telemetry and live state respectively.
+  ///
+  /// The reference is a glass design: most panels are white at 5–15% over a
+  /// blue-violet wallpaper rather than a flat fill. Those values live in
+  /// [DexGlass]; what follows is the opaque substrate underneath, used where
+  /// blur is unavailable or would cost too much (dense lists, goldens).
   static const DexColors dark = DexColors(
-    bg: Color(0xFF0A0E13),
-    surface: Color(0xFF111823),
-    raised: Color(0xFF18212E),
-    line: Color(0xFF243040),
-    text: Color(0xFFDCE5EE),
-    muted: Color(0xFF8494A6),
-    signal: Color(0xFFF0A93C),
-    trace: Color(0xFF3FBFB0),
-    fault: Color(0xFFE85D4E),
+    bg: Color(0xFF0B1120),
+    surface: Color(0xFF0F172A),
+    raised: Color(0xFF1E293B),
+    line: Color(0xFF334155),
+    text: Color(0xFFF8FAFC),
+    muted: Color(0xFF94A3B8),
+    signal: Color(0xFF60A5FA),
+    trace: Color(0xFF34D399),
+    fault: Color(0xFFFB7185),
   );
 
+  /// The reference ships dark only. Light is derived rather than borrowed, and
+  /// it stays in the same blue family instead of falling back to warm paper —
+  /// a warm light mode beside this dark mode would read as two products.
+  ///
+  /// Every accent darkens: blue-400 measures about 2.3:1 on light paper, which
+  /// no amount of taste makes readable. `signal` becomes blue-700, `trace`
+  /// emerald-700, `fault` rose-700, and `muted` slate-600 at roughly 7:1.
   static const DexColors light = DexColors(
-    bg: Color(0xFFF4F6F8),
+    bg: Color(0xFFEEF2FB),
     surface: Color(0xFFFFFFFF),
-    raised: Color(0xFFEDF1F5),
-    line: Color(0xFFD3DBE3),
-    text: Color(0xFF0A0E13),
-    muted: Color(0xFF5B6875),
-    signal: Color(0xFF9A5B06),
-    trace: Color(0xFF0E7C70),
-    fault: Color(0xFFB3372A),
+    raised: Color(0xFFF8FAFC),
+    line: Color(0xFFCBD5E1),
+    text: Color(0xFF0F172A),
+    muted: Color(0xFF475569),
+    signal: Color(0xFF1D4ED8),
+    trace: Color(0xFF047857),
+    fault: Color(0xFFBE123C),
   );
 
   @override

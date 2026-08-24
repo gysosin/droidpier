@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'dex_colors.dart';
+import 'dex_glass.dart';
 import 'dex_tokens.dart';
 
 /// Assembles [ThemeData] for Open Android DEX from the design tokens.
@@ -8,11 +9,13 @@ import 'dex_tokens.dart';
 /// Both brightnesses are first-class: the light theme is a full parity
 /// translation, not a washed-out dark theme.
 abstract final class DexTheme {
-  static ThemeData dark() => _build(Brightness.dark, DexColors.dark);
+  static ThemeData dark() =>
+      _build(Brightness.dark, DexColors.dark, DexGlass.dark);
 
-  static ThemeData light() => _build(Brightness.light, DexColors.light);
+  static ThemeData light() =>
+      _build(Brightness.light, DexColors.light, DexGlass.light);
 
-  static ThemeData _build(Brightness brightness, DexColors c) {
+  static ThemeData _build(Brightness brightness, DexColors c, DexGlass g) {
     final ColorScheme scheme = ColorScheme(
       brightness: brightness,
       primary: c.signal,
@@ -32,7 +35,7 @@ abstract final class DexTheme {
       scaffoldBackgroundColor: c.bg,
       canvasColor: c.surface,
       dividerColor: c.line,
-      extensions: <ThemeExtension<dynamic>>[c],
+      extensions: <ThemeExtension<dynamic>>[c, g],
       textTheme: _textTheme(c),
       dividerTheme: DividerThemeData(
         color: c.line,

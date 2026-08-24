@@ -255,15 +255,23 @@ class _Transport extends StatelessWidget {
   }
 }
 
-/// Phone status: battery and the radios, at a glance.
+/// Desk mode — what the phone is doing as a machine.
+///
+/// The reference shows battery, memory, CPU and storage as labelled meters with
+/// a device identity line beneath. `DeviceTelemetry` carries only battery
+/// today, so the other three are omitted rather than faked: a meter showing a
+/// made-up number is worse than no meter, and the contract request for them is
+/// filed in `docs/PROJECT_SPEC.md`.
 class PhoneWidget extends StatelessWidget {
   const PhoneWidget({
     required this.telemetry,
+    this.device,
     this.recessive = false,
     super.key,
   });
 
   final DeviceTelemetry telemetry;
+  final DeviceSummary? device;
   final bool recessive;
 
   @override
@@ -273,53 +281,116 @@ class PhoneWidget extends StatelessWidget {
     final bool low = (pct ?? 100) <= 15 && !telemetry.charging;
 
     return DeskCard(
-      label: 'Phone',
+      label: 'Desk mode',
+      size: DeskCardSize.medium,
       recessive: recessive,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              if (telemetry.charging)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Icon(Icons.bolt, size: 18, color: c.signal),
-                ),
-              SwapText(
-                pct == null ? '—' : '$pct%',
-                style: TextStyle(
-                  fontFamily: DexType.display,
-                  fontFamilyFallback: DexType.displayFallback,
-                  fontSize: 30,
-                  fontWeight: FontWeight.w600,
-                  height: 1.1,
-                  color: low ? c.fault : c.text,
-                ),
-              ),
-            ],
+          _Meter(
+            label: 'Battery',
+            value: pct == null ? null : pct / 100,
+            reading: pct == null
+                ? '—'
+                : '$pct%${telemetry.charging ? ' · charging' : ''}',
+            colors: c,
+            alarming: low,
           ),
           const SizedBox(height: DexSpace.sm),
-          Wrap(
-            spacing: DexSpace.md,
-            runSpacing: DexSpace.xs,
+          Row(
             children: <Widget>[
               _Radio(on: telemetry.wifiEnabled, icon: Icons.wifi, colors: c),
+              const SizedBox(width: DexSpace.md),
               _Radio(
                 on: telemetry.bluetoothEnabled,
                 icon: Icons.bluetooth,
                 colors: c,
               ),
+              const SizedBox(width: DexSpace.md),
               _Radio(
                 on: telemetry.airplaneMode,
                 icon: Icons.airplanemode_active,
                 colors: c,
               ),
+              const Spacer(),
+              if (telemetry.linkLatency != null)
+                Text(
+                  '${telemetry.linkLatency!.value.round()} ms',
+                  style: DexTheme.data(c, size: 10),
+                ),
             ],
           ),
+          if (device != null) ...<Widget>[
+            const SizedBox(height: DexSpace.sm),
+            Text(
+              <String>[
+                device!.name,
+                if (device!.androidVersion != null)
+                  'Android ${device!.androidVersion}',
+                device!.connectionKind == DeviceConnectionKind.usb
+                    ? 'USB'
+                    : 'Wi-Fi',
+              ].join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DexTheme.data(c, size: 10),
+            ),
+          ],
         ],
       ),
+    );
+  }
+}
+
+/// One labelled meter. A null value renders the track without a fill and reads
+/// "—", because a meter that invents a number is worse than an empty one.
+class _Meter extends StatelessWidget {
+  const _Meter({
+    required this.label,
+    required this.value,
+    required this.reading,
+    required this.colors,
+    this.alarming = false,
+  });
+
+  final String label;
+  final double? value;
+  final String reading;
+  final DexColors colors;
+  final bool alarming;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color tint = alarming ? colors.fault : colors.signal;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Text(label, style: Theme.of(context).textTheme.labelSmall),
+            const Spacer(),
+            Text(reading, style: DexTheme.data(colors, size: 10)),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(2),
+          child: SizedBox(
+            height: 4,
+            child: Stack(
+              children: <Widget>[
+                Positioned.fill(child: ColoredBox(color: colors.line)),
+                if (value != null)
+                  FractionallySizedBox(
+                    widthFactor: value!.clamp(0.0, 1.0),
+                    child: ColoredBox(color: tint),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

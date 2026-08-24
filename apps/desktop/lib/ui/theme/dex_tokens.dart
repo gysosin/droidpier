@@ -15,11 +15,24 @@ abstract final class DexSpace {
   static const double xxxl = 48;
 }
 
-/// Restrained radii — no pills, no zero-radius brutalism.
+/// Soft radii, from the DEX OS reference's Tailwind scale: `rounded-lg` 8,
+/// `rounded-xl` 12, `rounded-2xl` 16. Glass at a tight radius reads as a sheet
+/// of plastic; the softness is doing real work here, not decoration.
 abstract final class DexRadius {
-  static const double control = 4;
-  static const double card = 8;
-  static const double dialog = 12;
+  /// Chips, small icon buttons, inline controls. `rounded-lg`.
+  static const double control = 8;
+
+  /// Rows, list items, buttons. `rounded-xl`.
+  static const double card = 12;
+
+  /// Dialogs and menus. `rounded-2xl`.
+  static const double dialog = 16;
+
+  /// Panels and windows — the taskbar, widgets, the app drawer, window frames.
+  static const double panel = 16;
+
+  /// Fully round. Status dots, the gesture pill, toggle tracks.
+  static const double pill = 999;
 }
 
 /// Elevation is a luminance step plus a hairline, never a drop shadow.
@@ -61,10 +74,13 @@ abstract final class DexHit {
   static const double primary = 44;
 }
 
-/// Font families. Data is monospace because serials, ports, and telemetry are
+/// Font families.
+///
+/// Space Grotesk and IBM Plex Mono are the Meridian Desk reference's own
+/// pairing. Data stays monospace because serials, ports and telemetry are
 /// machine values and must read as such.
 abstract final class DexType {
-  static const String display = 'InstrumentSans';
+  static const String display = 'SpaceGrotesk';
   static const String body = 'PublicSans';
   static const String data = 'IBMPlexMono';
 

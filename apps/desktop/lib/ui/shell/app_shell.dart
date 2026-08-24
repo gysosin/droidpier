@@ -7,12 +7,15 @@ import 'package:open_dex_api/open_dex_api.dart';
 import '../apps/app_drawer.dart';
 import '../boot/boot_screen.dart';
 import '../desk/desk.dart';
+import '../theme/dex_colors.dart';
 import '../devices/device_selection_dialog.dart';
 import '../permissions/permission_panel.dart';
 import '../recovery/recovery_overlay.dart';
-import '../theme/dex_colors.dart';
+import '../settings/desk_settings.dart';
 import '../theme/dex_tokens.dart';
 import '../widgets/link_rail.dart';
+import '../workspace/window_model.dart';
+import '../workspace/workspace.dart';
 import '../wireless/wireless_pairing_dialog.dart';
 
 /// The whole product, composed.
@@ -33,16 +36,28 @@ import '../wireless/wireless_pairing_dialog.dart';
 /// Streamed apps are external OS windows owned by scrcpy, so the workspace is
 /// deliberately empty: this app frames and drives those windows, it does not
 /// draw them.
+void _ignoreTheme(ThemeMode _) {}
+
 class AppShell extends StatefulWidget {
   const AppShell({
     required this.snapshot,
     required this.facade,
     this.now,
+    this.themeMode = ThemeMode.dark,
+    this.onThemeChanged = _ignoreTheme,
     super.key,
   });
 
   final OpenDexSnapshot snapshot;
   final OpenDexFacade facade;
+
+  /// The app's theme mode and its setter.
+  ///
+  /// Owned by whoever builds the `MaterialApp` — the bootstrap in the product,
+  /// the harness in tests — because the shell sits inside it and cannot change
+  /// it from within.
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeChanged;
 
   /// Fixed clock, for tests only.
   ///
@@ -57,6 +72,17 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  /// Workspace state the contract does not carry yet.
+  ///
+  /// Held here only until the M8 contract request in `docs/PROJECT_SPEC.md`
+  /// lands. When it does this map disappears and the values come from the
+  /// snapshot — the widgets below already read it as if it were remote, so the
+  /// swap is mechanical.
+  final Map<String, WorkspaceWindow> _workspace = <String, WorkspaceWindow>{};
+  int _nextZ = 1;
+
+  bool _settingsOpen = false;
+  bool _snapEnabled = true;
   bool _drawerOpen = false;
   bool _permissionsOpen = false;
   bool _deviceDialogOpen = false;
@@ -91,6 +117,122 @@ class _AppShellState extends State<AppShell> {
   /// The time the desk should display.
   DateTime get _now => widget.now ?? _tick;
 
+  /// Reconciles the local workspace with the sessions the backend reports.
+  ///
+  /// Sessions are the backend's; geometry and z-order are ours for now. A new
+  /// session gets cascaded geometry so two windows opened in a row are both
+  /// visible, which M8 requires.
+  List<WorkspaceWindow> _windows(BuildContext context) {
+    final Size approx = MediaQuery.sizeOf(context);
+
+    for (final WindowSessionState session in _s.windows) {
+      final WorkspaceWindow? existing = _workspace[session.id];
+      if (existing == null) {
+        _workspace[session.id] = WorkspaceWindow(
+          session: session,
+          geometry: cascadeGeometry(_workspace.length, approx),
+          zOrder: _nextZ++,
+          // The backend's real texture, or null. The shell used to hand every
+          // window a mock panel here, which meant the shipped app rendered
+          // "mock frame surface" where the Android app should have been.
+          surface: session.surface,
+        );
+      } else {
+        _workspace[session.id] = existing.copyWith(session: session);
+      }
+    }
+    _workspace.removeWhere(
+      (String id, _) => !_s.windows.any((WindowSessionState w) => w.id == id),
+    );
+    return _workspace.values.toList();
+  }
+
+  /// Alt+Tab: focus the next window and raise it.
+  ///
+  /// Cycles in z-order rather than creation order, which is what makes repeated
+  /// presses feel like "the window behind this one" instead of an arbitrary
+  /// list. Minimised windows are skipped — Alt+Tab to something invisible would
+  /// look like nothing happened.
+  void _cycleFocus() {
+    final List<WorkspaceWindow> open =
+        _workspace.values
+            .where(
+              (WorkspaceWindow w) =>
+                  !w.isMinimised &&
+                  w.session.status != WindowSessionStatus.closed,
+            )
+            .toList()
+          ..sort(
+            (WorkspaceWindow a, WorkspaceWindow b) =>
+                a.zOrder.compareTo(b.zOrder),
+          );
+    if (open.length < 2) {
+      return;
+    }
+    // The one directly beneath the top window.
+    final WorkspaceWindow next = open[open.length - 2];
+    setState(() {
+      _workspace[next.id] = next.copyWith(zOrder: _nextZ++);
+    });
+    widget.facade.focusWindow(next.id);
+  }
+
+  /// Dock click. A minimised window is restored first: focusing a window that
+  /// is not on screen changes nothing the person can see, which is exactly how
+  /// the minimise/restore round trip was broken.
+  void _focusOrRestore(String id) {
+    final WorkspaceWindow? w = _workspace[id];
+    if (w != null && w.isMinimised) {
+      setState(() {
+        _workspace[id] = w.copyWith(
+          displayState: WindowDisplayState.normal,
+          zOrder: _nextZ++,
+        );
+      });
+    }
+    widget.facade.focusWindow(id);
+  }
+
+  WorkspaceIntents get _intents => WorkspaceIntents(
+    focus: (String id) => widget.facade.focusWindow(id),
+    // Each of these does two things: update locally so the window answers the
+    // pointer in the same frame, and tell the backend so the thing it owns —
+    // the actual stream, and the external window while one still exists —
+    // follows. Local-only was the old behaviour and it meant dragging a window
+    // moved our chrome while the app stayed where it was.
+    raise: (String id) {
+      setState(() {
+        final WorkspaceWindow? w = _workspace[id];
+        if (w != null) {
+          _workspace[id] = w.copyWith(zOrder: _nextZ++);
+        }
+      });
+      unawaited(widget.facade.raiseWindow(id));
+    },
+    move: (String id, WindowGeometry g) {
+      setState(() {
+        final WorkspaceWindow? w = _workspace[id];
+        if (w != null) {
+          _workspace[id] = w.copyWith(geometry: g);
+        }
+      });
+      unawaited(widget.facade.moveWindow(id, g));
+    },
+    setDisplayState: (String id, WindowDisplayState state) {
+      setState(() {
+        final WorkspaceWindow? w = _workspace[id];
+        if (w != null) {
+          _workspace[id] = w.copyWith(displayState: state);
+        }
+      });
+      unawaited(widget.facade.setWindowDisplayState(id, state));
+    },
+    close: (String id) => widget.facade.closeWindow(id),
+    retry: (String id) => widget.facade.focusWindow(id),
+    sendPointer: (String id, WindowPointerSample sample) =>
+        unawaited(widget.facade.sendPointer(id, sample)),
+  );
+
   @override
   void dispose() {
     _clock?.cancel();
@@ -114,6 +256,11 @@ class _AppShellState extends State<AppShell> {
       _toggleDrawer();
       return true;
     }
+    if (HardwareKeyboard.instance.isAltPressed &&
+        event.logicalKey == LogicalKeyboardKey.tab) {
+      _cycleFocus();
+      return true;
+    }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       // Innermost surface first: the pairing dialog stacks over the phone
       // list, so Escape peels one layer rather than closing both.
@@ -121,10 +268,11 @@ class _AppShellState extends State<AppShell> {
         setState(() => _wirelessOpen = false);
         return true;
       }
-      if (_drawerOpen || _permissionsOpen) {
+      if (_drawerOpen || _permissionsOpen || _settingsOpen) {
         setState(() {
           _drawerOpen = false;
           _permissionsOpen = false;
+          _settingsOpen = false;
         });
         return true;
       }
@@ -198,21 +346,37 @@ class _AppShellState extends State<AppShell> {
     return Column(
       children: <Widget>[
         Expanded(
-          child: Desk(
-            snapshot: _s,
-            now: _now,
-            onOpenLauncher: _toggleDrawer,
-            onMediaAction: widget.facade.sendMediaAction,
-            onFocusWindow: widget.facade.focusWindow,
-            onCloseWindow: widget.facade.closeWindow,
-            onToggleControl: widget.facade.setDeviceControl,
-            onToggleClipboardSync: widget.facade.setClipboardSync,
-            onSetVolume: widget.facade.setVolume,
-            onManagePhones: () => setState(() => _deviceDialogOpen = true),
-            onOpenPermissions: () => setState(() {
-              _permissionsOpen = true;
-              _drawerOpen = false;
-            }),
+          child: Workspace(
+            windows: _windows(context),
+            intents: _intents,
+            snapEnabled: _snapEnabled,
+            emptyChild: Desk(
+              snapshot: _s,
+              now: _now,
+              onOpenLauncher: _toggleDrawer,
+              onMediaAction: widget.facade.sendMediaAction,
+              onFocusWindow: _focusOrRestore,
+              onCloseWindow: widget.facade.closeWindow,
+              onToggleControl: widget.facade.setDeviceControl,
+              onToggleClipboardSync: widget.facade.setClipboardSync,
+              onSetVolume: widget.facade.setVolume,
+              onManagePhones: () => setState(() => _deviceDialogOpen = true),
+              onOpenPermissions: () => setState(() {
+                _permissionsOpen = true;
+                _drawerOpen = false;
+              }),
+              onOpenSettings: () => setState(() {
+                _settingsOpen = true;
+                _drawerOpen = false;
+              }),
+              onLaunchApplication: (AndroidApplication app) =>
+                  widget.facade.launchApplication(app.packageName),
+              windows: _windows(context),
+              minimisedWindows: _workspace.values
+                  .where((WorkspaceWindow w) => w.isMinimised)
+                  .map((WorkspaceWindow w) => w.id)
+                  .toSet(),
+            ),
           ),
         ),
         LinkRailTrace(telemetry: _s.telemetry, live: !_recovering),
@@ -233,6 +397,22 @@ class _AppShellState extends State<AppShell> {
             setState(() => _drawerOpen = false);
           },
           onRefresh: () => widget.facade.discoverDevices(),
+        ),
+      );
+    }
+    if (_settingsOpen) {
+      return _Overlay(
+        onDismiss: () => setState(() => _settingsOpen = false),
+        child: DeskSettings(
+          snapEnabled: _snapEnabled,
+          onSnapChanged: (bool v) => setState(() => _snapEnabled = v),
+          themeMode: widget.themeMode,
+          onThemeChanged: widget.onThemeChanged,
+          deviceLabel: _s.selectedDevice?.name,
+          onDisconnect: () {
+            setState(() => _settingsOpen = false);
+            widget.facade.disconnect();
+          },
         ),
       );
     }

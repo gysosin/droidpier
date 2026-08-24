@@ -125,6 +125,15 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle();
 
+    // Settings, from the control centre.
+    await tester.tap(find.byTooltip('Phone controls'));
+    await settle();
+    await tester.tap(find.text('Settings…'));
+    await settle();
+    expect(find.text('Window snapping'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle();
+
     // Phone list, from the control centre.
     await tester.tap(find.byTooltip('Phone controls'));
     await settle();
@@ -149,6 +158,19 @@ void main() {
       findsNothing,
       reason: 'no screen is a dead end',
     );
+  });
+
+  testWidgets('Alt+Tab does nothing with fewer than two windows', (
+    WidgetTester tester,
+  ) async {
+    // The mock desk has no windows open. Alt+Tab must be inert rather than
+    // throwing or focusing something that is not there.
+    await pumpShell(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Escape closes the launcher', (WidgetTester tester) async {

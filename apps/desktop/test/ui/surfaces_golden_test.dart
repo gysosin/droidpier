@@ -18,6 +18,7 @@ import 'package:open_android_dex/ui/widgets/link_rail.dart';
 Future<void> _loadFonts() async {
   const Map<String, List<String>> families = <String, List<String>>{
     'InstrumentSans': <String>['assets/fonts/InstrumentSans.ttf'],
+    'SpaceGrotesk': <String>['assets/fonts/SpaceGrotesk.ttf'],
     'PublicSans': <String>['assets/fonts/PublicSans.ttf'],
     'IBMPlexMono': <String>[
       'assets/fonts/IBMPlexMono-Regular.ttf',
@@ -75,6 +76,49 @@ void main() {
     ('dark', DexTheme.dark()),
     ('light', DexTheme.light()),
   ]) {
+    testWidgets('app drawer with placeholder labels, $mode', (
+      WidgetTester tester,
+    ) async {
+      // What the live device actually sends today: label == packageName.
+      await tester.binding.setSurfaceSize(const Size(900, 520));
+      await tester.pumpWidget(
+        _harness(
+          AppDrawer(
+            status: LoadStatus.ready,
+            applications: const <AndroidApplication>[
+              AndroidApplication(
+                packageName: 'com.android.settings',
+                label: 'com.android.settings',
+              ),
+              AndroidApplication(
+                packageName: 'com.google.android.gm',
+                label: 'com.google.android.gm',
+              ),
+              AndroidApplication(
+                packageName: 'com.spotify.music',
+                label: 'com.spotify.music',
+              ),
+              AndroidApplication(
+                packageName: 'com.example.mediaPlayer',
+                label: 'com.example.mediaPlayer',
+              ),
+            ],
+            onLaunch: _ignore,
+            onRefresh: _ignoreVoid,
+          ),
+          theme,
+        ),
+      );
+      await tester.pump();
+      for (int i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 120));
+      }
+      await expectLater(
+        find.byType(AppDrawer),
+        matchesGoldenFile('goldens/apps_placeholder_labels_$mode.png'),
+      );
+    });
+
     testWidgets('app drawer with the live trace, $mode', (
       WidgetTester tester,
     ) async {
@@ -248,3 +292,7 @@ void main() {
     });
   }
 }
+
+void _ignore(String _) {}
+
+void _ignoreVoid() {}

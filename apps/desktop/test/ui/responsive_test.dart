@@ -5,7 +5,8 @@ import 'package:open_android_dex/ui/apps/app_drawer.dart';
 import 'package:open_android_dex/ui/boot/boot_screen.dart';
 import 'package:open_dex_core/open_dex_core.dart';
 import 'package:open_android_dex/ui/desk/desk.dart';
-import 'package:open_android_dex/ui/desk/dock.dart';
+import 'package:open_android_dex/ui/desk/taskbar_bar.dart';
+import 'package:open_android_dex/ui/workspace/window_model.dart';
 import 'package:open_android_dex/ui/shell/app_shell.dart';
 import 'package:open_android_dex/ui/theme/dex_theme.dart';
 
@@ -138,6 +139,10 @@ void main() {
           onSetVolume: (_, _) {},
           onManagePhones: () {},
           onOpenPermissions: () {},
+          onOpenSettings: () {},
+          onLaunchApplication: (_) {},
+          windows: const <WorkspaceWindow>[],
+          minimisedWindows: const <String>{},
         ),
       );
       _expectNoOverflow(tester, size);
@@ -145,21 +150,32 @@ void main() {
       expect(find.text('CLOCK'), findsOneWidget);
     });
 
-    testWidgets('dock lays out at $at', (WidgetTester tester) async {
+    testWidgets('taskbar lays out at $at', (WidgetTester tester) async {
       await _pumpAt(
         tester,
         size,
         Column(
           mainAxisAlignment: MainAxisAlignment.end,
           children: <Widget>[
-            Dock(
-              windows: <WindowSessionState>[
+            TaskbarBar(
+              minimised: const <String>{},
+              trailing: const SizedBox.shrink(),
+              windows: <WorkspaceWindow>[
                 for (final String l in <String>['Maps', 'Spotify', 'Camera'])
-                  WindowSessionState(
-                    id: l,
-                    application: _app(l),
-                    status: WindowSessionStatus.streaming,
-                    isFocused: l == 'Maps',
+                  WorkspaceWindow(
+                    session: WindowSessionState(
+                      id: l,
+                      application: _app(l),
+                      status: WindowSessionStatus.streaming,
+                      isFocused: l == 'Maps',
+                    ),
+                    geometry: const WindowGeometry(
+                      x: 0,
+                      y: 0,
+                      width: 400,
+                      height: 300,
+                    ),
+                    zOrder: 1,
                   ),
               ],
               onOpenLauncher: () {},
