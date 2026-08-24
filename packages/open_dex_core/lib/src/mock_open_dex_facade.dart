@@ -409,6 +409,18 @@ class MockOpenDexFacade implements OpenDexFacade {
   }
 
   @override
+  Future<VoidResult> openPermissionSettings(String capability) async =>
+      capability == 'notifications'
+      ? const CommandSuccess(null)
+      : const CommandFailure(
+          OpenDexError(
+            code: OpenDexErrorCode.capabilityUnavailable,
+            message: 'That permission settings screen is unavailable.',
+            capability: 'permission-settings',
+          ),
+        );
+
+  @override
   Future<VoidResult> pairWirelessDevice({
     required String host,
     required int pairingPort,

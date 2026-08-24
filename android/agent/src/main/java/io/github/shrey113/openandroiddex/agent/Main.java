@@ -75,7 +75,8 @@ public final class Main {
                 .put("app.force_stop")
                 .put("media.action")
                 .put("volume.set")
-                .put("device.control");
+                .put("device.control")
+                .put("permission.settings");
             if (clipboard != null) {
                 capabilities.put("clipboard.get").put("clipboard.set");
             }
@@ -157,7 +158,8 @@ public final class Main {
         }
         if ("media.action".equals(type) ||
             "volume.set".equals(type) ||
-            "device.control".equals(type)) {
+            "device.control".equals(type) ||
+            "permission.settings".equals(type)) {
             JSONObject data = message.optJSONObject("data");
             boolean success = data != null && runCommand(() -> switch (type) {
                 case "media.action" -> AgentCommand.mediaAction(data.optString("action"));
@@ -166,6 +168,9 @@ public final class Main {
                 );
                 case "device.control" -> AgentCommand.deviceControl(
                     data.optString("control"), data.optBoolean("enabled")
+                );
+                case "permission.settings" -> AgentCommand.openPermissionSettings(
+                    data.optString("capability")
                 );
                 default -> throw new IllegalArgumentException("Unsupported command type");
             });

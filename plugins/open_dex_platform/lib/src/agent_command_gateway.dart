@@ -6,7 +6,7 @@ import 'package:open_dex_protocol/open_dex_protocol.dart';
 
 import 'android_boot_components.dart';
 
-class AgentCommandGateway implements DeviceCommandGateway {
+class AgentCommandGateway implements DeviceCommandGateway, PermissionGateway {
   AgentCommandGateway(this.agent);
 
   final AgentBootComponent agent;
@@ -35,6 +35,17 @@ class AgentCommandGateway implements DeviceCommandGateway {
       'control': control.name,
       'enabled': enabled,
     });
+  }
+
+  @override
+  Future<void> openSettings(String capability) async {
+    if (capability != 'notifications') {
+      throw _unavailable(
+        'That permission settings screen is unavailable.',
+        'permission-settings',
+      );
+    }
+    await _send('permission.settings', {'capability': capability});
   }
 
   Future<void> _send(String type, Map<String, Object?> data) async {

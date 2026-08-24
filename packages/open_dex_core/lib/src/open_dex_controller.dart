@@ -10,6 +10,7 @@ class OpenDexController implements OpenDexFacade {
     List<BootComponent> components = const [],
     WindowGateway? windowGateway,
     DeviceCommandGateway? deviceCommandGateway,
+    PermissionGateway? permissionGateway,
     WirelessDeviceGateway? wirelessDeviceGateway,
     ClipboardGateway? clipboardGateway,
     int reconnectAttempts = 3,
@@ -20,6 +21,7 @@ class OpenDexController implements OpenDexFacade {
        _components = List.unmodifiable(components),
        _windowGateway = windowGateway,
        _deviceCommandGateway = deviceCommandGateway,
+       _permissionGateway = permissionGateway,
        _wirelessDeviceGateway =
            wirelessDeviceGateway ??
            (deviceGateway is WirelessDeviceGateway
@@ -45,6 +47,7 @@ class OpenDexController implements OpenDexFacade {
   final List<BootComponent> _components;
   final WindowGateway? _windowGateway;
   final DeviceCommandGateway? _deviceCommandGateway;
+  final PermissionGateway? _permissionGateway;
   final WirelessDeviceGateway? _wirelessDeviceGateway;
   final ClipboardGateway? _clipboardGateway;
   final int _reconnectAttempts;
@@ -693,6 +696,22 @@ class OpenDexController implements OpenDexFacade {
         );
         unawaited(reconnect());
       }
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
+  }
+
+  @override
+  Future<VoidResult> openPermissionSettings(String capability) async {
+    final gateway = _permissionGateway;
+    if (gateway == null || !_snapshot.boot.isReady) {
+      return _unsupported('permission-settings');
+    }
+    try {
+      await gateway.openSettings(capability);
+      return const CommandSuccess(null);
+    } on BackendFailure catch (failure) {
       return CommandFailure(failure.error);
     } on Object catch (error) {
       return CommandFailure(_unexpected(error));

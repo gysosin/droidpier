@@ -73,6 +73,16 @@ final class AgentCommand {
         };
     }
 
+    static ProcessBuilder openPermissionSettings(String capability) {
+        if (!"notifications".equals(capability)) {
+            throw new IllegalArgumentException("Unsupported permission settings");
+        }
+        return new ProcessBuilder(
+            "/system/bin/am", "start", "-a",
+            "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"
+        );
+    }
+
     private static ProcessBuilder packageCommand(String packageName, String... command) {
         if (packageName == null || !PACKAGE.matcher(packageName).matches()) {
             throw new IllegalArgumentException("Invalid Android package name");
