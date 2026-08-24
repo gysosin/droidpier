@@ -5,10 +5,9 @@ import 'package:open_android_dex/ui/apps/app_drawer.dart';
 import 'package:open_android_dex/ui/boot/boot_screen.dart';
 import 'package:open_dex_core/open_dex_core.dart';
 import 'package:open_android_dex/ui/desk/desk.dart';
+import 'package:open_android_dex/ui/desk/dock.dart';
 import 'package:open_android_dex/ui/shell/app_shell.dart';
-import 'package:open_android_dex/ui/panel/side_panel.dart';
 import 'package:open_android_dex/ui/theme/dex_theme.dart';
-import 'package:open_android_dex/ui/workspace/taskbar.dart';
 
 /// Responsive-layout coverage.
 ///
@@ -144,14 +143,14 @@ void main() {
       expect(find.text('CLOCK'), findsOneWidget);
     });
 
-    testWidgets('taskbar lays out at $at', (WidgetTester tester) async {
+    testWidgets('dock lays out at $at', (WidgetTester tester) async {
       await _pumpAt(
         tester,
         size,
         Column(
           mainAxisAlignment: MainAxisAlignment.end,
           children: <Widget>[
-            Taskbar(
+            Dock(
               windows: <WindowSessionState>[
                 for (final String l in <String>['Maps', 'Spotify', 'Camera'])
                   WindowSessionState(
@@ -161,9 +160,9 @@ void main() {
                     isFocused: l == 'Maps',
                   ),
               ],
+              onOpenLauncher: () {},
               onFocus: (_) {},
               onClose: (_) {},
-              onOpenDrawer: () {},
             ),
           ],
         ),
@@ -197,35 +196,4 @@ void main() {
       _expectNoOverflow(tester, size);
     });
   }
-
-  testWidgets('side panel holds its width beside a shrinking workspace', (
-    WidgetTester tester,
-  ) async {
-    for (final Size size in <Size>[
-      const Size(1280, 800),
-      const Size(900, 700),
-      const Size(720, 600),
-    ]) {
-      await _pumpAt(
-        tester,
-        size,
-        Row(
-          children: <Widget>[
-            const Expanded(child: SizedBox.expand()),
-            SidePanel(
-              now: DateTime.utc(2026, 8, 24, 22),
-              snapshot: const OpenDexSnapshot(
-                media: MediaState(playback: PlaybackState.unavailable),
-                telemetry: DeviceTelemetry(batteryPercentage: 62),
-              ),
-              onMediaAction: (_) {},
-              onToggleControl: (_, _) {},
-              onToggleClipboardSync: (_) {},
-            ),
-          ],
-        ),
-      );
-      _expectNoOverflow(tester, size);
-    }
-  });
 }

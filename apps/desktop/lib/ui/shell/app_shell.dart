@@ -11,6 +11,7 @@ import '../recovery/recovery_overlay.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_tokens.dart';
 import '../widgets/link_rail.dart';
+import '../wireless/wireless_pairing_dialog.dart';
 
 /// The whole product, composed.
 ///
@@ -52,6 +53,7 @@ class _AppShellState extends State<AppShell> {
   bool _drawerOpen = false;
   bool _permissionsOpen = false;
   bool _deviceDialogOpen = false;
+  bool _wirelessOpen = false;
   String? _selectedDeviceId;
 
   OpenDexSnapshot get _s => widget.snapshot;
@@ -89,6 +91,12 @@ class _AppShellState extends State<AppShell> {
       return true;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
+      // Innermost surface first: the pairing dialog stacks over the phone
+      // list, so Escape peels one layer rather than closing both.
+      if (_wirelessOpen) {
+        setState(() => _wirelessOpen = false);
+        return true;
+      }
       if (_drawerOpen || _permissionsOpen) {
         setState(() {
           _drawerOpen = false;
@@ -132,6 +140,7 @@ class _AppShellState extends State<AppShell> {
             onRetry: () => widget.facade.retryBoot(),
           ),
           if (_deviceDialogOpen) _deviceDialog(),
+          if (_wirelessOpen) _wirelessDialog(),
         ],
       );
     }
@@ -149,6 +158,7 @@ class _AppShellState extends State<AppShell> {
             onDisconnect: () => widget.facade.disconnect(),
           ),
         if (_deviceDialogOpen) _deviceDialog(),
+        if (_wirelessOpen) _wirelessDialog(),
       ],
     );
   }
@@ -216,6 +226,7 @@ class _AppShellState extends State<AppShell> {
           selectedId: _selectedDeviceId ?? _s.selectedDevice?.id,
           onSelect: (String id) => setState(() => _selectedDeviceId = id),
           onRefresh: () => widget.facade.discoverDevices(),
+          onPairWireless: () => setState(() => _wirelessOpen = true),
           onConnect: () {
             final String? id = _selectedDeviceId ?? _s.selectedDevice?.id;
             if (id != null) {
@@ -224,6 +235,22 @@ class _AppShellState extends State<AppShell> {
             }
             setState(() => _deviceDialogOpen = false);
           },
+        ),
+      ),
+    );
+  }
+
+  /// The guided Wi-Fi flow, stacked over the phone list rather than replacing
+  /// it: closing it puts the person back where they were, with the phone they
+  /// just paired now on the list behind.
+  Widget _wirelessDialog() {
+    return Material(
+      color: Colors.black54,
+      child: Center(
+        child: WirelessPairingDialog.forFacade(
+          facade: widget.facade,
+          devices: _s.devices,
+          onClose: () => setState(() => _wirelessOpen = false),
         ),
       ),
     );

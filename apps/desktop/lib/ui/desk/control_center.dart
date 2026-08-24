@@ -20,11 +20,20 @@ class ControlCenter extends StatelessWidget {
     required this.onToggleControl,
     required this.onToggleClipboardSync,
     required this.onSetVolume,
+    this.connectionKind,
     super.key,
   });
 
   final DeviceTelemetry telemetry;
   final ClipboardState clipboard;
+
+  /// How the selected phone is attached, or null when none is selected.
+  ///
+  /// It is here because one control depends on it: turning Wi-Fi off over a
+  /// Wi-Fi transport cuts the link that carried the command. The backend
+  /// rejects that action on its own — this is the UI half, so the person is
+  /// told before they press rather than after it fails.
+  final DeviceConnectionKind? connectionKind;
   final void Function(DeviceControl control, bool enabled) onToggleControl;
   final ValueChanged<bool> onToggleClipboardSync;
   final void Function(String stream, int value) onSetVolume;
@@ -36,6 +45,18 @@ class ControlCenter extends StatelessWidget {
     DeviceControl.rotationLock => telemetry.rotationLocked,
     DeviceControl.torch => telemetry.torchEnabled,
   };
+
+  /// Why a control that the phone *does* support still cannot be used.
+  ///
+  /// Distinct from an unreported capability: this one exists and works, and is
+  /// held back by the transport the person chose.
+  String? _lockedReason(DeviceControl c) {
+    if (c == DeviceControl.wifi &&
+        connectionKind == DeviceConnectionKind.wifi) {
+      return 'Wi-Fi must stay on for wireless debugging';
+    }
+    return null;
+  }
 
   static (String, IconData) _describe(DeviceControl c) => switch (c) {
     DeviceControl.wifi => ('Wi-Fi', Icons.wifi),
@@ -81,6 +102,7 @@ class ControlCenter extends StatelessWidget {
                 _Toggle(
                   control: control,
                   value: _valueOf(control),
+                  lockedReason: _lockedReason(control),
                   onToggle: onToggleControl,
                 ),
             ],
@@ -139,11 +161,13 @@ class _Toggle extends StatelessWidget {
   const _Toggle({
     required this.control,
     required this.value,
+    required this.lockedReason,
     required this.onToggle,
   });
 
   final DeviceControl control;
   final bool? value;
+  final String? lockedReason;
   final void Function(DeviceControl control, bool enabled) onToggle;
 
   @override
@@ -153,16 +177,30 @@ class _Toggle extends StatelessWidget {
     // Null means the phone never reported this capability.
     final bool known = value != null;
     final bool on = value ?? false;
+    final String? locked = lockedReason;
+    final bool usable = known && locked == null;
 
+    // A locked control keeps reporting its real state — Wi-Fi is on, and
+    // saying otherwise to grey it out would be a lie about the phone.
     return Semantics(
       toggled: on,
-      enabled: known,
+      enabled: usable,
       button: true,
-      label: known ? label : '$label, not available on this phone',
+      label: switch ((known, locked)) {
+        (false, _) => '$label, not available on this phone',
+        (true, final String reason?) => '$label, unavailable: $reason',
+        (true, null) => label,
+      },
       child: Tooltip(
-        message: known ? label : '$label is not available on this phone',
+        message: switch ((known, locked)) {
+          (false, _) => '$label is not available on this phone',
+          (true, final String reason?) =>
+            '$reason. This phone is connected over Wi-Fi, so turning it off '
+                'would cut the link.',
+          (true, null) => label,
+        },
         child: InkWell(
-          onTap: known ? () => onToggle(control, !on) : null,
+          onTap: usable ? () => onToggle(control, !on) : null,
           borderRadius: BorderRadius.circular(12),
           child: AnimatedContainer(
             duration: DexDuration.micro,
@@ -182,14 +220,21 @@ class _Toggle extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: <Widget>[
-                Icon(
-                  icon,
-                  size: 17,
-                  color: !known
-                      ? c.muted.withValues(alpha: 0.4)
-                      : on
-                      ? c.signal
-                      : c.muted,
+                Row(
+                  children: <Widget>[
+                    Icon(
+                      icon,
+                      size: 17,
+                      color: !known
+                          ? c.muted.withValues(alpha: 0.4)
+                          : on
+                          ? c.signal
+                          : c.muted,
+                    ),
+                    const Spacer(),
+                    if (locked != null)
+                      Icon(Icons.lock_outline, size: 12, color: c.muted),
+                  ],
                 ),
                 Text(
                   label,
@@ -198,7 +243,7 @@ class _Toggle extends StatelessWidget {
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: !known
                         ? c.muted.withValues(alpha: 0.4)
-                        : on
+                        : usable && on
                         ? c.text
                         : c.muted,
                   ),

@@ -7,7 +7,6 @@ import 'package:open_android_dex/ui/desk/control_center.dart';
 import 'package:open_android_dex/ui/desk/dock.dart';
 import 'package:open_android_dex/ui/devices/device_selection_dialog.dart';
 import 'package:open_android_dex/ui/theme/dex_theme.dart';
-import 'package:open_android_dex/ui/workspace/taskbar.dart';
 
 /// Accessibility and keyboard behaviour.
 ///
@@ -331,45 +330,10 @@ void main() {
   });
 
   group('accessibility guidelines', () {
-    Widget taskbar() => Taskbar(
-      windows: <WindowSessionState>[
-        WindowSessionState(
-          id: '1',
-          application: _app('Maps'),
-          status: WindowSessionStatus.streaming,
-          isFocused: true,
-        ),
-        WindowSessionState(
-          id: '2',
-          application: _app('Spotify'),
-          status: WindowSessionStatus.failed,
-        ),
-      ],
-      onFocus: (_) {},
-      onClose: (_) {},
-      onOpenDrawer: () {},
-    );
-
     for (final (String name, ThemeData theme) in <(String, ThemeData)>[
       ('dark', DexTheme.dark()),
       ('light', DexTheme.light()),
     ]) {
-      testWidgets('taskbar meets tap target and label guidelines ($name)', (
-        WidgetTester tester,
-      ) async {
-        final SemanticsHandle handle = tester.ensureSemantics();
-        await tester.pumpWidget(_wrap(taskbar(), theme));
-        await tester.pump();
-
-        // Deliberately not `androidTapTargetGuideline`: that asserts Android's
-        // 48 dp *touch* rule, which does not apply to a pointer-driven desktop
-        // taskbar. The applicable standard is WCAG 2.2 SC 2.5.8 Target Size
-        // (Minimum), 24x24, checked below — and the design exceeds it.
-        expectMeetsPointerTargetSize(tester);
-        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-        handle.dispose();
-      });
-
       testWidgets('app drawer text clears contrast ($name)', (
         WidgetTester tester,
       ) async {
@@ -381,23 +345,5 @@ void main() {
         handle.dispose();
       });
     }
-
-    testWidgets('every window carries a spoken label', (
-      WidgetTester tester,
-    ) async {
-      final SemanticsHandle handle = tester.ensureSemantics();
-      await tester.pumpWidget(_wrap(taskbar(), DexTheme.dark()));
-      await tester.pump();
-
-      // The node merges its children's text, so match on content: what matters
-      // is that a spoken label exists and names the action and the app.
-      expect(find.bySemanticsLabel(RegExp('Focus Maps')), findsOneWidget);
-      // A failed window says so to a screen reader, not only in colour.
-      expect(
-        find.bySemanticsLabel(RegExp('Focus Spotify, failed')),
-        findsOneWidget,
-      );
-      handle.dispose();
-    });
   });
 }

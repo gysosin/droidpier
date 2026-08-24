@@ -149,6 +149,9 @@ class _DeskState extends State<Desk> {
               child: ControlCenter(
                 telemetry: snapshot.telemetry,
                 clipboard: snapshot.clipboard,
+                // The transport the selected phone is on decides whether the
+                // Wi-Fi control is safe to offer at all.
+                connectionKind: snapshot.selectedDevice?.connectionKind,
                 onToggleControl: widget.onToggleControl,
                 onToggleClipboardSync: widget.onToggleClipboardSync,
                 onSetVolume: widget.onSetVolume,

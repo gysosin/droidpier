@@ -19,6 +19,7 @@ class DeviceSelectionDialog extends StatelessWidget {
     required this.onSelect,
     required this.onRefresh,
     required this.onConnect,
+    this.onPairWireless,
     super.key,
   });
 
@@ -28,6 +29,10 @@ class DeviceSelectionDialog extends StatelessWidget {
   final ValueChanged<String> onSelect;
   final VoidCallback onRefresh;
   final VoidCallback onConnect;
+
+  /// Opens the guided Wi-Fi flow. Absent where there is nothing to open it
+  /// over, such as a golden harness rendering the list on its own.
+  final VoidCallback? onPairWireless;
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +60,16 @@ class DeviceSelectionDialog extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: <Widget>[
+                  // A phone that is not on the list yet is the one case this
+                  // dialog cannot answer by itself — so the way out of it
+                  // lives here, at the left of the same row.
+                  if (onPairWireless != null) ...<Widget>[
+                    TextButton(
+                      onPressed: onPairWireless,
+                      child: const Text('Pair over Wi-Fi'),
+                    ),
+                    const Spacer(),
+                  ],
                   OutlinedButton(
                     onPressed: onRefresh,
                     child: const Text('Look again'),
