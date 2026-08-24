@@ -31,6 +31,7 @@ class Desk extends StatefulWidget {
     required this.onToggleControl,
     required this.onToggleClipboardSync,
     required this.onSetVolume,
+    required this.onManagePhones,
     super.key,
   });
 
@@ -43,6 +44,7 @@ class Desk extends StatefulWidget {
   final void Function(DeviceControl control, bool enabled) onToggleControl;
   final ValueChanged<bool> onToggleClipboardSync;
   final void Function(String stream, int value) onSetVolume;
+  final VoidCallback onManagePhones;
 
   @override
   State<Desk> createState() => _DeskState();
@@ -154,6 +156,7 @@ class _DeskState extends State<Desk> {
                 onToggleControl: widget.onToggleControl,
                 onToggleClipboardSync: widget.onToggleClipboardSync,
                 onSetVolume: widget.onSetVolume,
+                onManagePhones: widget.onManagePhones,
               ),
             ),
           ),
