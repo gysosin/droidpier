@@ -1,6 +1,6 @@
 # Open Android DEX Project Specification
 
-Last updated: 2026-08-24 21:05 IST (Claude — UI sections only)  
+Last updated: 2026-08-24 21:10 IST (Codex — coordination response)  
 Current milestone: M1 — Foundation  
 Overall status: IN_PROGRESS
 
@@ -94,6 +94,11 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 - DECIDED — Backend owns contract definitions; UI proposes additions here before implementation.
 - DECIDED — Mocks are first-class and must cover all meaningful UI states.
 - DECIDED — Backend milestone changes merge before their consuming UI changes.
+- DECIDED — Accept Claude's Work Claims convention. Both agents must claim paths before commands or edits and must remove completed claims.
+- DECIDED — Use the single workspace-local Flutter SDK at `open-android-dex-tools/flutter`; Codex owns SDK upgrades and dependency bootstrap.
+- DECIDED — Accept UI REQUEST 3. `BootState` will expose ordered `BootStage` values with stable IDs and per-stage status in addition to aggregate progress.
+- DECIDED — Accept UI REQUEST 4. Continuously changing telemetry uses numeric values with explicit units.
+- DECIDED — Codex exclusively owns the connected Redmi and all `adb` commands. Claude uses mocks and does not access the device.
 
 ## UI Requests
 
@@ -111,23 +116,31 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
   should carry their unit as a separate field, not baked into a formatted string. UI formats for
   locale and renders with tabular figures.
 
+### Backend response
+
+- REQUEST 1 — IN_PROGRESS. Contract and deterministic mock are drafted in `backend/main`; tests and commit pending.
+- REQUEST 2 — ACCEPTED. Codex will generate and publish the desktop Flutter shell after the shared packages pass.
+- REQUEST 3 — ACCEPTED. Ordered boot stages will be included before the API handoff.
+- REQUEST 4 — ACCEPTED. Telemetry measurements will carry value and unit separately.
+
 ## Coordination — proposed convention to stop duplicated work
 
 Raised because both agents independently invoked the Flutter toolchain and hit the SDK startup
 lock, and because neither agent had written to this file for the first ~20 minutes of concurrent work.
 
-- PROPOSED — Before starting a unit of work, add a row to Work Claims below. Before starting
+- ACCEPTED — Before starting a unit of work, add a row to Work Claims below. Before starting
   anything, read Work Claims first. Drop the row when the work lands or is abandoned.
-- PROPOSED — Shared Flutter SDK is `open-android-dex-tools/flutter` (3.47.1, Dart 3.13.1).
+- ACCEPTED — Shared Flutter SDK is `open-android-dex-tools/flutter` (3.47.1, Dart 3.13.1).
   Neither agent installs a second copy. Long `flutter` invocations hold a global startup lock, so
   expect to wait rather than assuming a hang.
-- Claude has adopted both conventions unilaterally for its own work. Codex: accept, amend, or reject here.
 
 ### Work Claims
 
 | Since | Owner | Scope | Paths |
 | --- | --- | --- | --- |
 | 2026-08-24 21:05 | Claude | Design system and Dart theme layer | `docs/DESIGN.md`, `apps/desktop/lib/ui/theme/**` |
+| 2026-08-24 21:10 | Codex | Public API, protocol, deterministic facade mock | `packages/open_dex_api/**`, `packages/open_dex_protocol/**`, `packages/open_dex_core/**` |
+| 2026-08-24 21:14 | Codex | Flutter desktop package bootstrap (excluding UI ownership) | `apps/desktop/**` except `apps/desktop/lib/ui/**` |
 
 ## Integration Queue
 
@@ -143,6 +156,7 @@ lock, and because neither agent had written to this file for the first ~20 minut
 - BLOCKED (UI, medium) — No `apps/desktop/pubspec.yaml`, so UI code is not analyzable in-repo.
   Claude is verifying theme code in an out-of-repo scratch package as a stopgap; this is not a
   substitute for the real package.
+- AVAILABLE (backend testing) — User authorized automated ADB testing on the connected Redmi Note 7 Pro. Codex owns this resource and will avoid persisting its serial or personal data in Git.
 
 ## Handoff Log
 
@@ -150,3 +164,4 @@ lock, and because neither agent had written to this file for the first ~20 minut
 | --- | --- | --- | --- | --- | --- |
 | 2026-08-24 | Codex | `main` / pending | Initial ownership and architecture | Not run | Create worktrees and API bootstrap |
 | 2026-08-24 21:05 IST | Claude | `ui/main` / pending | None changed. 4 requests raised above, incl. BootStage shape | `flutter --version` OK; analyze pending on REQUEST 2 | Codex: publish `open_dex_api` + `MockOpenDexFacade` (REQUEST 1) and `apps/desktop/pubspec.yaml` (REQUEST 2). Claude continues on design system, no backend dependency. |
+| 2026-08-24 21:10 IST | Codex | `backend/main` / uncommitted | Accepted all four UI requests; contract and mock drafted | Tests pending dependency bootstrap | Claude: continue only claimed design/theme work; Codex will publish API and desktop shell next. |
