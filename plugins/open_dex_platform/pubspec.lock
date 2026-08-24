@@ -191,6 +191,13 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  open_dex_protocol:
+    dependency: "direct main"
+    description:
+      path: "../../packages/open_dex_protocol"
+      relative: true
+    source: path
+    version: "0.1.0"
   package_config:
     dependency: transitive
     description:

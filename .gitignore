@@ -24,6 +24,7 @@ dist/
 *.AppImage
 *.apk
 *.jar
+!android/gradle/wrapper/gradle-wrapper.jar
 *.so
 *.dll
 *.dylib

@@ -13,6 +13,8 @@ dependencies:
     path: ../../packages/open_dex_api
   open_dex_core:
     path: ../../packages/open_dex_core
+  open_dex_platform:
+    path: ../../plugins/open_dex_platform
 
 dev_dependencies:
   flutter_test:

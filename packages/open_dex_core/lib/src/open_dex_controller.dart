@@ -97,6 +97,7 @@ class OpenDexController implements OpenDexFacade {
     }
 
     final stages = [...defaultBootStages];
+    final startedComponents = <BootComponent>[];
     try {
       _updateBoot(
         stages,
@@ -132,8 +133,38 @@ class OpenDexController implements OpenDexFacade {
           progress.clamp(0, .9),
           'Starting ${_stageLabel(stages, component.stageId)}…',
         );
+        if (component.stageId == 'applications') {
+          _emit(_snapshot.copyWith(applicationStatus: LoadStatus.loading));
+        }
         await component.start(prepared);
+        startedComponents.add(component);
+        if (component is ApplicationCatalogProvider) {
+          final applications =
+              (component as ApplicationCatalogProvider).applications;
+          _emit(
+            _snapshot.copyWith(
+              applicationStatus: applications.isEmpty
+                  ? LoadStatus.empty
+                  : LoadStatus.ready,
+              applications: applications,
+            ),
+          );
+        }
         _setStage(stages, component.stageId, StageStatus.complete);
+      }
+
+      final incomplete = stages.where(
+        (stage) => stage.status != StageStatus.complete,
+      );
+      if (incomplete.isNotEmpty) {
+        throw BackendFailure(
+          OpenDexError(
+            code: OpenDexErrorCode.internal,
+            message: 'The desktop backend is missing a boot component.',
+            technicalDetails:
+                'Incomplete stages: ${incomplete.map((stage) => stage.id).join(', ')}',
+          ),
+        );
       }
 
       _emit(
@@ -148,6 +179,7 @@ class OpenDexController implements OpenDexFacade {
       );
       return const CommandSuccess(null);
     } on BackendFailure catch (failure) {
+      await _rollback(startedComponents, _snapshot.selectedDevice ?? selected);
       _failActiveStage(stages);
       _emit(
         _snapshot.copyWith(
@@ -162,6 +194,7 @@ class OpenDexController implements OpenDexFacade {
       );
       return CommandFailure(failure.error);
     } on Object catch (error) {
+      await _rollback(startedComponents, _snapshot.selectedDevice ?? selected);
       final failure = _unexpected(error);
       _failActiveStage(stages);
       _emit(
@@ -203,6 +236,8 @@ class OpenDexController implements OpenDexFacade {
       _snapshot.copyWith(
         boot: const BootState(),
         selectedDevice: null,
+        applicationStatus: LoadStatus.idle,
+        applications: const [],
         windows: const [],
         recovery: const RecoveryState(),
       ),
@@ -292,6 +327,19 @@ class OpenDexController implements OpenDexFacade {
     );
     if (index >= 0) {
       _setStage(stages, stages[index].id, StageStatus.failed);
+    }
+  }
+
+  static Future<void> _rollback(
+    List<BootComponent> components,
+    DeviceSummary device,
+  ) async {
+    for (final component in components.reversed) {
+      try {
+        await component.stop(device);
+      } on Object {
+        // Preserve the original boot failure while completing best-effort cleanup.
+      }
     }
   }
 

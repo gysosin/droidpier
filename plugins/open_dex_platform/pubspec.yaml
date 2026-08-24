@@ -11,6 +11,8 @@ dependencies:
     path: ../../packages/open_dex_api
   open_dex_core:
     path: ../../packages/open_dex_core
+  open_dex_protocol:
+    path: ../../packages/open_dex_protocol
 
 dev_dependencies:
   lints: ^6.0.0
