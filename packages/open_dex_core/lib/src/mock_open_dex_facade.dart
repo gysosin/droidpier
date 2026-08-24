@@ -1,0 +1,430 @@
+import 'dart:async';
+
+import 'package:open_dex_api/open_dex_api.dart';
+
+enum MockScenario { disconnected, ready, permissionRequired, recovering, failure }
+
+class MockOpenDexFacade implements OpenDexFacade {
+  MockOpenDexFacade({MockScenario scenario = MockScenario.ready})
+      : _snapshot = _snapshotFor(scenario);
+
+  final StreamController<OpenDexSnapshot> _controller =
+      StreamController<OpenDexSnapshot>.broadcast(sync: true);
+  OpenDexSnapshot _snapshot;
+  int _sessionSequence = 0;
+
+  @override
+  OpenDexSnapshot get snapshot => _snapshot;
+
+  @override
+  Stream<OpenDexSnapshot> get states => _controller.stream;
+
+  void showScenario(MockScenario scenario) => _emit(_snapshotFor(scenario));
+
+  void _emit(OpenDexSnapshot value) {
+    _snapshot = value;
+    if (!_controller.isClosed) {
+      _controller.add(value);
+    }
+  }
+
+  @override
+  Future<CommandResult<List<DeviceSummary>>> discoverDevices() async {
+    _emit(_snapshot.copyWith(deviceStatus: LoadStatus.loading));
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    final devices = _demoDevices;
+    _emit(_snapshot.copyWith(deviceStatus: LoadStatus.ready, devices: devices));
+    return CommandSuccess(devices);
+  }
+
+  @override
+  Future<VoidResult> selectDevice(String deviceId) async {
+    final matches = _snapshot.devices.where((device) => device.id == deviceId);
+    if (matches.isEmpty) {
+      return const CommandFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.deviceOffline,
+          message: 'That Android device is no longer available.',
+          retryable: true,
+        ),
+      );
+    }
+    _emit(_snapshot.copyWith(selectedDevice: matches.first));
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<VoidResult> connectSelectedDevice() async {
+    if (_snapshot.selectedDevice == null) {
+      return const CommandFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.connectionFailed,
+          message: 'Select a device before connecting.',
+        ),
+      );
+    }
+    _emit(_snapshot.copyWith(
+      boot: const BootState(
+        phase: BootPhase.awaitingHandshakes,
+        progress: .78,
+        message: 'Starting Android services…',
+      ),
+    ));
+    await Future<void>.delayed(const Duration(milliseconds: 180));
+    _emit(_snapshot.copyWith(
+      boot: const BootState(
+        phase: BootPhase.ready,
+        progress: 1,
+        message: 'Connected',
+      ),
+      applicationStatus: LoadStatus.ready,
+      applications: _demoApplications,
+    ));
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<VoidResult> disconnect() async {
+    _emit(_snapshot.copyWith(
+      boot: const BootState(),
+      selectedDevice: null,
+      windows: const [],
+      recovery: const RecoveryState(),
+    ));
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<VoidResult> retryBoot() => connectSelectedDevice();
+
+  @override
+  Future<CommandResult<String>> launchApplication(String packageName) async {
+    final matches = _snapshot.applications
+        .where((application) => application.packageName == packageName);
+    if (matches.isEmpty) {
+      return const CommandFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.capabilityUnavailable,
+          message: 'The selected application is unavailable.',
+        ),
+      );
+    }
+    final id = 'mock-window-${++_sessionSequence}';
+    final session = WindowSessionState(
+      id: id,
+      application: matches.first,
+      status: WindowSessionStatus.streaming,
+      displayId: 10 + _sessionSequence,
+      isFocused: true,
+    );
+    _emit(_snapshot.copyWith(
+      windows: [
+        for (final window in _snapshot.windows)
+          WindowSessionState(
+            id: window.id,
+            application: window.application,
+            status: window.status,
+            displayId: window.displayId,
+            error: window.error,
+          ),
+        session,
+      ],
+    ));
+    return CommandSuccess(id);
+  }
+
+  @override
+  Future<VoidResult> closeWindow(String sessionId) async {
+    _emit(_snapshot.copyWith(
+      windows: _snapshot.windows.where((window) => window.id != sessionId).toList(),
+    ));
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<VoidResult> focusWindow(String sessionId) async {
+    if (!_snapshot.windows.any((window) => window.id == sessionId)) {
+      return const CommandFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.capabilityUnavailable,
+          message: 'That application window has closed.',
+        ),
+      );
+    }
+    _emit(_snapshot.copyWith(
+      windows: [
+        for (final window in _snapshot.windows)
+          WindowSessionState(
+            id: window.id,
+            application: window.application,
+            status: window.status,
+            displayId: window.displayId,
+            isFocused: window.id == sessionId,
+            error: window.error,
+          ),
+      ],
+    ));
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<VoidResult> setClipboardText(String text) async {
+    _emit(_snapshot.copyWith(
+      clipboard: ClipboardState(
+        kind: ClipboardKind.text,
+        text: text,
+        syncEnabled: _snapshot.clipboard.syncEnabled,
+      ),
+    ));
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<VoidResult> setClipboardSync(bool enabled) async {
+    _emit(_snapshot.copyWith(
+      clipboard: ClipboardState(
+        kind: _snapshot.clipboard.kind,
+        text: _snapshot.clipboard.text,
+        imagePng: _snapshot.clipboard.imagePng,
+        syncEnabled: enabled,
+      ),
+    ));
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<VoidResult> setVolume(String stream, int value) async {
+    final current = _snapshot.telemetry.volume[stream];
+    if (current == null || value < 0 || value > current.maximum) {
+      return const CommandFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.capabilityUnavailable,
+          message: 'That volume level is unavailable.',
+        ),
+      );
+    }
+    final volume = Map<String, VolumeLevel>.from(_snapshot.telemetry.volume)
+      ..[stream] = VolumeLevel(current: value, maximum: current.maximum);
+    _emit(_snapshot.copyWith(
+      telemetry: DeviceTelemetry(
+        batteryPercentage: _snapshot.telemetry.batteryPercentage,
+        charging: _snapshot.telemetry.charging,
+        wifiEnabled: _snapshot.telemetry.wifiEnabled,
+        bluetoothEnabled: _snapshot.telemetry.bluetoothEnabled,
+        airplaneMode: _snapshot.telemetry.airplaneMode,
+        rotationLocked: _snapshot.telemetry.rotationLocked,
+        torchEnabled: _snapshot.telemetry.torchEnabled,
+        volume: volume,
+        linkLatency: _snapshot.telemetry.linkLatency,
+        throughput: _snapshot.telemetry.throughput,
+        framesPerSecond: _snapshot.telemetry.framesPerSecond,
+      ),
+    ));
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<VoidResult> sendMediaAction(MediaAction action) async {
+    final playback = action == MediaAction.playPause &&
+            _snapshot.media.playback == PlaybackState.playing
+        ? PlaybackState.paused
+        : PlaybackState.playing;
+    _emit(_snapshot.copyWith(
+      media: MediaState(
+        status: LoadStatus.ready,
+        playback: playback,
+        title: _snapshot.media.title,
+        artist: _snapshot.media.artist,
+        artwork: _snapshot.media.artwork,
+      ),
+    ));
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<VoidResult> setDeviceControl(DeviceControl control, bool enabled) async {
+    final old = _snapshot.telemetry;
+    _emit(_snapshot.copyWith(
+      telemetry: DeviceTelemetry(
+        batteryPercentage: old.batteryPercentage,
+        charging: old.charging,
+        wifiEnabled: control == DeviceControl.wifi ? enabled : old.wifiEnabled,
+        bluetoothEnabled:
+            control == DeviceControl.bluetooth ? enabled : old.bluetoothEnabled,
+        airplaneMode:
+            control == DeviceControl.airplaneMode ? enabled : old.airplaneMode,
+        rotationLocked:
+            control == DeviceControl.rotationLock ? enabled : old.rotationLocked,
+        torchEnabled: control == DeviceControl.torch ? enabled : old.torchEnabled,
+        volume: old.volume,
+        linkLatency: old.linkLatency,
+        throughput: old.throughput,
+        framesPerSecond: old.framesPerSecond,
+      ),
+    ));
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<VoidResult> reconnect() async {
+    _emit(_snapshot.copyWith(
+      recovery: const RecoveryState(
+        phase: RecoveryPhase.reconnecting,
+        attempt: 1,
+        message: 'Reconnecting to the Android device…',
+      ),
+    ));
+    await Future<void>.delayed(const Duration(milliseconds: 180));
+    _emit(_snapshot.copyWith(
+      recovery: const RecoveryState(
+        phase: RecoveryPhase.recovered,
+        attempt: 1,
+        message: 'Connection restored',
+      ),
+    ));
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<void> dispose() => _controller.close();
+
+  static OpenDexSnapshot _snapshotFor(MockScenario scenario) {
+    switch (scenario) {
+      case MockScenario.disconnected:
+        return const OpenDexSnapshot(
+          deviceStatus: LoadStatus.ready,
+          devices: _demoDevices,
+        );
+      case MockScenario.permissionRequired:
+        return _readySnapshot.copyWith(
+          permissions: const PermissionState(
+            status: LoadStatus.ready,
+            grants: {
+              'notifications': PermissionGrant.requiresSettings,
+              'microphone': PermissionGrant.denied,
+            },
+          ),
+        );
+      case MockScenario.recovering:
+        return _readySnapshot.copyWith(
+          recovery: const RecoveryState(
+            phase: RecoveryPhase.reconnecting,
+            attempt: 2,
+            message: 'Restoring Android services…',
+          ),
+        );
+      case MockScenario.failure:
+        return const OpenDexSnapshot(
+          deviceStatus: LoadStatus.error,
+          boot: BootState(
+            phase: BootPhase.failed,
+            message: 'Unable to connect',
+            error: OpenDexError(
+              code: OpenDexErrorCode.deviceUnauthorized,
+              message: 'Authorize USB debugging on the Android device.',
+              retryable: true,
+            ),
+          ),
+        );
+      case MockScenario.ready:
+        return _readySnapshot;
+    }
+  }
+
+  static const _demoDevices = [
+    DeviceSummary(
+      id: 'demo-usb-device',
+      name: 'Redmi Note 7 Pro',
+      model: 'violet',
+      androidVersion: '13',
+      connectionKind: DeviceConnectionKind.usb,
+      status: DeviceStatus.authorized,
+    ),
+  ];
+
+  static const _demoApplications = [
+    AndroidApplication(packageName: 'com.android.chrome', label: 'Chrome'),
+    AndroidApplication(packageName: 'com.spotify.music', label: 'Spotify'),
+    AndroidApplication(packageName: 'com.google.android.youtube', label: 'YouTube'),
+  ];
+
+  static final _readySnapshot = OpenDexSnapshot(
+    boot: const BootState(
+      phase: BootPhase.ready,
+      progress: 1,
+      message: 'Connected',
+      stages: [
+        BootStage(id: 'adb', label: 'ADB', status: StageStatus.complete),
+        BootStage(id: 'device', label: 'Device', status: StageStatus.complete),
+        BootStage(id: 'agent', label: 'Agent :3698', status: StageStatus.complete),
+        BootStage(
+          id: 'companion',
+          label: 'Companion :3699',
+          status: StageStatus.complete,
+        ),
+        BootStage(
+          id: 'applications',
+          label: 'Applications',
+          status: StageStatus.complete,
+        ),
+      ],
+    ),
+    deviceStatus: LoadStatus.ready,
+    devices: _demoDevices,
+    selectedDevice: _demoDevices.first,
+    applicationStatus: LoadStatus.ready,
+    applications: _demoApplications,
+    telemetry: const DeviceTelemetry(
+      batteryPercentage: 87,
+      charging: true,
+      wifiEnabled: true,
+      bluetoothEnabled: false,
+      airplaneMode: false,
+      rotationLocked: false,
+      torchEnabled: false,
+      volume: {
+        'music': VolumeLevel(current: 8, maximum: 15),
+        'ring': VolumeLevel(current: 4, maximum: 7),
+      },
+      linkLatency: TelemetryMeasurement(
+        value: 24,
+        unit: TelemetryUnit.milliseconds,
+      ),
+      throughput: TelemetryMeasurement(
+        value: 1200000,
+        unit: TelemetryUnit.bytesPerSecond,
+      ),
+      framesPerSecond: TelemetryMeasurement(
+        value: 60,
+        unit: TelemetryUnit.framesPerSecond,
+      ),
+    ),
+    clipboard: const ClipboardState(
+      kind: ClipboardKind.text,
+      text: 'Clipboard sync is ready',
+    ),
+    notificationStatus: LoadStatus.ready,
+    notifications: [
+      NotificationItem(
+        id: 'demo-notification',
+        packageName: 'com.example.chat',
+        title: 'Open Android DEX',
+        body: 'The mock backend is connected.',
+        timestamp: DateTime.utc(2026, 8, 24, 12),
+      ),
+    ],
+    media: const MediaState(
+      status: LoadStatus.ready,
+      playback: PlaybackState.playing,
+      title: 'Demo Track',
+      artist: 'Open Android DEX',
+    ),
+    permissions: const PermissionState(
+      status: LoadStatus.ready,
+      grants: {
+        'notifications': PermissionGrant.granted,
+        'microphone': PermissionGrant.granted,
+      },
+    ),
+  );
+}
