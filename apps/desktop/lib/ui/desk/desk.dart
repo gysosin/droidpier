@@ -4,6 +4,7 @@ import 'package:open_dex_api/open_dex_api.dart';
 import '../motion/dex_motion.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_tokens.dart';
+import '../widgets/bench_backdrop.dart';
 import 'control_center.dart';
 import 'desk_widgets.dart';
 import 'dock.dart';
@@ -62,7 +63,7 @@ class _DeskState extends State<Desk> {
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        const _Wallpaper(),
+        const DexWallpaper(),
         Column(
           children: <Widget>[
             DeskMenuBar(
@@ -156,84 +157,6 @@ class _DeskState extends State<Desk> {
           ),
         ],
       ],
-    );
-  }
-}
-
-/// The wallpaper.
-///
-/// Drawn rather than shipped as an image: it stays sharp at any window size,
-/// adds nothing to the bundle, and follows the theme. Deep graphite with two
-/// slow light sources — the amber the instrument casts, and a cold counter-light
-/// so the ground never reads as brown.
-class _Wallpaper extends StatelessWidget {
-  const _Wallpaper();
-
-  @override
-  Widget build(BuildContext context) {
-    final DexColors c = Theme.of(context).extension<DexColors>()!;
-    final bool isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isDark
-              ? <Color>[const Color(0xFF0C1017), const Color(0xFF070A0E)]
-              : <Color>[const Color(0xFFF7F9FB), const Color(0xFFEAEEF3)],
-        ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          Positioned(
-            top: -260,
-            right: -160,
-            child: _Glow(
-              color: c.signal,
-              alpha: isDark ? 0.13 : 0.09,
-              size: 820,
-            ),
-          ),
-          Positioned(
-            bottom: -300,
-            left: -220,
-            child: _Glow(
-              color: c.trace,
-              alpha: isDark ? 0.09 : 0.07,
-              size: 760,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Glow extends StatelessWidget {
-  const _Glow({required this.color, required this.alpha, required this.size});
-
-  final Color color;
-  final double alpha;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: <Color>[
-              color.withValues(alpha: alpha),
-              color.withValues(alpha: 0),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
