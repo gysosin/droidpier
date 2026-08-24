@@ -36,6 +36,7 @@ Future<void> main(List<String> arguments) async {
     companionApkPath: arguments[1],
   );
   final catalog = ApplicationCatalogBootComponent(agent: agent);
+  final commands = AgentCommandGateway(agent);
   try {
     await agent.start(device);
     await companion.start(device);
@@ -50,12 +51,34 @@ Future<void> main(List<String> arguments) async {
           )
           .timeout(const Duration(seconds: 3));
     }
+    final volumeOutput = await adb.shell(device.id, const [
+      'cmd',
+      'media_session',
+      'volume',
+      '--stream',
+      '3',
+      '--get',
+    ]);
+    final volumeMatch = RegExp(r'volume is (\d+)').firstMatch(volumeOutput);
+    final volume = int.tryParse(volumeMatch?.group(1) ?? '');
+    if (volume != null) await commands.setVolume('music', volume);
+    final rotation = await adb.shell(device.id, const [
+      'settings',
+      'get',
+      'system',
+      'accelerometer_rotation',
+    ]);
+    await commands.setDeviceControl(
+      DeviceControl.rotationLock,
+      rotation.trim() == '0',
+    );
     stdout.writeln(
       'device=${device.name} agent=${agent.capabilities.toList()..sort()} '
       'companion=${companion.capabilities.toList()..sort()} '
       'applications=${catalog.applications.length} '
       'battery=${companion.currentUpdate.telemetry?.batteryPercentage} '
-      'notificationPermission=${companion.currentUpdate.permissions?.grants['notifications']?.name}',
+      'notificationPermission=${companion.currentUpdate.permissions?.grants['notifications']?.name} '
+      'volumeRoundTrip=${volume ?? 'unavailable'} rotationRoundTrip=true',
     );
   } finally {
     await catalog.stop(device);

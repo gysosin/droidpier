@@ -48,7 +48,10 @@ public final class Main {
                 .put("capabilities", new JSONArray()
                     .put("apps.list")
                     .put("app.launch")
-                    .put("app.force_stop")));
+                    .put("app.force_stop")
+                    .put("media.action")
+                    .put("volume.set")
+                    .put("device.control")));
             String line;
             while ((line = input.readLine()) != null) {
                 handle(line, output);
@@ -82,6 +85,28 @@ public final class Main {
             Process process = AgentCommand.processFor(type, packageName)
                 .redirectErrorStream(true)
                 .start();
+            int exitCode = process.waitFor();
+            send(output, "command.result", new JSONObject()
+                .put("replyTo", message.optString("id"))
+                .put("success", exitCode == 0));
+            return;
+        }
+        if ("media.action".equals(type) ||
+            "volume.set".equals(type) ||
+            "device.control".equals(type)) {
+            JSONObject data = message.optJSONObject("data");
+            if (data == null) throw new IllegalArgumentException("Command data is required");
+            ProcessBuilder builder = switch (type) {
+                case "media.action" -> AgentCommand.mediaAction(data.optString("action"));
+                case "volume.set" -> AgentCommand.setVolume(
+                    data.optString("stream"), data.optInt("value", -1)
+                );
+                case "device.control" -> AgentCommand.deviceControl(
+                    data.optString("control"), data.optBoolean("enabled")
+                );
+                default -> throw new IllegalArgumentException("Unsupported command type");
+            };
+            Process process = builder.redirectErrorStream(true).start();
             int exitCode = process.waitFor();
             send(output, "command.result", new JSONObject()
                 .put("replyTo", message.optString("id"))

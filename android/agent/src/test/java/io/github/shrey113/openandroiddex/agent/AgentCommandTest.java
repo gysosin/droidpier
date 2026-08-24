@@ -29,4 +29,21 @@ public class AgentCommandTest {
         assertEquals("/system/bin/cmd", builder.command().get(0));
         assertEquals("query-activities", builder.command().get(2));
     }
+
+    @Test
+    public void controlCommandsMapOnlyToFixedArgumentArrays() {
+        assertEquals(
+            "play-pause",
+            AgentCommand.mediaAction("playPause").command().get(3)
+        );
+        assertEquals("3", AgentCommand.setVolume("music", 7).command().get(4));
+        assertEquals(
+            "disabled",
+            AgentCommand.deviceControl("wifi", false).command().get(3)
+        );
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> AgentCommand.deviceControl("airplaneMode", true)
+        );
+    }
 }
