@@ -7,6 +7,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
@@ -48,7 +49,13 @@ internal class CompanionSocket(
             "companion.hello",
             JSONObject()
                 .put("sdk", Build.VERSION.SDK_INT)
-                .put("capabilities", listOf("battery", "notifications", "permissions")),
+                .put(
+                    "capabilities",
+                    JSONArray()
+                        .put("battery")
+                        .put("notifications")
+                        .put("permissions"),
+                ),
         )
         onConnected()
     }

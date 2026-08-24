@@ -1,0 +1,49 @@
+import 'dart:io';
+
+import 'package:open_dex_api/open_dex_api.dart';
+import 'package:open_dex_platform/open_dex_platform.dart';
+import 'package:open_dex_protocol/open_dex_protocol.dart';
+
+Future<void> main(List<String> arguments) async {
+  if (arguments.length != 2) {
+    stderr.writeln(
+      'usage: dart run bin/boot_components_smoke.dart AGENT_JAR COMPANION_APK',
+    );
+    exitCode = 64;
+    return;
+  }
+  final adb = AdbClient(executable: Platform.environment['ADB_PATH'] ?? 'adb');
+  final devices = await adb.listDevices();
+  final authorized = devices
+      .where((device) => device.status == DeviceStatus.authorized)
+      .toList();
+  if (authorized.length != 1) {
+    stderr.writeln('expected exactly one authorized Android device');
+    exitCode = 1;
+    return;
+  }
+
+  final device = authorized.single;
+  final token = SessionToken.generate();
+  final agent = AgentBootComponent(
+    adb: adb,
+    sessionToken: token,
+    agentJarPath: arguments[0],
+  );
+  final companion = CompanionBootComponent(
+    adb: adb,
+    sessionToken: token,
+    companionApkPath: arguments[1],
+  );
+  try {
+    await agent.start(device);
+    await companion.start(device);
+    stdout.writeln(
+      'device=${device.name} agent=${agent.capabilities.toList()..sort()} '
+      'companion=${companion.capabilities.toList()..sort()}',
+    );
+  } finally {
+    await companion.stop(device);
+    await agent.stop(device);
+  }
+}
