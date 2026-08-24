@@ -7,6 +7,7 @@ import '../boot/boot_screen.dart';
 import '../devices/device_selection_dialog.dart';
 import '../permissions/permission_panel.dart';
 import '../recovery/recovery_overlay.dart';
+import '../shell/app_shell.dart';
 import '../workspace/taskbar.dart';
 import '../widgets/link_rail.dart';
 import '../theme/dex_colors.dart';
@@ -36,7 +37,7 @@ class _PreviewAppState extends State<PreviewApp> {
   );
   MockScenario _scenario = MockScenario.disconnected;
   ThemeMode _mode = ThemeMode.dark;
-  _Surface _surface = _Surface.boot;
+  _Surface _surface = _Surface.desktop;
   String? _selectedDeviceId;
 
   @override
@@ -52,6 +53,9 @@ class _PreviewAppState extends State<PreviewApp> {
 
   Widget _surfaceFor(OpenDexSnapshot state) {
     switch (_surface) {
+      case _Surface.desktop:
+        // The whole product, exactly as the bootstrap will show it.
+        return AppShell(snapshot: state, facade: _facade, now: DateTime.now());
       case _Surface.boot:
         return BootScreen(
           boot: state.boot,
@@ -206,4 +210,4 @@ class _PreviewBar extends StatelessWidget {
 }
 
 /// Which product surface the harness is showing.
-enum _Surface { boot, devices, apps, permissions, recovery }
+enum _Surface { desktop, boot, devices, apps, permissions, recovery }
