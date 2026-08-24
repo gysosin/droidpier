@@ -49,61 +49,72 @@ Future<void> _loadFonts() async {
 void main() {
   setUpAll(_loadFonts);
 
-  testWidgets('app shell, connected desk, dark', (WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(1440, 900));
-    final MockOpenDexFacade facade = MockOpenDexFacade(
-      scenario: MockScenario.ready,
-    );
-    addTearDown(facade.dispose);
+  for (final (String mode, ThemeData theme) in <(String, ThemeData)>[
+    ('dark', DexTheme.dark()),
+    ('light', DexTheme.light()),
+  ]) {
+    testWidgets('app shell, connected desk, $mode', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1440, 900));
+      final MockOpenDexFacade facade = MockOpenDexFacade(
+        scenario: MockScenario.ready,
+      );
+      addTearDown(facade.dispose);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: DexTheme.dark(),
-        debugShowCheckedModeBanner: false,
-        home: AppShell(
-          snapshot: facade.snapshot,
-          facade: facade,
-          now: DateTime.utc(2026, 8, 24, 22),
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          debugShowCheckedModeBanner: false,
+          home: AppShell(
+            snapshot: facade.snapshot,
+            facade: facade,
+            now: DateTime.utc(2026, 8, 24, 22),
+          ),
         ),
-      ),
-    );
-    // Two pumps, deliberately — not pumpAndSettle.
-    //
-    // `Entrance` schedules its stagger with Future.delayed, which resolves
-    // *during* a pump, so the controller only begins advancing on the frame
-    // after. And pumpAndSettle can never return here: the Link Rail trace
-    // repeats forever by design, so there is no settled state to wait for.
-    await tester.pump();
-    for (int i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 120));
-    }
-    // The desk is a real desktop now: menu bar, widgets, dock.
-    expect(find.text('Open Android DEX'), findsWidgets);
-    expect(find.text('CLOCK'), findsOneWidget);
-    expect(find.text('NOW PLAYING'), findsOneWidget);
-    // Presence is not visibility: assert the entrance actually finished, or a
-    // fully transparent screen would pass this test.
-    final Opacity fade = tester.widget<Opacity>(
-      find
-          .ancestor(of: find.text('CLOCK'), matching: find.byType(Opacity))
-          .first,
-    );
-    expect(fade.opacity, greaterThan(0.99), reason: 'entrance did not finish');
-    await expectLater(
-      find.byType(AppShell),
-      matchesGoldenFile('goldens/shell_desk_dark.png'),
-    );
+      );
+      // Two pumps, deliberately — not pumpAndSettle.
+      //
+      // `Entrance` schedules its stagger with Future.delayed, which resolves
+      // *during* a pump, so the controller only begins advancing on the frame
+      // after. And pumpAndSettle can never return here: the Link Rail trace
+      // repeats forever by design, so there is no settled state to wait for.
+      await tester.pump();
+      for (int i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 120));
+      }
+      // The desk is a real desktop now: menu bar, widgets, dock.
+      expect(find.text('Open Android DEX'), findsWidgets);
+      expect(find.text('CLOCK'), findsOneWidget);
+      expect(find.text('NOW PLAYING'), findsOneWidget);
+      // Presence is not visibility: assert the entrance actually finished, or a
+      // fully transparent screen would pass this test.
+      final Opacity fade = tester.widget<Opacity>(
+        find
+            .ancestor(of: find.text('CLOCK'), matching: find.byType(Opacity))
+            .first,
+      );
+      expect(
+        fade.opacity,
+        greaterThan(0.99),
+        reason: 'entrance did not finish',
+      );
+      await expectLater(
+        find.byType(AppShell),
+        matchesGoldenFile('goldens/shell_desk_$mode.png'),
+      );
 
-    // The launcher opens as a window on the desk, not as a change of place.
-    await tester.tap(find.byTooltip('Your apps'));
-    await tester.pump();
-    for (int i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 120));
-    }
-    expect(find.text('Your apps'), findsWidgets);
-    await expectLater(
-      find.byType(AppShell),
-      matchesGoldenFile('goldens/shell_launcher_dark.png'),
-    );
-  });
+      // The launcher opens as a window on the desk, not as a change of place.
+      await tester.tap(find.byTooltip('Your apps'));
+      await tester.pump();
+      for (int i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 120));
+      }
+      expect(find.text('Your apps'), findsWidgets);
+      await expectLater(
+        find.byType(AppShell),
+        matchesGoldenFile('goldens/shell_launcher_$mode.png'),
+      );
+    });
+  }
 }
