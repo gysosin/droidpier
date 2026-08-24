@@ -77,15 +77,15 @@ void main() {
     for (int i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }
-    expect(find.text('Your desk is ready'), findsOneWidget);
+    // The desk is a real desktop now: menu bar, widgets, dock.
+    expect(find.text('Open Android DEX'), findsWidgets);
+    expect(find.text('CLOCK'), findsOneWidget);
+    expect(find.text('NOW PLAYING'), findsOneWidget);
     // Presence is not visibility: assert the entrance actually finished, or a
     // fully transparent screen would pass this test.
     final Opacity fade = tester.widget<Opacity>(
       find
-          .ancestor(
-            of: find.text('Your desk is ready'),
-            matching: find.byType(Opacity),
-          )
+          .ancestor(of: find.text('CLOCK'), matching: find.byType(Opacity))
           .first,
     );
     expect(fade.opacity, greaterThan(0.99), reason: 'entrance did not finish');

@@ -1,19 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
 import '../apps/app_drawer.dart';
 import '../boot/boot_screen.dart';
+import '../desk/desk.dart';
 import '../devices/device_selection_dialog.dart';
 import '../motion/dex_motion.dart';
-import '../panel/side_panel.dart';
 import '../permissions/permission_panel.dart';
 import '../recovery/recovery_overlay.dart';
-import '../theme/dex_colors.dart';
-import '../theme/dex_theme.dart';
-import '../theme/dex_tokens.dart';
-import '../widgets/bench_backdrop.dart';
 import '../widgets/link_rail.dart';
-import '../workspace/taskbar.dart';
 
 /// The whole product, composed.
 ///
@@ -92,41 +88,7 @@ class _AppShellState extends State<AppShell> {
 
     return Stack(
       children: <Widget>[
-        BenchBackdrop(
-          child: SafeArea(
-            child: Column(
-              children: <Widget>[
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Expanded(child: _main()),
-                      SidePanel(
-                        snapshot: _s,
-                        now: widget.now,
-                        onMediaAction: widget.facade.sendMediaAction,
-                        onToggleControl: widget.facade.setDeviceControl,
-                        onToggleClipboardSync: widget.facade.setClipboardSync,
-                      ),
-                    ],
-                  ),
-                ),
-                Taskbar(
-                  windows: _s.windows,
-                  onFocus: widget.facade.focusWindow,
-                  onClose: widget.facade.closeWindow,
-                  onOpenDrawer: () => setState(() {
-                    _drawerOpen = !_drawerOpen;
-                    if (_drawerOpen) {
-                      _permissionsOpen = false;
-                    }
-                  }),
-                ),
-                LinkRailTrace(telemetry: _s.telemetry, live: !_recovering),
-              ],
-            ),
-          ),
-        ),
+        _main(),
         // Recovery covers everything: nothing else is usable while the link is
         // down, and pretending otherwise would invite dead clicks.
         if (_recovering)
@@ -142,32 +104,44 @@ class _AppShellState extends State<AppShell> {
 
   Widget _main() {
     if (_drawerOpen) {
-      return AppDrawer(
-        status: _s.applicationStatus,
-        applications: _s.applications,
-        onLaunch: (String pkg) {
-          widget.facade.launchApplication(pkg);
-          // Launching returns you to the desk; the window opens beside it.
-          setState(() => _drawerOpen = false);
-        },
-        onRefresh: () => widget.facade.discoverDevices(),
+      return _Overlay(
+        onDismiss: () => setState(() => _drawerOpen = false),
+        child: AppDrawer(
+          status: _s.applicationStatus,
+          applications: _s.applications,
+          onLaunch: (String pkg) {
+            widget.facade.launchApplication(pkg);
+            // Launching returns you to the desk; the window opens beside it.
+            setState(() => _drawerOpen = false);
+          },
+          onRefresh: () => widget.facade.discoverDevices(),
+        ),
       );
     }
     if (_permissionsOpen) {
-      return PermissionPanel(
-        permissions: _s.permissions,
-        onGrant: (_) {},
-        onOpenSettings: (_) {},
+      return _Overlay(
+        onDismiss: () => setState(() => _permissionsOpen = false),
+        child: PermissionPanel(
+          permissions: _s.permissions,
+          onGrant: (_) {},
+          onOpenSettings: (_) {},
+        ),
       );
     }
-    return _Desk(
-      windowCount: _s.windows
-          .where(
-            (WindowSessionState w) => w.status != WindowSessionStatus.closed,
-          )
-          .length,
-      onOpenApps: () => setState(() => _drawerOpen = true),
-      onOpenPermissions: () => setState(() => _permissionsOpen = true),
+    return Column(
+      children: <Widget>[
+        Expanded(
+          child: Desk(
+            snapshot: _s,
+            now: widget.now,
+            onOpenLauncher: () => setState(() => _drawerOpen = true),
+            onMediaAction: widget.facade.sendMediaAction,
+            onFocusWindow: widget.facade.focusWindow,
+            onCloseWindow: widget.facade.closeWindow,
+          ),
+        ),
+        LinkRailTrace(telemetry: _s.telemetry, live: !_recovering),
+      ],
     );
   }
 
@@ -195,67 +169,30 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
-/// The desk itself.
-///
-/// Empty by design — streamed apps live in their own OS windows. So this is not
-/// a blank state to apologise for; it is the place that tells you what to do
-/// next and how many windows you already have open.
-class _Desk extends StatelessWidget {
-  const _Desk({
-    required this.windowCount,
-    required this.onOpenApps,
-    required this.onOpenPermissions,
-  });
+/// A full-surface overlay over the desk. Escape and a click on the scrim both
+/// dismiss it, because a surface you cannot leave is a trap.
+class _Overlay extends StatelessWidget {
+  const _Overlay({required this.child, required this.onDismiss});
 
-  final int windowCount;
-  final VoidCallback onOpenApps;
-  final VoidCallback onOpenPermissions;
+  final Widget child;
+  final VoidCallback onDismiss;
 
   @override
   Widget build(BuildContext context) {
-    final DexColors c = Theme.of(context).extension<DexColors>()!;
-    final TextTheme t = Theme.of(context).textTheme;
-
-    return Center(
-      child: Entrance(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const DexMark(size: 34),
-            const SizedBox(height: DexSpace.lg),
-            Text(
-              windowCount == 0 ? 'Your desk is ready' : 'Your desk is running',
-              style: t.headlineMedium,
-            ),
-            const SizedBox(height: DexSpace.sm),
-            Text(
-              windowCount == 0
-                  ? 'Open an app and it appears in its own window.'
-                  : 'Your app windows are open alongside this one.',
-              style: t.bodyLarge?.copyWith(color: c.muted),
-            ),
-            const SizedBox(height: DexSpace.xl),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                FilledButton(
-                  onPressed: onOpenApps,
-                  child: const Text('Open an app'),
-                ),
-                const SizedBox(width: DexSpace.sm),
-                OutlinedButton(
-                  onPressed: onOpenPermissions,
-                  child: const Text('What the desk can use'),
-                ),
-              ],
-            ),
-            const SizedBox(height: DexSpace.xxl),
-            Text(
-              'app windows open in their own place on your desktop',
-              style: DexTheme.data(c, size: 11),
-            ),
-          ],
-        ),
+    return Shortcuts(
+      shortcuts: <ShortcutActivator, Intent>{
+        LogicalKeySet(LogicalKeyboardKey.escape): const DismissIntent(),
+      },
+      child: Actions(
+        actions: <Type, Action<Intent>>{
+          DismissIntent: CallbackAction<DismissIntent>(
+            onInvoke: (_) {
+              onDismiss();
+              return null;
+            },
+          ),
+        },
+        child: Focus(autofocus: true, child: child),
       ),
     );
   }
