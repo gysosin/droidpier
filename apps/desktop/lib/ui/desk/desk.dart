@@ -4,6 +4,7 @@ import 'package:open_dex_api/open_dex_api.dart';
 import '../motion/dex_motion.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_tokens.dart';
+import 'control_center.dart';
 import 'desk_widgets.dart';
 import 'dock.dart';
 import 'menu_bar.dart';
@@ -19,7 +20,7 @@ import 'menu_bar.dart';
 ///
 /// [focused] is that recede: when an Android window has focus, the widgets drop
 /// back so the desk stops competing with the app the person is actually using.
-class Desk extends StatelessWidget {
+class Desk extends StatefulWidget {
   const Desk({
     required this.snapshot,
     required this.now,
@@ -27,6 +28,9 @@ class Desk extends StatelessWidget {
     required this.onMediaAction,
     required this.onFocusWindow,
     required this.onCloseWindow,
+    required this.onToggleControl,
+    required this.onToggleClipboardSync,
+    required this.onSetVolume,
     super.key,
   });
 
@@ -36,6 +40,19 @@ class Desk extends StatelessWidget {
   final ValueChanged<MediaAction> onMediaAction;
   final ValueChanged<String> onFocusWindow;
   final ValueChanged<String> onCloseWindow;
+  final void Function(DeviceControl control, bool enabled) onToggleControl;
+  final ValueChanged<bool> onToggleClipboardSync;
+  final void Function(String stream, int value) onSetVolume;
+
+  @override
+  State<Desk> createState() => _DeskState();
+}
+
+class _DeskState extends State<Desk> {
+  bool _controlsOpen = false;
+
+  OpenDexSnapshot get snapshot => widget.snapshot;
+  DateTime get now => widget.now;
 
   bool get _focused =>
       snapshot.windows.any((WindowSessionState w) => w.isFocused);
@@ -52,6 +69,8 @@ class Desk extends StatelessWidget {
               telemetry: snapshot.telemetry,
               now: now,
               linked: snapshot.recovery.phase == RecoveryPhase.idle,
+              onOpenControls: () =>
+                  setState(() => _controlsOpen = !_controlsOpen),
             ),
             Expanded(
               child: Padding(
@@ -75,7 +94,7 @@ class Desk extends StatelessWidget {
                           order: 2,
                           child: NowPlayingWidget(
                             media: snapshot.media,
-                            onAction: onMediaAction,
+                            onAction: widget.onMediaAction,
                             recessive: _focused,
                           ),
                         ),
@@ -106,13 +125,36 @@ class Desk extends StatelessWidget {
               rise: 18,
               child: Dock(
                 windows: snapshot.windows,
-                onOpenLauncher: onOpenLauncher,
-                onFocus: onFocusWindow,
-                onClose: onCloseWindow,
+                onOpenLauncher: widget.onOpenLauncher,
+                onFocus: widget.onFocusWindow,
+                onClose: widget.onCloseWindow,
               ),
             ),
           ],
         ),
+        if (_controlsOpen) ...<Widget>[
+          // Click anywhere else to dismiss, as a menu-bar popover should.
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _controlsOpen = false),
+            ),
+          ),
+          Positioned(
+            top: 34,
+            right: DexSpace.sm,
+            child: Entrance(
+              rise: 6,
+              child: ControlCenter(
+                telemetry: snapshot.telemetry,
+                clipboard: snapshot.clipboard,
+                onToggleControl: widget.onToggleControl,
+                onToggleClipboardSync: widget.onToggleClipboardSync,
+                onSetVolume: widget.onSetVolume,
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }

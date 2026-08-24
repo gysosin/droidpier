@@ -18,6 +18,7 @@ class DeskMenuBar extends StatelessWidget {
     required this.now,
     required this.linked,
     this.onOpenPermissions,
+    this.onOpenControls,
     super.key,
   });
 
@@ -25,6 +26,11 @@ class DeskMenuBar extends StatelessWidget {
   final DateTime now;
   final bool linked;
   final VoidCallback? onOpenPermissions;
+
+  /// Pressed when the status cluster is clicked. The popover itself is owned
+  /// by the desk, not by an overlay: an overlay renders outside this subtree,
+  /// which makes it invisible to a golden and therefore unreviewable.
+  final VoidCallback? onOpenControls;
 
   static String clock(DateTime t) {
     final int h = t.hour % 12 == 0 ? 12 : t.hour % 12;
@@ -63,25 +69,11 @@ class DeskMenuBar extends StatelessWidget {
                 ?.copyWith(color: c.text, fontSize: 12),
           ),
           const Spacer(),
-          if (telemetry.wifiEnabled ?? false) ...<Widget>[
-            Icon(Icons.wifi, size: 13, color: c.muted),
-            const SizedBox(width: DexSpace.md),
-          ],
-          if (telemetry.batteryPercentage != null) ...<Widget>[
-            if (telemetry.charging) Icon(Icons.bolt, size: 12, color: c.signal),
-            Text(
-              '${telemetry.batteryPercentage}%',
-              style: DexTheme.data(c, size: 11, color: c.muted),
-            ),
-            const SizedBox(width: DexSpace.md),
-          ],
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: linked ? c.signal : c.fault,
-            ),
+          _StatusCluster(
+            telemetry: telemetry,
+            linked: linked,
+            colors: c,
+            onOpenControls: onOpenControls,
           ),
           const SizedBox(width: DexSpace.md),
           SwapText(
@@ -89,6 +81,77 @@ class DeskMenuBar extends StatelessWidget {
             style: DexTheme.data(c, size: 11, color: c.text),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The status cluster: radios, battery and the link dot.
+///
+/// Pressing it opens the control centre, which is where a desktop user expects
+/// these controls to live.
+class _StatusCluster extends StatelessWidget {
+  const _StatusCluster({
+    required this.telemetry,
+    required this.linked,
+    required this.colors,
+    required this.onOpenControls,
+  });
+
+  final DeviceTelemetry telemetry;
+  final bool linked;
+  final DexColors colors;
+  final VoidCallback? onOpenControls;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget cluster = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (telemetry.wifiEnabled ?? false) ...<Widget>[
+          Icon(Icons.wifi, size: 13, color: colors.muted),
+          const SizedBox(width: DexSpace.sm),
+        ],
+        if (telemetry.batteryPercentage != null) ...<Widget>[
+          if (telemetry.charging)
+            Icon(Icons.bolt, size: 12, color: colors.signal),
+          Text(
+            '${telemetry.batteryPercentage}%',
+            style: DexTheme.data(colors, size: 11, color: colors.muted),
+          ),
+          const SizedBox(width: DexSpace.sm),
+        ],
+        Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: linked ? colors.signal : colors.fault,
+          ),
+        ),
+      ],
+    );
+
+    if (onOpenControls == null) {
+      return cluster;
+    }
+
+    return Semantics(
+      button: true,
+      label: 'Phone controls',
+      child: Tooltip(
+        message: 'Phone controls',
+        child: InkWell(
+          onTap: onOpenControls,
+          borderRadius: BorderRadius.circular(DexRadius.control),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: DexSpace.sm,
+              vertical: 4,
+            ),
+            child: cluster,
+          ),
+        ),
       ),
     );
   }
