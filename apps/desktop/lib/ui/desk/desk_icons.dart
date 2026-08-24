@@ -15,8 +15,9 @@ import '../util/app_display_name.dart';
 /// as a wallpaper with a taskbar. Without it the whole left two-thirds of the
 /// screen is dead space.
 ///
-/// Column-major on purpose: it grows down first and then rightward, the way
-/// every desktop's icon grid does, so it never runs under the widget column.
+/// A single column down the left edge, which is what the reference shows. The
+/// drawer holds every app and has search; the desk is for the few you reach for
+/// without thinking.
 class DeskIcons extends StatelessWidget {
   const DeskIcons({
     required this.applications,
@@ -43,12 +44,11 @@ class DeskIcons extends StatelessWidget {
         final int rows = ((constraints.maxHeight - DexSpace.xl) / _tileHeight)
             .floor()
             .clamp(1, 8);
-        final int columns = ((constraints.maxWidth - DexSpace.xl) / _tileWidth)
-            .floor()
-            .clamp(1, 6);
-        final List<AndroidApplication> shown = apps
-            .take(rows * columns)
-            .toList();
+        // One column, as the reference has it. Filling the desk with every app
+        // the phone owns — 77 on the operator's — turns the wallpaper into a
+        // second app drawer, buries the widgets and the mirror underneath it,
+        // and is slower to search than the drawer that already holds them all.
+        final List<AndroidApplication> shown = apps.take(rows).toList();
 
         return Padding(
           padding: const EdgeInsets.all(DexSpace.xl),

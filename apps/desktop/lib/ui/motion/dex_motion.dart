@@ -56,8 +56,18 @@ class _EntranceState extends State<Entrance>
     _start();
   }
 
+  /// Beyond this the stagger stops accumulating.
+  ///
+  /// The delay is `stagger * order`, which is right for the four desk widgets
+  /// it was written for. The desk icon grid passes an index, and a phone with
+  /// 77 apps made the last icons arrive seconds after the first — a staggered
+  /// entrance became a slow load. Capping keeps the sense of the sequence
+  /// without letting it run away with the list length.
+  static const int _maxStaggerSteps = 10;
+
   Future<void> _start() async {
-    await Future<void>.delayed(DexMotion.stagger * widget.order);
+    final int steps = widget.order.clamp(0, _maxStaggerSteps);
+    await Future<void>.delayed(DexMotion.stagger * steps);
     if (mounted) {
       _controller.forward();
     }
