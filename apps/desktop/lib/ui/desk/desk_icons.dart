@@ -28,8 +28,9 @@ class DeskIcons extends StatelessWidget {
   final List<AndroidApplication> applications;
   final ValueChanged<AndroidApplication> onLaunch;
 
-  /// One tile plus its label.
-  static const double _tileWidth = 92;
+  /// One tile plus its label. Public because the desk has to reserve room for
+  /// this column before deciding whether the phone mirror also fits.
+  static const double tileWidth = 92;
   static const double _tileHeight = 96;
 
   @override
@@ -105,7 +106,7 @@ class _DeskIcon extends StatelessWidget {
             child: AnimatedContainer(
               duration: DexDuration.micro,
               curve: DexMotion.arrive,
-              width: DeskIcons._tileWidth,
+              width: DeskIcons.tileWidth,
               height: DeskIcons._tileHeight,
               padding: const EdgeInsets.symmetric(
                 horizontal: DexSpace.xs,

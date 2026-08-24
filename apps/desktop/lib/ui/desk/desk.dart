@@ -77,6 +77,22 @@ class _DeskState extends State<Desk> {
   static const double _mirrorWidth = 208;
   static const double _widgetColumnWidth = 300;
 
+  /// Whether the desk is wide enough to show the mirror beside the widgets.
+  ///
+  /// The mirror is `Positioned`, so when the window is narrow it does not
+  /// overflow and complain — it silently slides under the widget column and
+  /// over the desk icons. Nothing in the test suite could see that. Below this
+  /// width the phone is the first thing to go: the widgets carry the same
+  /// battery and radio state in less room.
+  static bool _roomForMirror(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >=
+      _widgetColumnWidth +
+          _mirrorWidth +
+          // The desk icons own the left edge; without counting them the mirror
+          // clears the widget column and lands on top of the icons instead.
+          DeskIcons.tileWidth +
+          DexSpace.xxl * 2;
+
   OpenDexSnapshot get snapshot => widget.snapshot;
   DateTime get now => widget.now;
 
@@ -191,7 +207,7 @@ class _DeskState extends State<Desk> {
             ),
           ],
         ),
-        if (_mirrorOpen)
+        if (_mirrorOpen && _roomForMirror(context))
           Positioned(
             // Beside the widget column, not under it: stacking them cost two
             // widgets off the bottom of the screen.
