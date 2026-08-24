@@ -5,6 +5,8 @@ import 'package:open_dex_core/open_dex_core.dart';
 import 'package:open_dex_platform/open_dex_platform.dart';
 import 'package:open_dex_protocol/open_dex_protocol.dart';
 
+import 'runtime_resources.dart';
+
 OpenDexFacade createFacade() {
   final scenario = _scenarioFromEnvironment();
   if (scenario != null) return MockOpenDexFacade(scenario: scenario);
@@ -54,10 +56,10 @@ String _adbExecutable() {
     return File(override).absolute.path;
   }
 
-  final packaged = File(
-    '${File(Platform.resolvedExecutable).parent.path}/resources/scrcpy/${_runtimeExecutableName('adb')}',
+  final packaged = findRuntimeFile(
+    'resources/scrcpy/${_runtimeExecutableName('adb')}',
   );
-  return packaged.existsSync() ? packaged.path : 'adb';
+  return packaged?.path ?? 'adb';
 }
 
 MockScenario? _scenarioFromEnvironment() {
@@ -84,10 +86,8 @@ String _artifactPath({
     _ => null,
   };
   if (packagedPath != null) {
-    final candidate = File(
-      '${File(Platform.resolvedExecutable).parent.path}/$packagedPath',
-    );
-    if (candidate.existsSync()) return candidate.path;
+    final candidate = findRuntimeFile(packagedPath);
+    if (candidate != null) return candidate.path;
   }
 
   var directory = Directory.current.absolute;
@@ -107,14 +107,11 @@ String _scrcpyDirectory() {
     return Directory(override).absolute.path;
   }
 
-  final packaged = Directory(
-    '${File(Platform.resolvedExecutable).parent.path}/resources/scrcpy',
+  final packaged = findRuntimeDirectory(
+    'resources/scrcpy',
+    requiredFiles: [_runtimeExecutableName('scrcpy'), 'scrcpy-server'],
   );
-  if (File('${packaged.path}/${_runtimeExecutableName('scrcpy')}')
-          .existsSync() &&
-      File('${packaged.path}/scrcpy-server').existsSync()) {
-    return packaged.path;
-  }
+  if (packaged != null) return packaged.path;
 
   var directory = Directory.current.absolute;
   for (var level = 0; level < 7; level++) {
