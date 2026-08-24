@@ -2,11 +2,17 @@ import 'dart:async';
 
 import 'package:open_dex_api/open_dex_api.dart';
 
-enum MockScenario { disconnected, ready, permissionRequired, recovering, failure }
+enum MockScenario {
+  disconnected,
+  ready,
+  permissionRequired,
+  recovering,
+  failure,
+}
 
 class MockOpenDexFacade implements OpenDexFacade {
   MockOpenDexFacade({MockScenario scenario = MockScenario.ready})
-      : _snapshot = _snapshotFor(scenario);
+    : _snapshot = _snapshotFor(scenario);
 
   final StreamController<OpenDexSnapshot> _controller =
       StreamController<OpenDexSnapshot>.broadcast(sync: true);
@@ -63,34 +69,82 @@ class MockOpenDexFacade implements OpenDexFacade {
         ),
       );
     }
-    _emit(_snapshot.copyWith(
-      boot: const BootState(
-        phase: BootPhase.awaitingHandshakes,
-        progress: .78,
-        message: 'Starting Android services…',
+    _emit(
+      _snapshot.copyWith(
+        boot: const BootState(
+          phase: BootPhase.awaitingHandshakes,
+          progress: .78,
+          message: 'Starting Android services…',
+          stages: [
+            BootStage(id: 'adb', label: 'ADB', status: StageStatus.complete),
+            BootStage(
+              id: 'device',
+              label: 'Device',
+              status: StageStatus.complete,
+            ),
+            BootStage(
+              id: 'agent',
+              label: 'Agent :3698',
+              status: StageStatus.complete,
+            ),
+            BootStage(
+              id: 'companion',
+              label: 'Companion :3699',
+              status: StageStatus.active,
+            ),
+            BootStage(id: 'applications', label: 'Applications'),
+          ],
+        ),
       ),
-    ));
+    );
     await Future<void>.delayed(const Duration(milliseconds: 180));
-    _emit(_snapshot.copyWith(
-      boot: const BootState(
-        phase: BootPhase.ready,
-        progress: 1,
-        message: 'Connected',
+    _emit(
+      _snapshot.copyWith(
+        boot: const BootState(
+          phase: BootPhase.ready,
+          progress: 1,
+          message: 'Connected',
+          stages: [
+            BootStage(id: 'adb', label: 'ADB', status: StageStatus.complete),
+            BootStage(
+              id: 'device',
+              label: 'Device',
+              status: StageStatus.complete,
+            ),
+            BootStage(
+              id: 'agent',
+              label: 'Agent :3698',
+              status: StageStatus.complete,
+            ),
+            BootStage(
+              id: 'companion',
+              label: 'Companion :3699',
+              status: StageStatus.complete,
+            ),
+            BootStage(
+              id: 'applications',
+              label: 'Applications',
+              status: StageStatus.complete,
+            ),
+          ],
+        ),
+        applicationStatus: LoadStatus.ready,
+        applications: _demoApplications,
       ),
-      applicationStatus: LoadStatus.ready,
-      applications: _demoApplications,
-    ));
+    );
     return const CommandSuccess(null);
   }
 
   @override
   Future<VoidResult> disconnect() async {
-    _emit(_snapshot.copyWith(
-      boot: const BootState(),
-      selectedDevice: null,
-      windows: const [],
-      recovery: const RecoveryState(),
-    ));
+    _emit(
+      _snapshot.copyWith(
+        boot: const BootState(),
+        selectedDevice: null,
+        windows: const [],
+        recovery: const RecoveryState(),
+      ),
+    );
     return const CommandSuccess(null);
   }
 
@@ -99,8 +153,9 @@ class MockOpenDexFacade implements OpenDexFacade {
 
   @override
   Future<CommandResult<String>> launchApplication(String packageName) async {
-    final matches = _snapshot.applications
-        .where((application) => application.packageName == packageName);
+    final matches = _snapshot.applications.where(
+      (application) => application.packageName == packageName,
+    );
     if (matches.isEmpty) {
       return const CommandFailure(
         OpenDexError(
@@ -117,27 +172,33 @@ class MockOpenDexFacade implements OpenDexFacade {
       displayId: 10 + _sessionSequence,
       isFocused: true,
     );
-    _emit(_snapshot.copyWith(
-      windows: [
-        for (final window in _snapshot.windows)
-          WindowSessionState(
-            id: window.id,
-            application: window.application,
-            status: window.status,
-            displayId: window.displayId,
-            error: window.error,
-          ),
-        session,
-      ],
-    ));
+    _emit(
+      _snapshot.copyWith(
+        windows: [
+          for (final window in _snapshot.windows)
+            WindowSessionState(
+              id: window.id,
+              application: window.application,
+              status: window.status,
+              displayId: window.displayId,
+              error: window.error,
+            ),
+          session,
+        ],
+      ),
+    );
     return CommandSuccess(id);
   }
 
   @override
   Future<VoidResult> closeWindow(String sessionId) async {
-    _emit(_snapshot.copyWith(
-      windows: _snapshot.windows.where((window) => window.id != sessionId).toList(),
-    ));
+    _emit(
+      _snapshot.copyWith(
+        windows: _snapshot.windows
+            .where((window) => window.id != sessionId)
+            .toList(),
+      ),
+    );
     return const CommandSuccess(null);
   }
 
@@ -151,44 +212,50 @@ class MockOpenDexFacade implements OpenDexFacade {
         ),
       );
     }
-    _emit(_snapshot.copyWith(
-      windows: [
-        for (final window in _snapshot.windows)
-          WindowSessionState(
-            id: window.id,
-            application: window.application,
-            status: window.status,
-            displayId: window.displayId,
-            isFocused: window.id == sessionId,
-            error: window.error,
-          ),
-      ],
-    ));
+    _emit(
+      _snapshot.copyWith(
+        windows: [
+          for (final window in _snapshot.windows)
+            WindowSessionState(
+              id: window.id,
+              application: window.application,
+              status: window.status,
+              displayId: window.displayId,
+              isFocused: window.id == sessionId,
+              error: window.error,
+            ),
+        ],
+      ),
+    );
     return const CommandSuccess(null);
   }
 
   @override
   Future<VoidResult> setClipboardText(String text) async {
-    _emit(_snapshot.copyWith(
-      clipboard: ClipboardState(
-        kind: ClipboardKind.text,
-        text: text,
-        syncEnabled: _snapshot.clipboard.syncEnabled,
+    _emit(
+      _snapshot.copyWith(
+        clipboard: ClipboardState(
+          kind: ClipboardKind.text,
+          text: text,
+          syncEnabled: _snapshot.clipboard.syncEnabled,
+        ),
       ),
-    ));
+    );
     return const CommandSuccess(null);
   }
 
   @override
   Future<VoidResult> setClipboardSync(bool enabled) async {
-    _emit(_snapshot.copyWith(
-      clipboard: ClipboardState(
-        kind: _snapshot.clipboard.kind,
-        text: _snapshot.clipboard.text,
-        imagePng: _snapshot.clipboard.imagePng,
-        syncEnabled: enabled,
+    _emit(
+      _snapshot.copyWith(
+        clipboard: ClipboardState(
+          kind: _snapshot.clipboard.kind,
+          text: _snapshot.clipboard.text,
+          imagePng: _snapshot.clipboard.imagePng,
+          syncEnabled: enabled,
+        ),
       ),
-    ));
+    );
     return const CommandSuccess(null);
   }
 
@@ -205,83 +272,104 @@ class MockOpenDexFacade implements OpenDexFacade {
     }
     final volume = Map<String, VolumeLevel>.from(_snapshot.telemetry.volume)
       ..[stream] = VolumeLevel(current: value, maximum: current.maximum);
-    _emit(_snapshot.copyWith(
-      telemetry: DeviceTelemetry(
-        batteryPercentage: _snapshot.telemetry.batteryPercentage,
-        charging: _snapshot.telemetry.charging,
-        wifiEnabled: _snapshot.telemetry.wifiEnabled,
-        bluetoothEnabled: _snapshot.telemetry.bluetoothEnabled,
-        airplaneMode: _snapshot.telemetry.airplaneMode,
-        rotationLocked: _snapshot.telemetry.rotationLocked,
-        torchEnabled: _snapshot.telemetry.torchEnabled,
-        volume: volume,
-        linkLatency: _snapshot.telemetry.linkLatency,
-        throughput: _snapshot.telemetry.throughput,
-        framesPerSecond: _snapshot.telemetry.framesPerSecond,
+    _emit(
+      _snapshot.copyWith(
+        telemetry: DeviceTelemetry(
+          batteryPercentage: _snapshot.telemetry.batteryPercentage,
+          charging: _snapshot.telemetry.charging,
+          wifiEnabled: _snapshot.telemetry.wifiEnabled,
+          bluetoothEnabled: _snapshot.telemetry.bluetoothEnabled,
+          airplaneMode: _snapshot.telemetry.airplaneMode,
+          rotationLocked: _snapshot.telemetry.rotationLocked,
+          torchEnabled: _snapshot.telemetry.torchEnabled,
+          volume: volume,
+          linkLatency: _snapshot.telemetry.linkLatency,
+          throughput: _snapshot.telemetry.throughput,
+          framesPerSecond: _snapshot.telemetry.framesPerSecond,
+        ),
       ),
-    ));
+    );
     return const CommandSuccess(null);
   }
 
   @override
   Future<VoidResult> sendMediaAction(MediaAction action) async {
-    final playback = action == MediaAction.playPause &&
+    final playback =
+        action == MediaAction.playPause &&
             _snapshot.media.playback == PlaybackState.playing
         ? PlaybackState.paused
         : PlaybackState.playing;
-    _emit(_snapshot.copyWith(
-      media: MediaState(
-        status: LoadStatus.ready,
-        playback: playback,
-        title: _snapshot.media.title,
-        artist: _snapshot.media.artist,
-        artwork: _snapshot.media.artwork,
+    _emit(
+      _snapshot.copyWith(
+        media: MediaState(
+          status: LoadStatus.ready,
+          playback: playback,
+          title: _snapshot.media.title,
+          artist: _snapshot.media.artist,
+          artwork: _snapshot.media.artwork,
+        ),
       ),
-    ));
+    );
     return const CommandSuccess(null);
   }
 
   @override
-  Future<VoidResult> setDeviceControl(DeviceControl control, bool enabled) async {
+  Future<VoidResult> setDeviceControl(
+    DeviceControl control,
+    bool enabled,
+  ) async {
     final old = _snapshot.telemetry;
-    _emit(_snapshot.copyWith(
-      telemetry: DeviceTelemetry(
-        batteryPercentage: old.batteryPercentage,
-        charging: old.charging,
-        wifiEnabled: control == DeviceControl.wifi ? enabled : old.wifiEnabled,
-        bluetoothEnabled:
-            control == DeviceControl.bluetooth ? enabled : old.bluetoothEnabled,
-        airplaneMode:
-            control == DeviceControl.airplaneMode ? enabled : old.airplaneMode,
-        rotationLocked:
-            control == DeviceControl.rotationLock ? enabled : old.rotationLocked,
-        torchEnabled: control == DeviceControl.torch ? enabled : old.torchEnabled,
-        volume: old.volume,
-        linkLatency: old.linkLatency,
-        throughput: old.throughput,
-        framesPerSecond: old.framesPerSecond,
+    _emit(
+      _snapshot.copyWith(
+        telemetry: DeviceTelemetry(
+          batteryPercentage: old.batteryPercentage,
+          charging: old.charging,
+          wifiEnabled: control == DeviceControl.wifi
+              ? enabled
+              : old.wifiEnabled,
+          bluetoothEnabled: control == DeviceControl.bluetooth
+              ? enabled
+              : old.bluetoothEnabled,
+          airplaneMode: control == DeviceControl.airplaneMode
+              ? enabled
+              : old.airplaneMode,
+          rotationLocked: control == DeviceControl.rotationLock
+              ? enabled
+              : old.rotationLocked,
+          torchEnabled: control == DeviceControl.torch
+              ? enabled
+              : old.torchEnabled,
+          volume: old.volume,
+          linkLatency: old.linkLatency,
+          throughput: old.throughput,
+          framesPerSecond: old.framesPerSecond,
+        ),
       ),
-    ));
+    );
     return const CommandSuccess(null);
   }
 
   @override
   Future<VoidResult> reconnect() async {
-    _emit(_snapshot.copyWith(
-      recovery: const RecoveryState(
-        phase: RecoveryPhase.reconnecting,
-        attempt: 1,
-        message: 'Reconnecting to the Android device…',
+    _emit(
+      _snapshot.copyWith(
+        recovery: const RecoveryState(
+          phase: RecoveryPhase.reconnecting,
+          attempt: 1,
+          message: 'Reconnecting to the Android device…',
+        ),
       ),
-    ));
+    );
     await Future<void>.delayed(const Duration(milliseconds: 180));
-    _emit(_snapshot.copyWith(
-      recovery: const RecoveryState(
-        phase: RecoveryPhase.recovered,
-        attempt: 1,
-        message: 'Connection restored',
+    _emit(
+      _snapshot.copyWith(
+        recovery: const RecoveryState(
+          phase: RecoveryPhase.recovered,
+          attempt: 1,
+          message: 'Connection restored',
+        ),
       ),
-    ));
+    );
     return const CommandSuccess(null);
   }
 
@@ -319,6 +407,18 @@ class MockOpenDexFacade implements OpenDexFacade {
           boot: BootState(
             phase: BootPhase.failed,
             message: 'Unable to connect',
+            stages: [
+              BootStage(id: 'adb', label: 'ADB', status: StageStatus.complete),
+              BootStage(
+                id: 'device',
+                label: 'Device',
+                status: StageStatus.failed,
+                detail: 'USB debugging authorization required',
+              ),
+              BootStage(id: 'agent', label: 'Agent :3698'),
+              BootStage(id: 'companion', label: 'Companion :3699'),
+              BootStage(id: 'applications', label: 'Applications'),
+            ],
             error: OpenDexError(
               code: OpenDexErrorCode.deviceUnauthorized,
               message: 'Authorize USB debugging on the Android device.',
@@ -334,8 +434,8 @@ class MockOpenDexFacade implements OpenDexFacade {
   static const _demoDevices = [
     DeviceSummary(
       id: 'demo-usb-device',
-      name: 'Redmi Note 7 Pro',
-      model: 'violet',
+      name: 'Demo Android device',
+      model: 'demo-device',
       androidVersion: '13',
       connectionKind: DeviceConnectionKind.usb,
       status: DeviceStatus.authorized,
@@ -345,7 +445,10 @@ class MockOpenDexFacade implements OpenDexFacade {
   static const _demoApplications = [
     AndroidApplication(packageName: 'com.android.chrome', label: 'Chrome'),
     AndroidApplication(packageName: 'com.spotify.music', label: 'Spotify'),
-    AndroidApplication(packageName: 'com.google.android.youtube', label: 'YouTube'),
+    AndroidApplication(
+      packageName: 'com.google.android.youtube',
+      label: 'YouTube',
+    ),
   ];
 
   static final _readySnapshot = OpenDexSnapshot(
@@ -356,7 +459,11 @@ class MockOpenDexFacade implements OpenDexFacade {
       stages: [
         BootStage(id: 'adb', label: 'ADB', status: StageStatus.complete),
         BootStage(id: 'device', label: 'Device', status: StageStatus.complete),
-        BootStage(id: 'agent', label: 'Agent :3698', status: StageStatus.complete),
+        BootStage(
+          id: 'agent',
+          label: 'Agent :3698',
+          status: StageStatus.complete,
+        ),
         BootStage(
           id: 'companion',
           label: 'Companion :3699',
