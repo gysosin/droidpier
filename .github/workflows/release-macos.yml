@@ -1,0 +1,64 @@
+name: macOS release artifact
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.1
+          cache: true
+
+      - name: Install Android build dependencies
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Download and verify scrcpy 4.1
+        run: |
+          case "$(uname -m)" in
+            arm64)
+              runtime="scrcpy-macos-aarch64-v4.1"
+              expected="20fd47c9014dd5e0fa77091f3cb7adbda8445a360c4584aeaa0150b5b3988ff3"
+              ;;
+            x86_64)
+              runtime="scrcpy-macos-x86_64-v4.1"
+              expected="ee2a7223bc8dbdc4f482db1134bcf441178dafb833492b71ca4c22090c58ce72"
+              ;;
+            *) exit 2 ;;
+          esac
+          archive="$RUNNER_TEMP/$runtime.tar.gz"
+          curl --fail --location --retry 3 \
+            --output "$archive" \
+            "https://github.com/Genymobile/scrcpy/releases/download/v4.1/$runtime.tar.gz"
+          echo "$expected  $archive" | shasum -a 256 --check
+          tar -C "$RUNNER_TEMP" -xzf "$archive"
+          echo "SCRCPY_DIR=$RUNNER_TEMP/$runtime" >> "$GITHUB_ENV"
+
+      - name: Build self-contained archive
+        run: |
+          release_version="${GITHUB_REF_NAME//\//-}"
+          OPEN_DEX_VERSION="${release_version#v}" tool/build_macos.sh
+
+      - name: Upload macOS archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: open-android-dex-macos-${{ runner.arch }}-${{ github.ref_name }}
+          path: dist/*.tar.gz
+          if-no-files-found: error

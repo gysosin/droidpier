@@ -49,6 +49,11 @@ On Windows, use PowerShell with an official extracted win64 scrcpy runtime:
 script produces the same executable-relative resource layout and checksum
 manifest. Release signing is intentionally external; never commit signing keys.
 
+On macOS, set `SCRCPY_DIR` to the official static runtime and run
+`tool/build_macos.sh`. The script embeds ADB and the Android payloads inside the
+app bundle, then uses ad-hoc signing by default. Set `CODESIGN_IDENTITY` for a
+Developer ID build; notarization credentials remain outside this repository.
+
 Tag builds and manual runs of the `Linux release artifact` workflow download
 that exact upstream scrcpy archive, verify its pinned SHA-256, and publish the
 self-contained tarball as a workflow artifact.
