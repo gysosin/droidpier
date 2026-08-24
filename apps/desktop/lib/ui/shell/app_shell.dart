@@ -583,7 +583,20 @@ class _AppShellState extends State<AppShell> {
     if (_permissionsOpen) {
       return _Overlay(
         onDismiss: () => setState(() => _permissionsOpen = false),
-        child: PermissionPanel(permissions: _s.permissions),
+        child: PermissionPanel(
+          permissions: _s.permissions,
+          // Notifications only. `openPermissionSettings` is verified against a
+          // real device for that capability alone; offering it for the others
+          // would be a button that fails after it is pressed.
+          // Notifications only. `openPermissionSettings` is verified against a
+          // real device for that capability alone; returning null for the rest
+          // leaves those rows saying what to do on the phone, instead of
+          // offering a button that fails after it is pressed.
+          onOpenSettings: (String capability) => capability == 'notifications'
+              ? () =>
+                    unawaited(widget.facade.openPermissionSettings(capability))
+              : null,
+        ),
       );
     }
     return null;

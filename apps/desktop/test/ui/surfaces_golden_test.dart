@@ -206,7 +206,7 @@ void main() {
               },
             ),
             onGrant: (_) {},
-            onOpenSettings: (_) {},
+            onOpenSettings: (_) => () {},
           ),
           theme,
         ),

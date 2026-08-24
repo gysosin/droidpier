@@ -28,8 +28,14 @@ class PermissionPanel extends StatelessWidget {
   /// pressed is worse than no control.
   final ValueChanged<String>? onGrant;
 
-  /// Opens the capability's screen on the phone. Null for the same reason.
-  final ValueChanged<String>? onOpenSettings;
+  /// Opens this capability's screen on the phone, or null if the backend
+  /// cannot open that particular one.
+  ///
+  /// A resolver rather than one callback for the whole panel: the backend can
+  /// open notification access and nothing else, so a single callback would put
+  /// a "Manage" button on every row and fail on all but one. Returning null
+  /// per capability makes that structurally impossible.
+  final VoidCallback? Function(String capability)? onOpenSettings;
 
   /// UI owns the words. Keys are the contract's; labels are the person's.
   static const Map<String, (String, String)> _copy = <String, (String, String)>{
@@ -128,7 +134,7 @@ class _PermissionRow extends StatelessWidget {
   final (String, String)? copy;
   final DexColors colors;
   final ValueChanged<String>? onGrant;
-  final ValueChanged<String>? onOpenSettings;
+  final VoidCallback? Function(String capability)? onOpenSettings;
 
   String get _title => copy?.$1 ?? id;
   String get _detail => copy?.$2 ?? 'Capability reported by the phone.';
@@ -203,13 +209,11 @@ class _PermissionRow extends StatelessWidget {
 
     switch (grant) {
       case PermissionGrant.granted:
-        if (onOpenSettings == null) {
+        final VoidCallback? manage = onOpenSettings?.call(id);
+        if (manage == null) {
           return const SizedBox.shrink();
         }
-        return OutlinedButton(
-          onPressed: () => onOpenSettings!(id),
-          child: const Text('Manage'),
-        );
+        return OutlinedButton(onPressed: manage, child: const Text('Manage'));
       case PermissionGrant.denied:
         if (onGrant == null) {
           return Text('Turn on from the phone', style: hint, softWrap: true);
@@ -219,11 +223,12 @@ class _PermissionRow extends StatelessWidget {
           child: const Text('Turn on'),
         );
       case PermissionGrant.requiresSettings:
-        if (onOpenSettings == null) {
+        final VoidCallback? open = onOpenSettings?.call(id);
+        if (open == null) {
           return Text('Allow on the phone', style: hint, softWrap: true);
         }
         return OutlinedButton(
-          onPressed: () => onOpenSettings!(id),
+          onPressed: open,
           child: const Text('Open on phone'),
         );
       case PermissionGrant.unavailable:
