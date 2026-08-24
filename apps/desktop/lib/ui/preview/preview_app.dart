@@ -25,8 +25,9 @@ class PreviewApp extends StatefulWidget {
 }
 
 class _PreviewAppState extends State<PreviewApp> {
-  final MockOpenDexFacade _facade =
-      MockOpenDexFacade(scenario: MockScenario.disconnected);
+  final MockOpenDexFacade _facade = MockOpenDexFacade(
+    scenario: MockScenario.disconnected,
+  );
   MockScenario _scenario = MockScenario.disconnected;
   ThemeMode _mode = ThemeMode.dark;
 
@@ -98,37 +99,41 @@ class _PreviewBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
-    return Container(
+    // Material ancestor: this bar sits above the Scaffold, so nothing else
+    // provides one, and Material widgets such as ChoiceChip require it.
+    return Material(
       color: c.surface,
-      padding: const EdgeInsets.symmetric(
-        horizontal: DexSpace.lg,
-        vertical: DexSpace.sm,
-      ),
-      child: Row(
-        children: <Widget>[
-          Text('scenario', style: DexTheme.data(c, size: 11)),
-          const SizedBox(width: DexSpace.md),
-          Expanded(
-            child: Wrap(
-              spacing: DexSpace.sm,
-              children: <Widget>[
-                for (final MockScenario s in MockScenario.values)
-                  ChoiceChip(
-                    label: Text(s.name),
-                    selected: s == scenario,
-                    onSelected: (_) => onScenario(s),
-                  ),
-              ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: DexSpace.lg,
+          vertical: DexSpace.sm,
+        ),
+        child: Row(
+          children: <Widget>[
+            Text('scenario', style: DexTheme.data(c, size: 11)),
+            const SizedBox(width: DexSpace.md),
+            Expanded(
+              child: Wrap(
+                spacing: DexSpace.sm,
+                children: <Widget>[
+                  for (final MockScenario s in MockScenario.values)
+                    ChoiceChip(
+                      label: Text(s.name),
+                      selected: s == scenario,
+                      onSelected: (_) => onScenario(s),
+                    ),
+                ],
+              ),
             ),
-          ),
-          IconButton(
-            onPressed: onToggleMode,
-            tooltip: 'Toggle light and dark',
-            icon: Icon(
-              mode == ThemeMode.dark ? Icons.light_mode : Icons.dark_mode,
+            IconButton(
+              onPressed: onToggleMode,
+              tooltip: 'Toggle light and dark',
+              icon: Icon(
+                mode == ThemeMode.dark ? Icons.light_mode : Icons.dark_mode,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
