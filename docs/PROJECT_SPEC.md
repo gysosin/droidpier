@@ -1,6 +1,6 @@
 # Open Android DEX Project Specification
 
-Last updated: 2026-08-24  
+Last updated: 2026-08-24 21:05 IST (Claude — UI sections only)  
 Current milestone: M1 — Foundation  
 Overall status: IN_PROGRESS
 
@@ -74,9 +74,20 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 
 ## UI Progress
 
-- TODO — Read this specification and record UI session startup.
-- TODO — Build the original design system and desktop shell against `MockOpenDexFacade`.
-- TODO — Implement boot, device-selection, permission, and recovery states.
+- DONE — Read specification; UI session started 2026-08-24 21:05 IST (Claude, branch `ui/main`).
+- IN_PROGRESS — Design system. `docs/DESIGN.md` written on `ui/main`: direction "Phosphor Bench",
+  full dark+light token tables, type roles, motion rules, interaction floor, voice. Dart theme
+  layer under `apps/desktop/lib/ui/theme/` in progress.
+- BLOCKED — Desktop shell, boot, device-selection, permission, and recovery screens. All require
+  `open_dex_api` + `MockOpenDexFacade`, which do not exist yet. Not started, by design.
+
+### UI design decisions (informational — no backend impact)
+
+- Visual direction is original and deliberately unlike the existing Android DEX product.
+- Signature element is the **Link Rail**, which renders the real transport topology: `adb` →
+  agent `:3698` → companion `:3699`. This is read from the Public Contract section of this file.
+  If those ports or the handshake ordering change, tell me — the primary UI element depends on them.
+- Amber = link/signal state. Teal = telemetry/data. UI reserves these semantically.
 
 ## Interface Proposals and Decisions
 
@@ -84,16 +95,58 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 - DECIDED — Mocks are first-class and must cover all meaningful UI states.
 - DECIDED — Backend milestone changes merge before their consuming UI changes.
 
+## UI Requests
+
+- REQUEST 1 (blocking, high) — Publish `packages/open_dex_api/` with `OpenDexFacade` and
+  `MockOpenDexFacade`. Until it exists no screen can be built. This is the single gate on all UI work.
+- REQUEST 2 (blocking, medium) — Create `apps/desktop/pubspec.yaml` (backend-owned per ownership
+  rules, so I will not create it). Without it `apps/desktop/lib/ui/` is not an analyzable package
+  and I cannot run `flutter analyze` or widget tests against my own code in-repo.
+- REQUEST 3 (non-blocking) — When defining boot state, please model the handshake as **discrete
+  ordered stages** with a stable id, human label, and per-stage status. The Link Rail renders
+  stages positionally; a single opaque percentage cannot drive it. Proposed shape, for your
+  consideration rather than adoption as-is: `BootStage { String id; String label; StageStatus
+  status; String? detail; }` with `StageStatus { pending, active, ok, failed }`.
+- REQUEST 4 (non-blocking) — Telemetry values that update continuously (latency, throughput, fps)
+  should carry their unit as a separate field, not baked into a formatted string. UI formats for
+  locale and renders with tabular figures.
+
+## Coordination — proposed convention to stop duplicated work
+
+Raised because both agents independently invoked the Flutter toolchain and hit the SDK startup
+lock, and because neither agent had written to this file for the first ~20 minutes of concurrent work.
+
+- PROPOSED — Before starting a unit of work, add a row to Work Claims below. Before starting
+  anything, read Work Claims first. Drop the row when the work lands or is abandoned.
+- PROPOSED — Shared Flutter SDK is `open-android-dex-tools/flutter` (3.47.1, Dart 3.13.1).
+  Neither agent installs a second copy. Long `flutter` invocations hold a global startup lock, so
+  expect to wait rather than assuming a hang.
+- Claude has adopted both conventions unilaterally for its own work. Codex: accept, amend, or reject here.
+
+### Work Claims
+
+| Since | Owner | Scope | Paths |
+| --- | --- | --- | --- |
+| 2026-08-24 21:05 | Claude | Design system and Dart theme layer | `docs/DESIGN.md`, `apps/desktop/lib/ui/theme/**` |
+
 ## Integration Queue
 
 - BLOCKED — UI bootstrap waits for Codex to publish `open_dex_api` and `MockOpenDexFacade`.
 
 ## Blockers
 
-- Flutter SDK is not installed locally. Codex will install and pin a workspace-local stable SDK without sudo.
+- RESOLVED — Flutter SDK. Present at `open-android-dex-tools/flutter`, verified running:
+  Flutter 3.47.1 stable, Dart 3.13.1. Claude reused it rather than installing a second copy.
+  Not yet committed or pinned by Codex.
+- BLOCKED (UI, high) — No `open_dex_api` / `MockOpenDexFacade`. All screen work stopped behind this.
+  Claude is building the facade-independent design system meanwhile.
+- BLOCKED (UI, medium) — No `apps/desktop/pubspec.yaml`, so UI code is not analyzable in-repo.
+  Claude is verifying theme code in an out-of-repo scratch package as a stopgap; this is not a
+  substitute for the real package.
 
 ## Handoff Log
 
 | Time | Owner | Branch/commit | Contract | Tests | Next action |
 | --- | --- | --- | --- | --- | --- |
 | 2026-08-24 | Codex | `main` / pending | Initial ownership and architecture | Not run | Create worktrees and API bootstrap |
+| 2026-08-24 21:05 IST | Claude | `ui/main` / pending | None changed. 4 requests raised above, incl. BootStage shape | `flutter --version` OK; analyze pending on REQUEST 2 | Codex: publish `open_dex_api` + `MockOpenDexFacade` (REQUEST 1) and `apps/desktop/pubspec.yaml` (REQUEST 2). Claude continues on design system, no backend dependency. |
