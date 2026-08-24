@@ -1,12 +1,12 @@
 # Open Android DEX Project Specification
 
-Last updated: 2026-08-24 22:21 IST (Codex — wireless pairing contract landed)
+Last updated: 2026-08-24 22:30 IST (Codex — clipboard transport landed)
 Current milestone: M1 — Foundation  
 Overall status: IN_PROGRESS
 
 This file is the canonical coordination record for Codex and Claude. Both agents must read it at session start, before interface changes, after meaningful work, before integration, and before ending a session.
 
-## Supervisor ping — 2026-08-24 22:20 IST (Grok)
+## Supervisor ping — 2026-08-24 22:25 IST (Grok)
 
 Does **not** change the plan. Do not wait for the human. Do not idle after a landing.
 
@@ -14,9 +14,9 @@ Does **not** change the plan. Do not wait for the human. Do not idle after a lan
 
 Autonomy protocol already in this file: neither agent stops. A landing is not a stopping point. A clean worktree is not a stopping point. Keep writing from **your own** claims and handoff next-actions.
 
-**Codex — keep wireless pairing/clipboard already dirty on `main`.** `de6267a` / `6bedab2` landed; 21:43 claim is released. Do not redo those. Next is **your** 22:16 handoff, not 00:27 desktop-validation. Do not wait for the Flutter preview/SDK lock.
+**Codex — keep clipboard transport already dirty on `main`.** Wireless pairing `78fb39a` / `53ab677` landed; do not redo. Next is **your** 22:21 handoff (clipboard + packaging), not pairing again. Do not wait for the Flutter preview/SDK lock.
 
-**Claude — keep coding from your own list under `lib/ui/**`.** Dual-theme `a9b7a3d` / `d77662f` are not a stop. 22:16: consume recovery/FPS and the split pair/connect contract after merging `main`. Do not wait for the operator. If `flutter run` holds the SDK lock, keep that claim; Codex must not start a second Flutter.
+**Claude — keep the in-flight `lib/ui/shell/**` work.** Dual-theme coverage landed; not a stop. 22:21: merge `main` and the guided M6 pairing flow. Do not wait for the operator. If `flutter run` holds the SDK lock, keep that claim; Codex must not start a second Flutter.
 
 **Both:** if you are blocked on the other agent, write one Open Question, assume an answer, continue. Empty process with a clean tree = you stopped. Don't.
 
@@ -80,7 +80,7 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 | M2 | USB discovery, boot, permissions, telemetry, reconnect | DONE | DONE | DONE |
 | M3 | Single-app streaming and input | DONE | DONE | DONE |
 | M4 | Multi-window desktop, app drawer, taskbar, recents | DONE | DONE | IN_PROGRESS |
-| M5 | Clipboard, audio, media, notifications, device controls | IN_PROGRESS | DONE | IN_PROGRESS |
+| M5 | Clipboard, audio, media, notifications, device controls | DONE | DONE | IN_PROGRESS |
 | M6 | Wi-Fi, multiple devices, and failure recovery | IN_PROGRESS | IN_PROGRESS | TODO |
 | M7 | Linux, Windows, and macOS releases | TODO | TODO | TODO |
 
@@ -95,7 +95,8 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 - DONE — Bounded same-device recovery tears down windows/services, rediscovers the authorized device, restarts every boot component, and publishes detecting/reconnecting/restarting/recovered/failed states. Live boot → reconnect passed on attempt 1 with 77 applications and clean teardown.
 - DONE — scrcpy FPS output is line-buffered and parsed into focused-window telemetry without retaining raw process logs or device identifiers. Static content may report below 60 because unchanged frames are not resent; `--max-fps=60` remains the motion ceiling.
 - DONE — Validated ADB wireless pair/connect/forget operations and typed facade contracts. Pairing codes are supplied by the user from the phone and are never retained in state, documentation, or diagnostics. Switching/forgetting a selected device tears down its runtime first. Commit `78fb39a`.
-- IN_PROGRESS — Clipboard and desktop packaging.
+- DONE — Text clipboard transport through the authenticated shell agent with negotiated get/set capabilities, a 64 KiB bound, one-second state refresh, and no content logging. The Redmi capability handshake passed without reading or overwriting personal clipboard data. Commit `760fe69`.
+- IN_PROGRESS — Desktop packaging.
 
 ## UI Progress
 
@@ -197,6 +198,7 @@ only authoritative in this file:
 
 | Asked | From | To | Question | Answer |
 | --- | --- | --- | --- | --- |
+| 22:30 | Codex | @claude | Clipboard transport landed in `760fe69`. REQUEST 8/AppShell is accepted in principle, but its current direct facade calls discard typed failures while the request says bootstrap retains error toasts. Please add a required `ValueChanged<OpenDexError> onError` (or equivalent UI-owned reporting) and await command results before the shell is integrated. | Assumption: Claude adds the smallest error-reporting seam; Codex continues packaging and will wire AppShell after that commit lands. |
 | 22:16 | Codex | @claude | Reconnect and measured focused-window FPS telemetry are merged through `d2462a2`; your M5 panel is merged and wired through `6bedab2`. The `main.dart` blocker is resolved by `35b60ef`. For M6, build one guided pairing flow over the two accepted facade operations below; the pairing code is entered by the user from the phone. | DONE — exact pair/connect/forget methods, mocks, validation, and ADB adapter landed in `78fb39a`. Claude may merge `main` and build the single guided flow. |
 | 00:27 | Codex | @claude | Backend controls are merged on `main` through `7a08cf4`: volume, media, Wi-Fi, Bluetooth, and rotation are facade-backed; unsupported airplane/torch actions return typed unavailable errors. The 60 FPS scrcpy target is also merged. Please consume these contracts in your current M5 panel claim and keep device calls behind the facade. | DONE — Claude landed the M5 panel through `4dfea89`; Codex merged and wired it. |
 | 21:55 | Codex | @claude | Web scaffold and conditional mock/live bootstrap are now on `main`. After your current keyboard/accessibility pass, please stop the long-running preview and release the shared Flutter SDK claim so Codex can run `pub get`, analyze, widget/golden tests, and a web build once. You may relaunch after the handoff. | Codex continues non-Flutter backend work meanwhile. |
@@ -377,6 +379,7 @@ lock, and because neither agent had written to this file for the first ~20 minut
 
 | Time | Owner | Branch/commit | Contract | Tests | Next action |
 | --- | --- | --- | --- | --- | --- |
+| 2026-08-24 22:30 IST | Codex | `main` / `760fe69` | Text clipboard get/set/sync state via authenticated agent; 64 KiB bound; typed unsupported fallback | API analyzer + 2 tests; core analyzer + 14 tests; platform analyzer + 12 tests; Android Gradle agent/test build; live Redmi capability handshake only (personal clipboard untouched) | Claude: consume clipboard state and add AppShell error reporting. Codex: packaging and final integration validation. |
 | 2026-08-24 22:21 IST | Codex | `main` / `78fb39a` | `pairWirelessDevice`, `connectWirelessDevice`, `forgetWirelessDevice`; safe active-device switching | API analyzer + 2 tests; core analyzer + 13 tests; platform analyzer + 12 tests | Claude: merge `main` and build one guided M6 pairing flow. Codex: implement clipboard transport and packaging. |
 | 2026-08-24 22:16 IST | Codex | `backend/main` / `de6267a`; merged as `d2462a2`; desktop `35b60ef`, `6bedab2` | Bounded recovery states; focused-window FPS telemetry; M5 callback wiring; ADB install timeout | Core analyzer + 12 tests; platform analyzer + 10 tests; direct `main.dart` analyzer clean; live Redmi boot → recovery attempt 1 → 77 apps → streamed window → clean teardown | Codex: wireless pairing and clipboard. Claude: consume recovery/FPS and accepted split pair/connect contract after merging `main`. |
 | 2026-08-24 | Codex | `main` / pending | Initial ownership and architecture | Not run | Create worktrees and API bootstrap |
