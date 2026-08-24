@@ -26,19 +26,24 @@ Future<void> main(List<String> arguments) async {
     sessionToken: token,
     companionApkPath: arguments[1],
   );
+  final clipboard = AgentClipboardBootComponent(agent: agent);
   final runtime = Directory(arguments[2]).absolute.path;
+  final commandGateway = AgentCommandGateway(agent);
   final controller = OpenDexController(
     deviceGateway: AdbDeviceGateway(adb),
     components: [
       agent,
       companion,
       ApplicationCatalogBootComponent(agent: agent),
+      clipboard,
     ],
     windowGateway: ScrcpyWindowGateway(
       executable: '$runtime/scrcpy',
       serverPath: '$runtime/scrcpy-server',
       adbExecutable: adb.executable,
     ),
+    deviceCommandGateway: commandGateway,
+    clipboardGateway: clipboard,
   );
   try {
     final discovery = await controller.discoverDevices();
@@ -67,7 +72,38 @@ Future<void> main(List<String> arguments) async {
       'boot=${controller.snapshot.boot.phase.name} '
       'applications=${controller.snapshot.applications.length} '
       'battery=${controller.snapshot.telemetry.batteryPercentage} '
-      'notificationPermission=${controller.snapshot.permissions.grants['notifications']?.name}',
+      'notificationPermission=${controller.snapshot.permissions.grants['notifications']?.name} '
+      'notifications=${controller.snapshot.notifications.length} '
+      'media=${controller.snapshot.media.status.name} '
+      'clipboardAdvertised=${agent.capabilities.contains('clipboard.get') && agent.capabilities.contains('clipboard.set')}',
+    );
+
+    final telemetry = controller.snapshot.telemetry;
+    final music = telemetry.volume['music'];
+    if (music != null) {
+      _requireSuccess(
+        await controller.setVolume('music', music.current),
+        'same-state music volume',
+      );
+    }
+    for (final (control, value) in <(DeviceControl, bool?)>[
+      (DeviceControl.wifi, telemetry.wifiEnabled),
+      (DeviceControl.bluetooth, telemetry.bluetoothEnabled),
+      (DeviceControl.rotationLock, telemetry.rotationLocked),
+    ]) {
+      if (value != null) {
+        _requireSuccess(
+          await controller.setDeviceControl(control, value),
+          'same-state ${control.name}',
+        );
+      }
+    }
+    _requireSuccess(
+      await controller.setClipboardSync(false),
+      'clipboard sync off',
+    );
+    stdout.writeln(
+      'controls=same-state-ok clipboardSync=false personalClipboardRead=false',
     );
 
     final reconnect = await controller.reconnect();
@@ -94,5 +130,14 @@ Future<void> main(List<String> arguments) async {
     }
   } finally {
     await controller.dispose();
+  }
+}
+
+void _requireSuccess(VoidResult result, String operation) {
+  if (result case CommandFailure<void>(:final error)) {
+    throw StateError(
+      '$operation failed: ${error.code.name} '
+      '${error.technicalDetails ?? error.message}',
+    );
   }
 }

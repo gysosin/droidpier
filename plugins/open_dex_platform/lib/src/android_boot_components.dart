@@ -437,7 +437,10 @@ class AgentClipboardBootComponent
       _publish();
       return;
     }
-    await _refresh();
+    // Capability negotiation must not read personal clipboard content. The
+    // desktop UI explicitly opts in through setSyncEnabled(true).
+    _clipboard = const ClipboardState(syncEnabled: false);
+    _publish();
     _pollTimer = Timer.periodic(pollInterval, (_) {
       if (_clipboard.syncEnabled) unawaited(_refresh());
     });
