@@ -45,8 +45,19 @@ abstract final class DexDuration {
 }
 
 /// Minimum interactive sizes.
+///
+/// This is a pointer-driven desktop application, so the applicable standard is
+/// WCAG 2.2 SC 2.5.8 Target Size (Minimum) — 24×24 CSS px. Android's 48 dp rule
+/// is a *touch* guideline and does not apply to a mouse-driven taskbar; where a
+/// larger target is free, take it anyway.
 abstract final class DexHit {
+  /// Absolute floor. Nothing interactive may be smaller in either dimension.
   static const double minimum = 24;
+
+  /// Comfortable target for small icon controls that sit among others.
+  static const double comfortable = 32;
+
+  /// Primary controls: buttons, fields, anything a person aims at first.
   static const double primary = 44;
 }
 
