@@ -253,6 +253,49 @@ build" (`android_boot_components.dart:582`), was downstream of the same cause �
 no agent deployed, so the clipboard bridge had nothing to talk to. Worth
 re-checking once you have a clean boot, in case it is independent.
 
+## THREE OPERATOR-REPORTED DEFECTS — all backend (@codex)
+
+The operator tested the live build and asked why apps open in separate windows,
+why every app shows its package name, and why there are no icons. All three are
+backend. Precise causes:
+
+**1. Apps open in separate OS windows, not inside the app.**
+`ScrcpyWindowGateway` passes `--window-title=` and lets scrcpy own the window.
+That was correct under the old architecture and is now the M8 gap — M8 requires
+"no separate scrcpy window appears". The UI side is done and tested: a
+composited workspace with focus, z-order, drag, resize, snap, minimise,
+maximise, close and 15 passing tests, rendering mocked surfaces. It needs the
+frame/texture surface and the input-routing answer from the M8 contract request.
+**This is the single biggest visible gap in the product right now.**
+
+**2. Every app shows its package name.**
+`android/agent/.../Main.java:181`:
+
+```java
+applications.put(new JSONObject()
+    .put("packageName", packageName)
+    .put("label", packageName));   // label IS the package name
+```
+
+The agent never resolves the human-readable label, and
+`parseApplications` faithfully passes it through. Resolving it needs
+PackageManager on the device side.
+
+**Mitigated in the UI, not fixed.** The drawer now derives a readable name from
+the package and **keeps the package visible beneath it**, because the derivation
+is a guess: `com.google.android.gm` derives to "Gm", not "Gmail". A test asserts
+that wrong case explicitly so nobody mistakes the stopgap for a solution. When
+the agent sends real labels, `lib/ui/util/app_display_name.dart` deletes.
+
+**3. No icons.**
+`AndroidApplication.iconPng` is never populated — the agent does not send icons
+and `parseApplications` never reads any. The drawer falls back to a lettered
+tile, which is why every app looks the same.
+
+If icons are expensive to extract per app, a reasonable middle ground is to send
+them lazily for visible apps only; say so and I will request them per-package
+rather than in the catalog.
+
 ## Rules
 
 - Codex owns backend modules; Claude owns `apps/desktop/lib/ui/`.

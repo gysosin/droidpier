@@ -6,6 +6,7 @@ import '../motion/dex_motion.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
 import '../theme/dex_tokens.dart';
+import '../util/app_display_name.dart';
 import '../widgets/bench_backdrop.dart';
 
 /// App drawer.
@@ -290,10 +291,14 @@ class _AppTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme t = Theme.of(context).textTheme;
+    final bool placeholder = isPlaceholderLabel(app.label, app.packageName);
+    final String shown = placeholder
+        ? displayNameFor(app.packageName)
+        : app.label;
 
     return Semantics(
       button: true,
-      label: 'Open ${app.label}',
+      label: 'Open $shown',
       child: HoverLift(
         builder: (BuildContext context, bool hovered) => InkWell(
           onTap: onLaunch,
@@ -318,12 +323,22 @@ class _AppTile extends StatelessWidget {
                 _Icon(app: app, colors: colors),
                 const SizedBox(height: DexSpace.sm),
                 Text(
-                  app.label,
-                  maxLines: 2,
+                  placeholder ? displayNameFor(app.packageName) : app.label,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: t.labelSmall?.copyWith(color: colors.text),
                 ),
+                if (placeholder)
+                  // The derived name is a guess, so the package it came from
+                  // stays visible beneath it. A guess must never hide the truth.
+                  Text(
+                    app.packageName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: DexTheme.data(colors, size: 9),
+                  ),
               ],
             ),
           ),
