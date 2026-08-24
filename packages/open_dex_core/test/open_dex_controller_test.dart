@@ -70,6 +70,35 @@ void main() {
       StageStatus.failed,
     );
   });
+
+  test('rolls back components that started before a later failure', () async {
+    final started = FakeBootComponent('agent');
+    final controller = OpenDexController(
+      deviceGateway: FakeDeviceGateway(),
+      components: [started, FailingBootComponent('companion')],
+    );
+    addTearDown(controller.dispose);
+    await controller.discoverDevices();
+
+    await controller.connectSelectedDevice();
+
+    expect(started.stopped, isTrue);
+  });
+
+  test('does not report ready when boot components are missing', () async {
+    final controller = OpenDexController(
+      deviceGateway: FakeDeviceGateway(),
+      components: [FakeBootComponent('agent'), FakeBootComponent('companion')],
+    );
+    addTearDown(controller.dispose);
+    await controller.discoverDevices();
+
+    final result = await controller.connectSelectedDevice();
+
+    expect(result.isSuccess, isFalse);
+    expect(controller.snapshot.boot.phase, BootPhase.failed);
+    expect(controller.snapshot.boot.error?.code, OpenDexErrorCode.internal);
+  });
 }
 
 class FakeDeviceGateway implements DeviceGateway {
@@ -98,6 +127,8 @@ class FakeDeviceGateway implements DeviceGateway {
 class FakeBootComponent implements BootComponent {
   FakeBootComponent(this.stageId);
 
+  bool stopped = false;
+
   @override
   final String stageId;
 
@@ -105,7 +136,7 @@ class FakeBootComponent implements BootComponent {
   Future<void> start(DeviceSummary device) async {}
 
   @override
-  Future<void> stop(DeviceSummary device) async {}
+  Future<void> stop(DeviceSummary device) async => stopped = true;
 }
 
 class FailingBootComponent extends FakeBootComponent {
