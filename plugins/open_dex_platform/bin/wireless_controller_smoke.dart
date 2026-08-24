@@ -7,24 +7,37 @@ import 'package:open_dex_platform/open_dex_platform.dart';
 import 'package:open_dex_protocol/open_dex_protocol.dart';
 
 Future<void> main(List<String> arguments) async {
+  if (arguments.length == 3 && arguments.first == '--pair-only') {
+    await _pairOnly(arguments[1], arguments[2]);
+    return;
+  }
   if (arguments.length != 6) {
     stderr.writeln(
       'usage: dart run bin/wireless_controller_smoke.dart '
-      'HOST PAIRING_PORT CONNECT_PORT AGENT_JAR COMPANION_APK SCRCPY_DIRECTORY',
+      'HOST PAIRING_PORT CONNECT_PORT AGENT_JAR COMPANION_APK SCRCPY_DIRECTORY\n'
+      '   or: dart run bin/wireless_controller_smoke.dart '
+      '--pair-only HOST PAIRING_PORT\n'
+      '   or: dart run bin/wireless_controller_smoke.dart '
+      '--connect-only HOST CONNECT_PORT AGENT_JAR COMPANION_APK SCRCPY_DIRECTORY',
     );
     exitCode = 64;
     return;
   }
 
-  final pairingPort = int.tryParse(arguments[1]);
+  final connectOnly = arguments.first == '--connect-only';
+  final host = connectOnly ? arguments[1] : arguments[0];
+  final pairingPort = connectOnly ? null : int.tryParse(arguments[1]);
   final connectPort = int.tryParse(arguments[2]);
-  if (pairingPort == null || connectPort == null) {
+  if ((!connectOnly && pairingPort == null) || connectPort == null) {
     stderr.writeln('pairing and connection ports must be integers');
     exitCode = 64;
     return;
   }
-  stderr.write('Pairing code: ');
-  final pairingCode = stdin.readLineSync()?.trim() ?? '';
+  String? pairingCode;
+  if (!connectOnly) {
+    stderr.write('Pairing code: ');
+    pairingCode = stdin.readLineSync()?.trim() ?? '';
+  }
 
   final adb = AdbClient(executable: Platform.environment['ADB_PATH'] ?? 'adb');
   final gateway = AdbDeviceGateway(adb);
@@ -60,16 +73,18 @@ Future<void> main(List<String> arguments) async {
   );
   String? wirelessDeviceId;
   try {
-    _requireSuccess(
-      await controller.pairWirelessDevice(
-        host: arguments[0],
-        pairingPort: pairingPort,
-        pairingCode: pairingCode,
-      ),
-      'wireless pairing',
-    );
+    if (!connectOnly) {
+      _requireSuccess(
+        await controller.pairWirelessDevice(
+          host: host,
+          pairingPort: pairingPort!,
+          pairingCode: pairingCode!,
+        ),
+        'wireless pairing',
+      );
+    }
     final connection = await controller.connectWirelessDevice(
-      host: arguments[0],
+      host: host,
       port: connectPort,
     );
     if (connection case CommandSuccess<DeviceSummary>(value: final device)) {
@@ -150,6 +165,36 @@ Future<void> main(List<String> arguments) async {
         }
       }
     }
+    await controller.dispose();
+  }
+}
+
+Future<void> _pairOnly(String host, String pairingPortArgument) async {
+  final pairingPort = int.tryParse(pairingPortArgument);
+  if (pairingPort == null) {
+    stderr.writeln('pairing port must be an integer');
+    exitCode = 64;
+    return;
+  }
+  stderr.write('Pairing code: ');
+  final pairingCode = stdin.readLineSync()?.trim() ?? '';
+  final adb = AdbClient(executable: Platform.environment['ADB_PATH'] ?? 'adb');
+  final gateway = AdbDeviceGateway(adb);
+  final controller = OpenDexController(
+    deviceGateway: gateway,
+    wirelessDeviceGateway: gateway,
+  );
+  try {
+    _requireSuccess(
+      await controller.pairWirelessDevice(
+        host: host,
+        pairingPort: pairingPort,
+        pairingCode: pairingCode,
+      ),
+      'wireless pairing',
+    );
+    stdout.writeln('wirelessPairing=complete secretLogged=false');
+  } finally {
     await controller.dispose();
   }
 }
