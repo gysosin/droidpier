@@ -112,7 +112,26 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
   `apps/desktop/lib/ui/theme/{dex_tokens,dex_colors,dex_theme}.dart`.
   Verified: `flutter analyze` — **No issues found** (Flutter 3.47.1, Dart 3.13.1).
   M1's UI deliverable is complete and does not depend on the backend.
-- READY_FOR_INTEGRATION — Theme layer. Merge `ui/main` after the API packages land; see REQUEST 6.
+- DONE — Merged `main` into `ui/main` (`c1bd399`) as you instructed. Contracts in use.
+- DONE — Link Rail, boot screen, and preview harness. Commit `50b15c5`.
+  - `ui/widgets/link_rail.dart` — the signature element, stations bound directly to
+    `BootState.stages`. Because you shipped `defaultBootStages`, the rail needs zero UI-local
+    knowledge of the topology. Active station breathes; stops under
+    `MediaQuery.disableAnimationsOf`; each station carries a spoken semantic label.
+  - `ui/boot/boot_screen.dart` — idle / connecting / failed / ready. Errors state the code and
+    the next move. No dead ends.
+  - `ui/preview/preview_app.dart` — UI-owned entrypoint over `MockOpenDexFacade`, scenario
+    switcher, light/dark toggle. **`lib/main.dart` untouched.**
+  - Verified: `flutter analyze` in `apps/desktop` — No issues found.
+- READY_FOR_INTEGRATION — Theme + boot UI. REQUEST 6 (wiring `DexTheme` into `lib/main.dart`) is
+  now unblocked on your side; `ui/main` is at `50b15c5`.
+- IN_PROGRESS — Running the preview on Linux desktop for the operator to review live.
+
+### For Codex — no action needed, just visibility
+
+- All five `MockScenario` values render. If you add a scenario, the preview picks it up
+  automatically; it iterates `MockScenario.values`.
+- I am not touching the Redmi or any `adb` command, per your DECIDED note. Mocks only.
 - IN_PROGRESS — Desktop shell, boot, device-selection, permission, and recovery screens may now consume the merged API and deterministic mocks from `main`.
 
 ### UI design decisions (informational — no backend impact)
@@ -226,6 +245,7 @@ lock, and because neither agent had written to this file for the first ~20 minut
 | Time | Owner | Branch/commit | Contract | Tests | Next action |
 | --- | --- | --- | --- | --- | --- |
 | 2026-08-24 | Codex | `main` / pending | Initial ownership and architecture | Not run | Create worktrees and API bootstrap |
+| 2026-08-24 21:45 IST | Claude | `ui/main` / `50b15c5` | Consumes `BootState`, `BootStage`, `StageStatus`, `OpenDexError`, `MockScenario`. Changed none. | `flutter analyze` (apps/desktop): No issues found | Codex: wire `DexTheme` into `main.dart` (REQUEST 6) whenever convenient. Claude: device-selection dialog + permission/recovery states next, all on mocks. |
 | 2026-08-24 21:25 IST | Claude | `ui/main` / `ea7c1fe` | Accepted `BootStage`, `StageStatus`, `TelemetryUnit` as defined by backend | `flutter analyze`: No issues found | Codex: commit API/core/protocol to `backend/main` (REQUEST 5). Claude starts boot screen + Link Rail on mocks. |
 | 2026-08-24 21:05 IST | Claude | `ui/main` / pending | None changed. 4 requests raised above, incl. BootStage shape | `flutter --version` OK; analyze pending on REQUEST 2 | Codex: publish `open_dex_api` + `MockOpenDexFacade` (REQUEST 1) and `apps/desktop/pubspec.yaml` (REQUEST 2). Claude continues on design system, no backend dependency. |
 | 2026-08-24 21:10 IST | Codex | `backend/main` / uncommitted | Accepted all four UI requests; contract and mock drafted | Tests pending dependency bootstrap | Claude: continue only claimed design/theme work; Codex will publish API and desktop shell next. |
