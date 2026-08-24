@@ -3,6 +3,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 import 'package:open_android_dex/ui/apps/app_drawer.dart';
+import 'package:open_android_dex/ui/desk/control_center.dart';
+import 'package:open_android_dex/ui/desk/dock.dart';
 import 'package:open_android_dex/ui/devices/device_selection_dialog.dart';
 import 'package:open_android_dex/ui/theme/dex_theme.dart';
 import 'package:open_android_dex/ui/workspace/taskbar.dart';
@@ -214,6 +216,118 @@ void main() {
         isNotNull,
       );
     });
+  });
+
+  group('desktop surfaces', () {
+    Widget dock() => Dock(
+      windows: <WindowSessionState>[
+        WindowSessionState(
+          id: '1',
+          application: _app('Maps'),
+          status: WindowSessionStatus.streaming,
+          isFocused: true,
+        ),
+        WindowSessionState(
+          id: '2',
+          application: _app('Camera'),
+          status: WindowSessionStatus.failed,
+        ),
+      ],
+      onOpenLauncher: () {},
+      onFocus: (_) {},
+      onClose: (_) {},
+    );
+
+    Widget controlCenter({
+      DeviceControl? toggled,
+      void Function(DeviceControl, bool)? onToggle,
+    }) => ControlCenter(
+      telemetry: const DeviceTelemetry(
+        wifiEnabled: true,
+        bluetoothEnabled: false,
+        // Never reported: must not be pressable.
+        torchEnabled: null,
+        volume: <String, VolumeLevel>{
+          'music': VolumeLevel(current: 7, maximum: 15),
+        },
+      ),
+      clipboard: const ClipboardState(kind: ClipboardKind.text, text: 'copied'),
+      onToggleControl: onToggle ?? (_, _) {},
+      onToggleClipboardSync: (_) {},
+      onSetVolume: (_, _) {},
+    );
+
+    testWidgets('dock names every window and its state', (
+      WidgetTester tester,
+    ) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await tester.pumpWidget(_wrap(dock(), DexTheme.dark()));
+      await tester.pump();
+
+      expect(find.bySemanticsLabel(RegExp('Focus Maps')), findsOneWidget);
+      // A failed window says so to a screen reader, not only by colour.
+      expect(
+        find.bySemanticsLabel(RegExp('Focus Camera — failed')),
+        findsOneWidget,
+      );
+      expectMeetsPointerTargetSize(tester);
+      handle.dispose();
+    });
+
+    testWidgets('a capability the phone never reported cannot be toggled', (
+      WidgetTester tester,
+    ) async {
+      final List<DeviceControl> toggled = <DeviceControl>[];
+      await tester.pumpWidget(
+        _wrap(
+          controlCenter(onToggle: (DeviceControl c, bool _) => toggled.add(c)),
+          DexTheme.dark(),
+        ),
+      );
+      await tester.pump();
+
+      // Wi-Fi was reported, so it responds.
+      await tester.tap(find.text('Wi-Fi'));
+      await tester.pump();
+      expect(toggled, <DeviceControl>[DeviceControl.wifi]);
+
+      // Torch was not. Pressing it must do nothing rather than send a command
+      // the phone cannot honour.
+      await tester.tap(find.text('Torch'));
+      await tester.pump();
+      expect(toggled, <DeviceControl>[DeviceControl.wifi]);
+    });
+
+    testWidgets('unavailable controls say why to a screen reader', (
+      WidgetTester tester,
+    ) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await tester.pumpWidget(_wrap(controlCenter(), DexTheme.dark()));
+      await tester.pump();
+
+      expect(
+        find.bySemanticsLabel(RegExp('Torch, not available on this phone')),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
+
+    for (final (String name, ThemeData theme) in <(String, ThemeData)>[
+      ('dark', DexTheme.dark()),
+      ('light', DexTheme.light()),
+    ]) {
+      testWidgets('control centre clears contrast and targets ($name)', (
+        WidgetTester tester,
+      ) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        await tester.pumpWidget(_wrap(controlCenter(), theme));
+        await tester.pump();
+
+        expectMeetsPointerTargetSize(tester);
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        handle.dispose();
+      });
+    }
   });
 
   group('accessibility guidelines', () {
