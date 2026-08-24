@@ -49,6 +49,7 @@ void main() {
       expect(session.displayId, 28);
       expect(session.surface?.textureId, 77);
       expect(session.surface?.pixelSize.width, 1280);
+      expect(textures.waited, [77]);
       expect(launcher.starts, hasLength(2));
       expect(
         launcher.starts.first.arguments,
@@ -103,12 +104,19 @@ void main() {
 
 class FakeTextureHost implements WindowTextureHost {
   final closed = <int>[];
+  final waited = <int>[];
 
   @override
   Future<int> createRawRgbaTexture({
     required String fifoPath,
     required WindowPixelSize pixelSize,
   }) async => 77;
+
+  @override
+  Future<void> waitForFirstFrame(
+    int textureId, {
+    required Duration timeout,
+  }) async => waited.add(textureId);
 
   @override
   Future<void> closeTexture(int textureId) async => closed.add(textureId);

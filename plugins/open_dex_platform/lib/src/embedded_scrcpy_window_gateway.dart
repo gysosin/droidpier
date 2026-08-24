@@ -131,6 +131,7 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
         decoder.exitCode.then((code) => _handleUnexpectedExit(sessionId, code)),
       );
       session.displayId = await displayId.future.timeout(startTimeout);
+      await textureHost.waitForFirstFrame(textureId, timeout: startTimeout);
       return WindowBackendSession(
         id: sessionId,
         displayId: session.displayId,

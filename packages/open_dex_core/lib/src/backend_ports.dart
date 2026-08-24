@@ -93,6 +93,8 @@ abstract interface class WindowTextureHost {
     required WindowPixelSize pixelSize,
   });
 
+  Future<void> waitForFirstFrame(int textureId, {required Duration timeout});
+
   Future<void> closeTexture(int textureId);
 }
 
