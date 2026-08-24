@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:open_dex_api/open_dex_api.dart';
@@ -434,6 +435,8 @@ class ApplicationCatalogBootComponent
         label: label is String && label.trim().isNotEmpty
             ? label.trim()
             : packageName,
+        iconPng: _parseIcon(item['iconPngBase64']),
+        isSystemApp: item['isSystemApp'] == true,
       );
     }
     final applications = byPackage.values.toList()
@@ -444,6 +447,21 @@ class ApplicationCatalogBootComponent
   static final _packageName = RegExp(
     r'^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$',
   );
+
+  static List<int>? _parseIcon(Object? value) {
+    if (value is! String || value.isEmpty || value.length > 131072) return null;
+    try {
+      final bytes = base64Decode(value);
+      if (bytes.length < 8 || bytes.length > 98304) return null;
+      const pngSignature = <int>[137, 80, 78, 71, 13, 10, 26, 10];
+      for (var index = 0; index < pngSignature.length; index++) {
+        if (bytes[index] != pngSignature[index]) return null;
+      }
+      return List<int>.unmodifiable(bytes);
+    } on FormatException {
+      return null;
+    }
+  }
 }
 
 class AgentClipboardBootComponent

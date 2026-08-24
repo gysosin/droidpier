@@ -4,6 +4,9 @@ import 'package:open_dex_platform/open_dex_platform.dart';
 import 'package:open_dex_protocol/open_dex_protocol.dart';
 import 'package:test/test.dart';
 
+const _onePixelPng =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
 void main() {
   const device = DeviceSummary(
     id: 'test-device',
@@ -56,7 +59,12 @@ void main() {
   test('application catalog rejects malformed rows and sorts labels', () {
     final applications = ApplicationCatalogBootComponent.parseApplications([
       {'packageName': 'com.example.zed', 'label': 'Zed'},
-      {'packageName': 'com.example.alpha', 'label': 'Alpha'},
+      {
+        'packageName': 'com.example.alpha',
+        'label': 'Alpha',
+        'iconPngBase64': _onePixelPng,
+        'isSystemApp': true,
+      },
       {'packageName': 'not a package', 'label': 'Unsafe'},
       {'label': 'Missing package'},
     ]);
@@ -65,6 +73,29 @@ void main() {
       'com.example.alpha',
       'com.example.zed',
     ]);
+    expect(applications.first.iconPng, isNotEmpty);
+    expect(applications.first.isSystemApp, isTrue);
+  });
+
+  test('application catalog rejects malformed and oversized icons', () {
+    final applications = ApplicationCatalogBootComponent.parseApplications([
+      {
+        'packageName': 'com.example.invalid',
+        'label': 'Invalid',
+        'iconPngBase64': 'not png',
+      },
+      {
+        'packageName': 'com.example.oversized',
+        'label': 'Oversized',
+        'iconPngBase64': 'a' * 131073,
+      },
+    ]);
+
+    expect(applications, hasLength(2));
+    expect(
+      applications.every((application) => application.iconPng == null),
+      isTrue,
+    );
   });
 
   test(

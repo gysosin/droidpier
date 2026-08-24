@@ -2,10 +2,7 @@ plugins {
     id "java"
 }
 
-def androidSdk = System.getenv("ANDROID_SDK_ROOT") ?: System.getenv("ANDROID_HOME")
-if (androidSdk == null) {
-    androidSdk = new File(System.getProperty("user.home"), "Android/Sdk").absolutePath
-}
+def androidSdk = gradle.ext.openDexAndroidSdk
 def androidJar = file("${androidSdk}/platforms/android-35/android.jar")
 def windowsHost = System.getProperty("os.name").toLowerCase().contains("windows")
 def d8 = file("${androidSdk}/build-tools/35.0.0/${windowsHost ? 'd8.bat' : 'd8'}")

@@ -27,9 +27,22 @@ public final class Main {
 
     public static void main(String[] args) throws Exception {
         Configuration configuration = Configuration.parse(args);
+        ApplicationMetadataReader applicationMetadata = null;
+        try {
+            applicationMetadata = ApplicationMetadataReader.create();
+        } catch (Exception error) {
+            Throwable cause = error instanceof InvocationTargetException && error.getCause() != null
+                ? error.getCause()
+                : error;
+            String detail = cause.getMessage();
+            System.err.println(
+                "application metadata unavailable: " + cause.getClass().getSimpleName() +
+                (detail == null || detail.isBlank() ? "" : ": " + detail)
+            );
+        }
         while (!Thread.currentThread().isInterrupted()) {
             try {
-                runSession(configuration);
+                runSession(configuration, applicationMetadata);
             } catch (Exception error) {
                 System.err.println("agent session ended: " + error.getClass().getSimpleName());
                 Thread.sleep(2000);
@@ -37,7 +50,10 @@ public final class Main {
         }
     }
 
-    private static void runSession(Configuration configuration) throws Exception {
+    private static void runSession(
+        Configuration configuration,
+        ApplicationMetadataReader applicationMetadata
+    ) throws Exception {
         ClipboardBridge clipboard = null;
         try {
             clipboard = ClipboardBridge.create();
@@ -68,7 +84,7 @@ public final class Main {
                 .put("capabilities", capabilities));
             String line;
             while ((line = input.readLine()) != null) {
-                handle(line, output, clipboard);
+                handle(line, output, clipboard, applicationMetadata);
             }
         }
     }
@@ -76,7 +92,8 @@ public final class Main {
     private static void handle(
         String line,
         BufferedWriter output,
-        ClipboardBridge clipboard
+        ClipboardBridge clipboard,
+        ApplicationMetadataReader applicationMetadata
     ) throws Exception {
         JSONObject message = new JSONObject(line);
         if (message.optInt("v") != 1) return;
@@ -89,7 +106,7 @@ public final class Main {
             Process process = AgentCommand.processFor(type, null)
                 .redirectErrorStream(true)
                 .start();
-            JSONArray applications = readApplications(process);
+            JSONArray applications = readApplications(process, applicationMetadata);
             int exitCode = process.waitFor();
             send(output, "apps.result", new JSONObject()
                 .put("replyTo", message.optString("id"))
@@ -164,7 +181,10 @@ public final class Main {
         }
     }
 
-    private static JSONArray readApplications(Process process) throws Exception {
+    private static JSONArray readApplications(
+        Process process,
+        ApplicationMetadataReader applicationMetadata
+    ) throws Exception {
         Set<String> packages = new LinkedHashSet<>();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(
             process.getInputStream(), StandardCharsets.UTF_8))) {
@@ -176,9 +196,11 @@ public final class Main {
         }
         JSONArray applications = new JSONArray();
         for (String packageName : packages) {
-            applications.put(new JSONObject()
-                .put("packageName", packageName)
-                .put("label", packageName));
+            applications.put(applicationMetadata == null
+                ? new JSONObject()
+                    .put("packageName", packageName)
+                    .put("label", packageName)
+                : applicationMetadata.describe(packageName));
         }
         return applications;
     }
