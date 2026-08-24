@@ -39,6 +39,41 @@ class AgentBootComponent implements BootComponent {
 
   AgentTcpServer? get server => _server;
 
+  Future<ProtocolEnvelope> request(
+    String type, {
+    Map<String, Object?> data = const {},
+    String responseType = 'command.result',
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    final server = _server;
+    if (server == null || !server.isAuthenticated) {
+      throw const ProtocolException('The Android agent is unavailable.');
+    }
+    final requestId =
+        'request-${DateTime.now().toUtc().microsecondsSinceEpoch.toRadixString(36)}';
+    final response = Completer<ProtocolEnvelope>();
+    final subscription = server.messages.listen((message) {
+      if (message.type == responseType &&
+          message.data['replyTo'] == requestId &&
+          !response.isCompleted) {
+        response.complete(message);
+      }
+    });
+    try {
+      server.send(
+        ProtocolEnvelope(
+          id: requestId,
+          type: type,
+          timestamp: DateTime.now().toUtc(),
+          data: data,
+        ),
+      );
+      return await response.future.timeout(timeout);
+    } finally {
+      await subscription.cancel();
+    }
+  }
+
   @override
   Future<void> start(DeviceSummary device) async {
     if (!File(agentJarPath).existsSync()) {
@@ -308,29 +343,12 @@ class ApplicationCatalogBootComponent
 
   @override
   Future<void> start(DeviceSummary device) async {
-    final server = agent.server;
-    if (server == null || !server.isAuthenticated) {
-      throw _catalogFailure('The application catalog needs the Android agent.');
-    }
-    final requestId =
-        'apps-${DateTime.now().toUtc().microsecondsSinceEpoch.toRadixString(36)}';
-    final response = Completer<ProtocolEnvelope>();
-    final subscription = server.messages.listen((message) {
-      if (message.type == 'apps.result' &&
-          message.data['replyTo'] == requestId &&
-          !response.isCompleted) {
-        response.complete(message);
-      }
-    });
     try {
-      server.send(
-        ProtocolEnvelope(
-          id: requestId,
-          type: 'apps.list',
-          timestamp: DateTime.now().toUtc(),
-        ),
+      final message = await agent.request(
+        'apps.list',
+        responseType: 'apps.result',
+        timeout: responseTimeout,
       );
-      final message = await response.future.timeout(responseTimeout);
       if (message.data['success'] != true) {
         throw const ProtocolException('Android package query failed.');
       }
@@ -342,8 +360,6 @@ class ApplicationCatalogBootComponent
             : 'Open Android DEX could not load Android applications.',
         error,
       );
-    } finally {
-      await subscription.cancel();
     }
   }
 

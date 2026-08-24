@@ -9,15 +9,18 @@ class OpenDexController implements OpenDexFacade {
     required DeviceGateway deviceGateway,
     List<BootComponent> components = const [],
     WindowGateway? windowGateway,
+    DeviceCommandGateway? deviceCommandGateway,
   }) : _deviceGateway = deviceGateway,
        _components = List.unmodifiable(components),
-       _windowGateway = windowGateway {
+       _windowGateway = windowGateway,
+       _deviceCommandGateway = deviceCommandGateway {
     _windowExits = windowGateway?.exits.listen(_handleWindowExit);
   }
 
   final DeviceGateway _deviceGateway;
   final List<BootComponent> _components;
   final WindowGateway? _windowGateway;
+  final DeviceCommandGateway? _deviceCommandGateway;
   StreamSubscription<WindowBackendExit>? _windowExits;
   final List<StreamSubscription<BackendStateUpdate>> _backendSubscriptions = [];
   final StreamController<OpenDexSnapshot> _states =
@@ -356,16 +359,49 @@ class OpenDexController implements OpenDexFacade {
       Future.value(_unsupported('clipboard'));
 
   @override
-  Future<VoidResult> setVolume(String stream, int value) =>
-      Future.value(_unsupported('volume'));
+  Future<VoidResult> setVolume(String stream, int value) async {
+    final gateway = _deviceCommandGateway;
+    if (gateway == null) return _unsupported('volume');
+    try {
+      await gateway.setVolume(stream, value);
+      return const CommandSuccess(null);
+    } on BackendFailure catch (failure) {
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
+  }
 
   @override
-  Future<VoidResult> sendMediaAction(MediaAction action) =>
-      Future.value(_unsupported('media'));
+  Future<VoidResult> sendMediaAction(MediaAction action) async {
+    final gateway = _deviceCommandGateway;
+    if (gateway == null) return _unsupported('media');
+    try {
+      await gateway.sendMediaAction(action);
+      return const CommandSuccess(null);
+    } on BackendFailure catch (failure) {
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
+  }
 
   @override
-  Future<VoidResult> setDeviceControl(DeviceControl control, bool enabled) =>
-      Future.value(_unsupported('device-controls'));
+  Future<VoidResult> setDeviceControl(
+    DeviceControl control,
+    bool enabled,
+  ) async {
+    final gateway = _deviceCommandGateway;
+    if (gateway == null) return _unsupported('device-controls');
+    try {
+      await gateway.setDeviceControl(control, enabled);
+      return const CommandSuccess(null);
+    } on BackendFailure catch (failure) {
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
+  }
 
   @override
   Future<VoidResult> reconnect() => connectSelectedDevice();

@@ -74,3 +74,11 @@ abstract interface class WindowGateway {
 
   Future<void> dispose();
 }
+
+abstract interface class DeviceCommandGateway {
+  Future<void> setVolume(String stream, int value);
+
+  Future<void> sendMediaAction(MediaAction action);
+
+  Future<void> setDeviceControl(DeviceControl control, bool enabled);
+}
