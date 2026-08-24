@@ -26,6 +26,7 @@ class ControlCenter extends StatelessWidget {
     this.onOpenPermissions,
     this.onOpenSettings,
     this.connectionKind,
+    this.agentStatus = AgentConnectionStatus.connected,
     super.key,
   });
 
@@ -39,6 +40,11 @@ class ControlCenter extends StatelessWidget {
   /// rejects that action on its own — this is the UI half, so the person is
   /// told before they press rather than after it fails.
   final DeviceConnectionKind? connectionKind;
+
+  /// Whether the on-device agent — which is what actually runs these commands —
+  /// is connected. Without it every toggle fails with a generic message after
+  /// the person has already pressed it; with it we can say so beforehand.
+  final AgentConnectionStatus agentStatus;
   final void Function(DeviceControl control, bool enabled) onToggleControl;
   final ValueChanged<bool> onToggleClipboardSync;
   final void Function(String stream, int value) onSetVolume;
@@ -64,12 +70,51 @@ class ControlCenter extends StatelessWidget {
   ///
   /// Distinct from an unreported capability: this one exists and works, and is
   /// held back by the transport the person chose.
+  /// Said once at the top of the panel rather than repeated on every control.
+  String? get _agentNotice => switch (agentStatus) {
+    AgentConnectionStatus.connected => null,
+    AgentConnectionStatus.starting =>
+      'The phone is still connecting. These controls will work once it '
+          'finishes.',
+    AgentConnectionStatus.reconnecting =>
+      'Reconnecting to the phone. These controls will work once the link is '
+          'back.',
+    AgentConnectionStatus.unavailable =>
+      'The phone is not connected, so these controls cannot reach it.',
+  };
+
   String? _lockedReason(DeviceControl c) {
+    // Ordered by what the person can do about it. The agent being down blocks
+    // every control, so it is checked first — telling someone that Wi-Fi is
+    // pinned by their transport is noise when nothing works at all.
+    final String? agent = switch (agentStatus) {
+      AgentConnectionStatus.connected => null,
+      AgentConnectionStatus.starting => 'The phone is still connecting',
+      AgentConnectionStatus.reconnecting => 'Reconnecting to the phone',
+      AgentConnectionStatus.unavailable => 'The phone is not connected',
+    };
+    if (agent != null) return agent;
+
     if (c == DeviceControl.wifi &&
         connectionKind == DeviceConnectionKind.wifi) {
       return 'Wi-Fi must stay on for wireless debugging';
     }
     return null;
+  }
+
+  /// The same cause, said at length. The short form names the reason for a
+  /// screen reader and the spoken label; this one has room to say what would
+  /// happen, which is what a person hovering actually wants to know.
+  String? _lockedDetail(DeviceControl c) {
+    final String? reason = _lockedReason(c);
+    if (reason == null) return null;
+    if (c == DeviceControl.wifi &&
+        connectionKind == DeviceConnectionKind.wifi &&
+        agentStatus == AgentConnectionStatus.connected) {
+      return '$reason. This phone is connected over Wi-Fi, so turning it off '
+          'would cut the link.';
+    }
+    return reason;
   }
 
   static (String, IconData) _describe(DeviceControl c) => switch (c) {
@@ -100,6 +145,10 @@ class ControlCenter extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
+            if (_agentNotice != null) ...<Widget>[
+              _Banner(text: _agentNotice!, colors: c),
+              const SizedBox(height: DexSpace.md),
+            ],
             Wrap(
               spacing: DexSpace.sm,
               runSpacing: DexSpace.sm,
@@ -109,6 +158,7 @@ class ControlCenter extends StatelessWidget {
                     control: control,
                     value: _valueOf(control),
                     lockedReason: _lockedReason(control),
+                    lockedDetail: _lockedDetail(control),
                     onToggle: onToggleControl,
                   ),
               ],
@@ -217,12 +267,16 @@ class _Toggle extends StatelessWidget {
     required this.control,
     required this.value,
     required this.lockedReason,
+    required this.lockedDetail,
     required this.onToggle,
   });
 
   final DeviceControl control;
   final bool? value;
   final String? lockedReason;
+
+  /// The long form of [lockedReason], for the tooltip.
+  final String? lockedDetail;
   final void Function(DeviceControl control, bool enabled) onToggle;
 
   @override
@@ -251,9 +305,7 @@ class _Toggle extends StatelessWidget {
       child: Tooltip(
         message: switch ((known, locked)) {
           (false, _) => '$label is not available on this phone',
-          (true, final String reason?) =>
-            '$reason. This phone is connected over Wi-Fi, so turning it off '
-                'would cut the link.',
+          (true, final String _?) => lockedDetail ?? label,
           (true, null) => label,
         },
         child: InkWell(
@@ -349,6 +401,47 @@ class _Volume extends StatelessWidget {
                 inactiveColor: colors.line,
                 onChanged: (double v) => onChanged(v.round()),
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One line explaining why the whole panel cannot act right now.
+class _Banner extends StatelessWidget {
+  const _Banner({required this.text, required this.colors});
+
+  final String text;
+  final DexColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: DexSpace.sm,
+        vertical: DexSpace.sm,
+      ),
+      decoration: BoxDecoration(
+        color: colors.fault.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(DexRadius.card),
+        border: Border.all(
+          color: colors.fault.withValues(alpha: 0.5),
+          width: DexStroke.hairline,
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(Icons.info_outline, size: 14, color: colors.fault),
+          const SizedBox(width: DexSpace.sm),
+          Expanded(
+            child: Text(
+              text,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: colors.text, height: 1.35),
             ),
           ),
         ],
