@@ -1,0 +1,58 @@
+name: Linux release artifact
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.1
+          cache: true
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-35" "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Download and verify scrcpy 4.1
+        env:
+          SCRCPY_SHA256: ad56ae8bfeedf41e824945c11dbf55fcb092b3e615b9b486f48a50e30d389635
+        run: |
+          archive="$RUNNER_TEMP/scrcpy-linux-x86_64-v4.1.tar.gz"
+          curl --fail --location --retry 3 \
+            --output "$archive" \
+            https://github.com/Genymobile/scrcpy/releases/download/v4.1/scrcpy-linux-x86_64-v4.1.tar.gz
+          echo "$SCRCPY_SHA256  $archive" | sha256sum --check --strict
+          tar -C "$RUNNER_TEMP" -xzf "$archive"
+
+      - name: Build self-contained archive
+        env:
+          SCRCPY_DIR: ${{ runner.temp }}/scrcpy-linux-x86_64-v4.1
+        run: |
+          release_version="${GITHUB_REF_NAME//\//-}"
+          OPEN_DEX_VERSION="${release_version#v}" tool/build_linux.sh
+
+      - name: Upload Linux archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: open-android-dex-linux-x64-${{ github.ref_name }}
+          path: dist/*.tar.gz
+          if-no-files-found: error

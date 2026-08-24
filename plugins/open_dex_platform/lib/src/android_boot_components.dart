@@ -395,6 +395,144 @@ class ApplicationCatalogBootComponent
   );
 }
 
+class AgentClipboardBootComponent
+    implements BootComponent, BackendStateProvider, ClipboardGateway {
+  AgentClipboardBootComponent({
+    required this.agent,
+    this.pollInterval = const Duration(seconds: 1),
+    this.responseTimeout = const Duration(seconds: 3),
+  });
+
+  final AgentBootComponent agent;
+  final Duration pollInterval;
+  final Duration responseTimeout;
+  final StreamController<BackendStateUpdate> _updates =
+      StreamController<BackendStateUpdate>.broadcast(sync: true);
+  ClipboardState _clipboard = const ClipboardState();
+  Timer? _pollTimer;
+  bool _supported = false;
+  bool _polling = false;
+  int _clipboardRevision = 0;
+
+  @override
+  String get stageId => 'clipboard';
+
+  @override
+  ClipboardState get clipboard => _clipboard;
+
+  @override
+  BackendStateUpdate get currentUpdate =>
+      BackendStateUpdate(clipboard: _clipboard);
+
+  @override
+  Stream<BackendStateUpdate> get updates => _updates.stream;
+
+  @override
+  Future<void> start(DeviceSummary device) async {
+    _supported =
+        agent.capabilities.contains('clipboard.get') &&
+        agent.capabilities.contains('clipboard.set');
+    if (!_supported) {
+      _clipboard = const ClipboardState(syncEnabled: false);
+      _publish();
+      return;
+    }
+    await _refresh();
+    _pollTimer = Timer.periodic(pollInterval, (_) {
+      if (_clipboard.syncEnabled) unawaited(_refresh());
+    });
+  }
+
+  @override
+  Future<void> stop(DeviceSummary device) async {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    _supported = false;
+    _clipboardRevision++;
+    _clipboard = const ClipboardState();
+  }
+
+  @override
+  void setSyncEnabled(bool enabled) {
+    if (enabled && !_supported) throw _clipboardUnavailable();
+    _clipboardRevision++;
+    _clipboard = ClipboardState(
+      kind: _clipboard.kind,
+      text: _clipboard.text,
+      imagePng: _clipboard.imagePng,
+      syncEnabled: enabled && _supported,
+    );
+    _publish();
+    if (_clipboard.syncEnabled) unawaited(_refresh());
+  }
+
+  @override
+  Future<void> writeText(String text) async {
+    if (!_supported) throw _clipboardUnavailable();
+    _clipboardRevision++;
+    try {
+      final response = await agent.request(
+        'clipboard.set',
+        data: {'text': text},
+        timeout: responseTimeout,
+      );
+      if (response.data['success'] != true) throw _clipboardUnavailable();
+      _clipboard = ClipboardState(
+        kind: text.isEmpty ? ClipboardKind.empty : ClipboardKind.text,
+        text: text.isEmpty ? null : text,
+        syncEnabled: _clipboard.syncEnabled,
+      );
+      _publish();
+    } on BackendFailure {
+      rethrow;
+    } on Object catch (error) {
+      throw _clipboardUnavailable(error);
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (_polling || !_supported || !_clipboard.syncEnabled) return;
+    _polling = true;
+    final revision = _clipboardRevision;
+    try {
+      final response = await agent.request(
+        'clipboard.get',
+        responseType: 'clipboard.result',
+        timeout: responseTimeout,
+      );
+      if (response.data['success'] != true) return;
+      final text = response.data['text'];
+      if (text is! String || text.length > 65536) return;
+      if (revision != _clipboardRevision) return;
+      _clipboard = ClipboardState(
+        kind: text.isEmpty ? ClipboardKind.empty : ClipboardKind.text,
+        text: text.isEmpty ? null : text,
+        syncEnabled: true,
+      );
+      _publish();
+    } on Object {
+      // Clipboard access varies by Android build; retain the last safe value.
+    } finally {
+      _polling = false;
+    }
+  }
+
+  void _publish() {
+    if (!_updates.isClosed) _updates.add(currentUpdate);
+  }
+
+  static BackendFailure _clipboardUnavailable([Object? cause]) =>
+      BackendFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.capabilityUnavailable,
+          message: 'Clipboard sync is unavailable on this Android build.',
+          retryable: true,
+          capability: 'clipboard',
+          technicalDetails: cause?.toString(),
+        ),
+      );
+}
+
 Set<String> _readCapabilities(ProtocolEnvelope hello) {
   final value = hello.data['capabilities'];
   if (value is! Iterable) return const {};

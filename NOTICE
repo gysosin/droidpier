@@ -1,0 +1,10 @@
+Open Android DEX
+Copyright 2026 Open Android DEX Contributors
+
+This product bundles scrcpy, Copyright (C) 2018 Genymobile and
+Copyright (C) 2018-2026 Romain Vimont, under the Apache License 2.0.
+https://github.com/Genymobile/scrcpy
+
+Instrument Sans, Public Sans, and IBM Plex Mono are bundled under the SIL
+Open Font License 1.1. The release archive includes the license text at
+resources/licenses/OFL-1.1.txt.

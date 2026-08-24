@@ -1,0 +1,63 @@
+name: Windows release artifact
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.1
+          cache: true
+
+      - name: Install Android build dependencies
+        shell: pwsh
+        run: |
+          1..20 | ForEach-Object { 'y' } | sdkmanager --licenses
+          sdkmanager "platforms;android-35" "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Download and verify scrcpy 4.1
+        shell: pwsh
+        env:
+          SCRCPY_SHA256: 5b12172b3264b2889f4583ee64752ce832e29bc8b1089dca81093459697165db
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'scrcpy-win64-v4.1.zip'
+          $download = @{
+            Uri = 'https://github.com/Genymobile/scrcpy/releases/download/v4.1/scrcpy-win64-v4.1.zip'
+            OutFile = $archive
+          }
+          Invoke-WebRequest @download
+          $actual = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLower()
+          if ($actual -ne $env:SCRCPY_SHA256) { throw 'scrcpy checksum mismatch' }
+          Expand-Archive -Path $archive -DestinationPath $env:RUNNER_TEMP
+
+      - name: Build self-contained archive
+        shell: pwsh
+        env:
+          SCRCPY_DIR: ${{ runner.temp }}\scrcpy-win64-v4.1
+        run: |
+          $releaseVersion = $env:GITHUB_REF_NAME.Replace('/', '-')
+          $env:OPEN_DEX_VERSION = $releaseVersion.TrimStart('v')
+          tool\build_windows.ps1
+
+      - name: Upload Windows archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: open-android-dex-windows-x64-${{ github.ref_name }}
+          path: dist/*.tar.gz
+          if-no-files-found: error

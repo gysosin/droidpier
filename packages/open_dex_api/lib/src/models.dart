@@ -96,7 +96,14 @@ class AndroidApplication {
   final bool isSystemApp;
 }
 
-enum WindowSessionStatus { starting, streaming, suspended, reconnecting, failed, closed }
+enum WindowSessionStatus {
+  starting,
+  streaming,
+  suspended,
+  reconnecting,
+  failed,
+  closed,
+}
 
 class WindowSessionState {
   const WindowSessionState({
@@ -213,13 +220,23 @@ class MediaState {
 enum PermissionGrant { granted, denied, requiresSettings, unavailable }
 
 class PermissionState {
-  const PermissionState({this.status = LoadStatus.idle, this.grants = const {}});
+  const PermissionState({
+    this.status = LoadStatus.idle,
+    this.grants = const {},
+  });
 
   final LoadStatus status;
   final Map<String, PermissionGrant> grants;
 }
 
-enum RecoveryPhase { idle, detecting, reconnecting, restartingServices, recovered, failed }
+enum RecoveryPhase {
+  idle,
+  detecting,
+  reconnecting,
+  restartingServices,
+  recovered,
+  failed,
+}
 
 class RecoveryState {
   const RecoveryState({
@@ -283,25 +300,24 @@ class OpenDexSnapshot {
     MediaState? media,
     PermissionState? permissions,
     RecoveryState? recovery,
-  }) =>
-      OpenDexSnapshot(
-        boot: boot ?? this.boot,
-        deviceStatus: deviceStatus ?? this.deviceStatus,
-        devices: devices ?? this.devices,
-        selectedDevice: identical(selectedDevice, _unset)
-            ? this.selectedDevice
-            : selectedDevice as DeviceSummary?,
-        applicationStatus: applicationStatus ?? this.applicationStatus,
-        applications: applications ?? this.applications,
-        windows: windows ?? this.windows,
-        telemetry: telemetry ?? this.telemetry,
-        clipboard: clipboard ?? this.clipboard,
-        notificationStatus: notificationStatus ?? this.notificationStatus,
-        notifications: notifications ?? this.notifications,
-        media: media ?? this.media,
-        permissions: permissions ?? this.permissions,
-        recovery: recovery ?? this.recovery,
-      );
+  }) => OpenDexSnapshot(
+    boot: boot ?? this.boot,
+    deviceStatus: deviceStatus ?? this.deviceStatus,
+    devices: devices ?? this.devices,
+    selectedDevice: identical(selectedDevice, _unset)
+        ? this.selectedDevice
+        : selectedDevice as DeviceSummary?,
+    applicationStatus: applicationStatus ?? this.applicationStatus,
+    applications: applications ?? this.applications,
+    windows: windows ?? this.windows,
+    telemetry: telemetry ?? this.telemetry,
+    clipboard: clipboard ?? this.clipboard,
+    notificationStatus: notificationStatus ?? this.notificationStatus,
+    notifications: notifications ?? this.notifications,
+    media: media ?? this.media,
+    permissions: permissions ?? this.permissions,
+    recovery: recovery ?? this.recovery,
+  );
 }
 
 enum MediaAction { previous, playPause, next }

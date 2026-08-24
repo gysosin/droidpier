@@ -1,12 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
+import 'bootstrap/desktop_clipboard_coordinator.dart';
 import 'bootstrap/facade_factory.dart';
-import 'ui/apps/app_drawer.dart';
-import 'ui/boot/boot_screen.dart';
-import 'ui/devices/device_selection_dialog.dart';
+import 'bootstrap/reporting_facade.dart';
+import 'ui/shell/app_shell.dart';
 import 'ui/theme/dex_theme.dart';
-import 'ui/workspace/taskbar.dart';
 
 void main() {
   runApp(OpenDexApplication(facade: createFacade()));
@@ -22,115 +23,39 @@ class OpenDexApplication extends StatefulWidget {
 }
 
 class _OpenDexApplicationState extends State<OpenDexApplication> {
-  bool _showDeviceSelection = false;
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  late final OpenDexFacade _facade = ReportingOpenDexFacade(
+    delegate: widget.facade,
+    onError: _showError,
+  );
+  late final _clipboardCoordinator = DesktopClipboardCoordinator(
+    facade: _facade,
+  );
 
-  Future<void> _connect() async {
-    final discovery = await widget.facade.discoverDevices();
-    if (!mounted) return;
-    if (discovery case CommandFailure<List<DeviceSummary>>(:final error)) {
-      _showError(error);
-      return;
-    }
-    if (widget.facade.snapshot.selectedDevice == null) {
-      setState(() => _showDeviceSelection = true);
-      return;
-    }
-    await _connectSelected();
-  }
-
-  Future<void> _connectSelected() async {
-    setState(() => _showDeviceSelection = false);
-    final result = await widget.facade.connectSelectedDevice();
-    if (!mounted) return;
-    if (result case CommandFailure<void>(:final error)) {
-      _showError(error);
-    }
-  }
-
-  Future<void> _selectDevice(String deviceId) async {
-    final result = await widget.facade.selectDevice(deviceId);
-    if (!mounted) return;
-    if (result case CommandFailure<void>(:final error)) {
-      _showError(error);
-    }
-  }
-
-  Future<void> _launch(String packageName) async {
-    final result = await widget.facade.launchApplication(packageName);
-    if (!mounted) return;
-    if (result case CommandFailure<String>(:final error)) {
-      _showError(error);
-    }
-  }
-
-  Future<void> _closeWindow(String sessionId) async {
-    final result = await widget.facade.closeWindow(sessionId);
-    if (!mounted) return;
-    if (result case CommandFailure<void>(:final error)) {
-      _showError(error);
-    }
-  }
-
-  Future<void> _focusWindow(String sessionId) async {
-    final result = await widget.facade.focusWindow(sessionId);
-    if (!mounted) return;
-    if (result case CommandFailure<void>(:final error)) {
-      _showError(error);
-    }
+  @override
+  void initState() {
+    super.initState();
+    _clipboardCoordinator.start();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_facade.discoverDevices());
+    });
   }
 
   void _showError(OpenDexError error) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+    _messengerKey.currentState
+      ?..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(error.message)));
-  }
-
-  Widget _screen(OpenDexSnapshot snapshot) {
-    if (_showDeviceSelection) {
-      return Scaffold(
-        body: Center(
-          child: DeviceSelectionDialog(
-            status: snapshot.deviceStatus,
-            devices: snapshot.devices,
-            selectedId: snapshot.selectedDevice?.id,
-            onSelect: _selectDevice,
-            onRefresh: _connect,
-            onConnect: _connectSelected,
-          ),
-        ),
-      );
-    }
-    if (snapshot.boot.isReady) {
-      return Column(
-        children: [
-          Expanded(
-            child: AppDrawer(
-              status: snapshot.applicationStatus,
-              applications: snapshot.applications,
-              onLaunch: _launch,
-              onRefresh: widget.facade.retryBoot,
-            ),
-          ),
-          Taskbar(
-            windows: snapshot.windows,
-            onFocus: _focusWindow,
-            onClose: _closeWindow,
-            onOpenDrawer: () {},
-          ),
-        ],
-      );
-    }
-    return BootScreen(
-      boot: snapshot.boot,
-      onConnect: _connect,
-      onRetry: widget.facade.retryBoot,
-    );
   }
 
   @override
   void dispose() {
-    widget.facade.dispose();
+    unawaited(_disposeServices());
     super.dispose();
+  }
+
+  Future<void> _disposeServices() async {
+    await _clipboardCoordinator.dispose();
+    await _facade.dispose();
   }
 
   @override
@@ -138,15 +63,22 @@ class _OpenDexApplicationState extends State<OpenDexApplication> {
     return MaterialApp(
       title: 'Open Android DEX',
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: _messengerKey,
       theme: DexTheme.light(),
       darkTheme: DexTheme.dark(),
       themeMode: ThemeMode.system,
       home: StreamBuilder<OpenDexSnapshot>(
-        stream: widget.facade.states,
-        initialData: widget.facade.snapshot,
+        stream: _facade.states,
+        initialData: _facade.snapshot,
         builder: (context, state) {
-          final snapshot = state.data ?? widget.facade.snapshot;
-          return _screen(snapshot);
+          final snapshot = state.data ?? _facade.snapshot;
+          return Scaffold(
+            body: AppShell(
+              snapshot: snapshot,
+              facade: _facade,
+              now: DateTime.now(),
+            ),
+          );
         },
       ),
     );

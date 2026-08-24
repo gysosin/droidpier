@@ -67,6 +67,49 @@ pending unauthorized usb:1-3 transport_id:2
     );
   });
 
+  test('allows extra time for companion APK installation', () async {
+    final executor = FakeProcessExecutor(
+      const ProcessOutput(exitCode: 0, stdout: 'Success\n', stderr: ''),
+    );
+    final client = AdbClient(executor: executor);
+
+    await client.install('serial-1', '/artifacts/companion.apk');
+
+    expect(executor.timeout, const Duration(seconds: 60));
+  });
+
+  test(
+    'supplies wireless pairing codes through stdin, not arguments',
+    () async {
+      final executor = FakeProcessExecutor(
+        const ProcessOutput(
+          exitCode: 0,
+          stdout: 'Successfully paired\n',
+          stderr: '',
+        ),
+      );
+      final client = AdbClient(executor: executor);
+
+      await client.pairWireless('192.0.2.20:37123', '123456');
+
+      expect(executor.arguments, ['pair', '192.0.2.20:37123']);
+      expect(executor.input, '123456\n');
+    },
+  );
+
+  test('rejects malformed pairing codes before invoking ADB', () async {
+    final executor = FakeProcessExecutor(
+      const ProcessOutput(exitCode: 0, stdout: '', stderr: ''),
+    );
+    final client = AdbClient(executor: executor);
+
+    await expectLater(
+      client.pairWireless('192.0.2.20:37123', '12 3456'),
+      throwsA(isA<AdbException>()),
+    );
+    expect(executor.invocations, 0);
+  });
+
   test('rejects invalid reverse ports before invoking ADB', () async {
     final executor = FakeProcessExecutor(
       const ProcessOutput(exitCode: 0, stdout: '', stderr: ''),
@@ -86,6 +129,8 @@ class FakeProcessExecutor implements ProcessExecutor {
 
   final ProcessOutput output;
   List<String>? arguments;
+  Duration? timeout;
+  String? input;
   int invocations = 0;
 
   @override
@@ -93,9 +138,12 @@ class FakeProcessExecutor implements ProcessExecutor {
     String executable,
     List<String> arguments, {
     Duration timeout = const Duration(seconds: 15),
+    String? input,
   }) async {
     invocations++;
     this.arguments = arguments;
+    this.timeout = timeout;
+    this.input = input;
     return output;
   }
 }

@@ -7,7 +7,8 @@ if (androidSdk == null) {
     androidSdk = new File(System.getProperty("user.home"), "Android/Sdk").absolutePath
 }
 def androidJar = file("${androidSdk}/platforms/android-35/android.jar")
-def d8 = file("${androidSdk}/build-tools/35.0.0/d8")
+def windowsHost = System.getProperty("os.name").toLowerCase().contains("windows")
+def d8 = file("${androidSdk}/build-tools/35.0.0/${windowsHost ? 'd8.bat' : 'd8'}")
 
 java {
     sourceCompatibility = JavaVersion.VERSION_17

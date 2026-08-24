@@ -24,10 +24,12 @@ class AdbClient {
     this.executable = 'adb',
     ProcessExecutor? executor,
     this.timeout = const Duration(seconds: 15),
+    this.installTimeout = const Duration(seconds: 60),
   }) : _executor = executor ?? const SystemProcessExecutor();
 
   final String executable;
   final Duration timeout;
+  final Duration installTimeout;
   final ProcessExecutor _executor;
 
   Future<void> startServer() async {
@@ -79,7 +81,7 @@ class AdbClient {
       'install',
       '-r',
       apkPath,
-    ]);
+    ], operationTimeout: installTimeout);
   }
 
   Future<void> reverse(
@@ -121,11 +123,47 @@ class AdbClient {
     await _checked('connect wireless device', ['connect', address]);
   }
 
+  Future<void> pairWireless(String address, String pairingCode) async {
+    if (!_wirelessAddress.hasMatch(address)) {
+      throw const AdbException(
+        operation: 'pair wireless device',
+        message: 'Wireless address must use host:port format.',
+      );
+    }
+    if (!_pairingCode.hasMatch(pairingCode)) {
+      throw const AdbException(
+        operation: 'pair wireless device',
+        message: 'The pairing code must contain six digits.',
+      );
+    }
+    await _checked('pair wireless device', [
+      'pair',
+      address,
+    ], input: '$pairingCode\n');
+  }
+
+  Future<void> disconnectWireless(String address) async {
+    if (!_wirelessAddress.hasMatch(address)) {
+      throw const AdbException(
+        operation: 'disconnect wireless device',
+        message: 'Wireless address must use host:port format.',
+      );
+    }
+    await _checked('disconnect wireless device', ['disconnect', address]);
+  }
+
   Future<ProcessOutput> _checked(
     String operation,
-    List<String> arguments,
-  ) async {
-    final output = await _executor.run(executable, arguments, timeout: timeout);
+    List<String> arguments, {
+    Duration? operationTimeout,
+    String? input,
+  }) async {
+    final output = await _executor.run(
+      executable,
+      arguments,
+      timeout: operationTimeout ?? timeout,
+      input: input,
+    );
     if (!output.succeeded) {
       final diagnostic = output.stderr.trim().isNotEmpty
           ? output.stderr.trim()
@@ -211,4 +249,5 @@ class AdbClient {
   static final _wirelessAddress = RegExp(
     r'^(?:\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+):[0-9]{1,5}$',
   );
+  static final _pairingCode = RegExp(r'^\d{6}$');
 }

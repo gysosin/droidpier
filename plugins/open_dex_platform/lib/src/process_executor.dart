@@ -23,6 +23,7 @@ abstract interface class ProcessExecutor {
     String executable,
     List<String> arguments, {
     Duration timeout,
+    String? input,
   });
 }
 
@@ -34,6 +35,7 @@ class SystemProcessExecutor implements ProcessExecutor {
     String executable,
     List<String> arguments, {
     Duration timeout = const Duration(seconds: 15),
+    String? input,
   }) async {
     final process = await Process.start(
       executable,
@@ -41,6 +43,8 @@ class SystemProcessExecutor implements ProcessExecutor {
       mode: ProcessStartMode.normal,
       runInShell: false,
     );
+    if (input != null) process.stdin.write(input);
+    await process.stdin.close();
     final stdoutFuture = utf8.decoder.bind(process.stdout).join();
     final stderrFuture = utf8.decoder.bind(process.stderr).join();
     var timedOut = false;
@@ -48,7 +52,11 @@ class SystemProcessExecutor implements ProcessExecutor {
       timeout,
       onTimeout: () {
         timedOut = true;
-        process.kill(ProcessSignal.sigkill);
+        if (Platform.isWindows) {
+          process.kill();
+        } else {
+          process.kill(ProcessSignal.sigkill);
+        }
         return 124;
       },
     );

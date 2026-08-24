@@ -6,8 +6,13 @@ void main() {
     const snapshot = OpenDexSnapshot();
 
     expect(snapshot.boot.phase, BootPhase.idle);
-    expect(snapshot.boot.stages.map((stage) => stage.id),
-        ['adb', 'device', 'agent', 'companion', 'applications']);
+    expect(snapshot.boot.stages.map((stage) => stage.id), [
+      'adb',
+      'device',
+      'agent',
+      'companion',
+      'applications',
+    ]);
     expect(snapshot.devices, isEmpty);
     expect(snapshot.windows, isEmpty);
     expect(snapshot.recovery.phase, RecoveryPhase.idle);

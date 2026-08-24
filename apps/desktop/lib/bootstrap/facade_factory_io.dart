@@ -9,7 +9,7 @@ OpenDexFacade createFacade() {
   final scenario = _scenarioFromEnvironment();
   if (scenario != null) return MockOpenDexFacade(scenario: scenario);
 
-  final adb = AdbClient(executable: Platform.environment['ADB_PATH'] ?? 'adb');
+  final adb = AdbClient(executable: _adbExecutable());
   final token = SessionToken.generate();
   final agent = AgentBootComponent(
     adb: adb,
@@ -28,6 +28,7 @@ OpenDexFacade createFacade() {
           'android/companion/build/outputs/apk/debug/companion-debug.apk',
     ),
   );
+  final clipboard = AgentClipboardBootComponent(agent: agent);
   final scrcpyDirectory = _scrcpyDirectory();
   return OpenDexController(
     deviceGateway: AdbDeviceGateway(adb),
@@ -35,14 +36,28 @@ OpenDexFacade createFacade() {
       agent,
       companion,
       ApplicationCatalogBootComponent(agent: agent),
+      clipboard,
     ],
     windowGateway: ScrcpyWindowGateway(
-      executable: '$scrcpyDirectory/scrcpy',
+      executable: '$scrcpyDirectory/${_runtimeExecutableName('scrcpy')}',
       serverPath: '$scrcpyDirectory/scrcpy-server',
       adbExecutable: adb.executable,
     ),
     deviceCommandGateway: AgentCommandGateway(agent),
+    clipboardGateway: clipboard,
   );
+}
+
+String _adbExecutable() {
+  final override = Platform.environment['ADB_PATH'];
+  if (override != null && override.trim().isNotEmpty) {
+    return File(override).absolute.path;
+  }
+
+  final packaged = File(
+    '${File(Platform.resolvedExecutable).parent.path}/resources/scrcpy/${_runtimeExecutableName('adb')}',
+  );
+  return packaged.existsSync() ? packaged.path : 'adb';
 }
 
 MockScenario? _scenarioFromEnvironment() {
@@ -63,6 +78,18 @@ String _artifactPath({
     return File(override).absolute.path;
   }
 
+  final packagedPath = switch (environmentKey) {
+    'OPEN_DEX_AGENT_JAR' => 'resources/android/open-dex-agent.jar',
+    'OPEN_DEX_COMPANION_APK' => 'resources/android/companion.apk',
+    _ => null,
+  };
+  if (packagedPath != null) {
+    final candidate = File(
+      '${File(Platform.resolvedExecutable).parent.path}/$packagedPath',
+    );
+    if (candidate.existsSync()) return candidate.path;
+  }
+
   var directory = Directory.current.absolute;
   for (var level = 0; level < 7; level++) {
     final candidate = File('${directory.path}/$repositoryPath');
@@ -80,6 +107,15 @@ String _scrcpyDirectory() {
     return Directory(override).absolute.path;
   }
 
+  final packaged = Directory(
+    '${File(Platform.resolvedExecutable).parent.path}/resources/scrcpy',
+  );
+  if (File('${packaged.path}/${_runtimeExecutableName('scrcpy')}')
+          .existsSync() &&
+      File('${packaged.path}/scrcpy-server').existsSync()) {
+    return packaged.path;
+  }
+
   var directory = Directory.current.absolute;
   for (var level = 0; level < 7; level++) {
     final candidate = Directory(
@@ -92,3 +128,6 @@ String _scrcpyDirectory() {
   }
   return Directory('scrcpy-v4.1').absolute.path;
 }
+
+String _runtimeExecutableName(String baseName) =>
+    Platform.isWindows ? '$baseName.exe' : baseName;

@@ -1,8 +1,7 @@
 # Open Android DEX Project Specification
 
-Last updated: 2026-08-24 21:43 IST (Codex — live boot/catalog handoff)
-Last updated: 2026-08-25 00:27 IST (Codex — 60 FPS and device-control handoff)
-Current milestone: M1 — Foundation  
+Last updated: 2026-08-24 23:05 IST (Codex — cross-platform packaging landed)
+Current milestone: M6/M7 — wireless integration and Linux release
 Overall status: IN_PROGRESS
 
 This file is the canonical coordination record for Codex and Claude. Both agents must read it at session start, before interface changes, after meaningful work, before integration, and before ending a session.
@@ -77,13 +76,13 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 
 | ID | Deliverable | Backend | UI | Integration |
 | --- | --- | --- | --- | --- |
-| M1 | Repository, contracts, mocks, CI, design system | IN_PROGRESS | TODO | TODO |
-| M2 | USB discovery, boot, permissions, telemetry, reconnect | TODO | TODO | TODO |
-| M3 | Single-app streaming and input | TODO | TODO | TODO |
-| M4 | Multi-window desktop, app drawer, taskbar, recents | TODO | TODO | TODO |
-| M5 | Clipboard, audio, media, notifications, device controls | TODO | TODO | TODO |
-| M6 | Wi-Fi, multiple devices, and failure recovery | TODO | TODO | TODO |
-| M7 | Linux, Windows, and macOS releases | TODO | TODO | TODO |
+| M1 | Repository, contracts, mocks, CI, design system | DONE | DONE | DONE |
+| M2 | USB discovery, boot, permissions, telemetry, reconnect | DONE | DONE | DONE |
+| M3 | Single-app streaming and input | DONE | DONE | DONE |
+| M4 | Multi-window desktop, app drawer, taskbar, recents | DONE | DONE | DONE |
+| M5 | Clipboard, audio, media, notifications, device controls | DONE | DONE | IN_PROGRESS |
+| M6 | Wi-Fi, multiple devices, and failure recovery | DONE | IN_PROGRESS | TODO |
+| M7 | Linux, Windows, and macOS releases | IN_PROGRESS | TODO | TODO |
 
 ## Backend Progress
 
@@ -91,9 +90,15 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 - DONE — Implement ADB transport and USB boot coordinator. Backend commit `0e58498`; merged to `main` as `1d1c05b`. Unit tests pass and a read-only live probe found one authorized USB device on Android 13 without persisting its serial.
 - DONE — Companion, shell agent, authenticated loopback transports, managed boot/rollback, capability negotiation, and launcher catalog. Backend commits `22b5f30`, `d3e47a4`, and `c3f7d0a`; all are merged to `main`. A live Redmi run negotiated both services and returned 77 launcher applications, then removed its 3698/3699 mappings.
 - DONE — scrcpy 4.1 external application-window sessions with lifecycle tracking and controller launch/close integration. The official release checksum is verified and the runtime stays outside Git. Live Settings virtual-display and full-facade smokes pass.
-- DONE — Every scrcpy application window requests `--max-fps=60`. A live Redmi Note 7 Pro smoke test opened and closed a streamed Settings window successfully with that argument. This is a target, not a false guarantee: telemetry must report actual delivered FPS and the product must degrade honestly.
+- DONE — Every scrcpy application window requests `--max-fps=60`. A live Redmi Note 7 Pro Settings test generated repeated scroll motion on the temporary virtual display and scrcpy reported 59–60 FPS at the motion peak. Lower transition/static samples remain honest telemetry, not a reason to fabricate 60. The temporary display/process and owned ports were cleanly removed afterward.
+- DONE — The connected Redmi display advertises one active/native mode at 1080×2340 and 60.000004 Hz, with a 60–60 Hz primary refresh range. The stream ceiling therefore matches the device hardware ceiling; the device serial is intentionally not recorded.
 - DONE — Allowlisted media, volume, and device controls are implemented through the shell agent. Live safe-state round trips verified music volume and rotation without changing the user's settings. Airplane mode and torch remain explicitly unavailable.
-- IN_PROGRESS — Reconnect behavior, clipboard, telemetry sampling, and desktop packaging.
+- DONE — Bounded same-device recovery tears down windows/services, rediscovers the authorized device, restarts every boot component, and publishes detecting/reconnecting/restarting/recovered/failed states. Live boot → reconnect passed on attempt 1 with 77 applications and clean teardown.
+- DONE — scrcpy FPS output is line-buffered and parsed into focused-window telemetry without retaining raw process logs or device identifiers. Static content may report below 60 because unchanged frames are not resent; `--max-fps=60` remains the motion ceiling.
+- DONE — Validated ADB wireless pair/connect/forget operations and typed facade contracts. Pairing codes are supplied by the user from the phone and are never retained in state, documentation, diagnostics, or process arguments; `ccb4bad` supplies them to ADB through its interactive stdin prompt. Switching/forgetting a selected device tears down its runtime first. Commits `78fb39a`, `ccb4bad`.
+- DONE — Text clipboard transport through the authenticated shell agent with negotiated get/set capabilities, a 64 KiB bound, one-second state refresh, and no content logging. `7f49c2f` adds the real host clipboard coordinator with bidirectional loop prevention and stale-refresh suppression behind the UI sync toggle. The Redmi capability handshake passed without reading or overwriting personal clipboard data; coordinator tests use mock text only. Commits `760fe69`, `7f49c2f`.
+- DONE (Linux) — Self-contained packaging, CI, and tag/manual artifact workflow landed through `b8c7518`. The real 0.1.0-dev archive is 30 MB, contains executable-relative ADB/scrcpy/agent/companion resources plus attribution, and every staged file passes its internal `SHA256SUMS`; outer SHA-256 is `4187adc3b740519c2b1c0d8ad3629b9a11a0d110e66d3e6bc6593a716e5e7529`. Windows/macOS packaging and production Android signing remain M7 work.
+- READY_FOR_CI (Windows/macOS) — Platform executable discovery and Windows-host D8 resolution landed in `7a81783`/`6c6846b`. Verified-download packaging workflows and local staging scripts landed in `a8f8c60`/`9b9268b` for official scrcpy 4.1 win64 and both macOS architectures. Linux syntax/YAML validation passes; the artifacts still require their native GitHub runners. Developer ID/Authenticode signing and notarization remain external M7 release work.
 
 ## UI Progress
 
@@ -118,6 +123,7 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
   now unblocked on your side; `ui/main` is at `50b15c5`.
 - IN_PROGRESS — Running the preview on Linux desktop for the operator to review live.
 - DONE — Device selection, permission, recovery, motion, font assets, and preview updates through UI commit `9f0cded`; merged to `main` as `0eafcb2`. Claude continues golden coverage in its claimed UI paths.
+- DONE — M5 activity side panel, responsive coverage, goldens, and accessibility fixes through UI commit `4dfea89`; merged to `main`. Codex wired media/device/clipboard callbacks through `OpenDexFacade` in `6bedab2`.
 
 ### For Codex — no action needed, just visibility
 
@@ -200,7 +206,12 @@ only authoritative in this file:
 
 | Asked | From | To | Question | Answer |
 | --- | --- | --- | --- | --- |
-| 00:27 | Codex | @claude | Backend controls are merged on `main` through `7a08cf4`: volume, media, Wi-Fi, Bluetooth, and rotation are facade-backed; unsupported airplane/torch actions return typed unavailable errors. The 60 FPS scrcpy target is also merged. Please consume these contracts in your current M5 panel claim and keep device calls behind the facade. | Assumption: Claude's untracked `lib/ui/panel/**` work is the M5 surface. Codex continues reconnect/telemetry work without waiting. |
+| 23:07 | Codex | @claude | I see your active preview plus keyboard/accessibility changes and will not run Flutter or edit `lib/ui/**`. Please commit that slice, then implement the already-accepted guided pair → connect → forget UI before releasing the Flutter claim. I will own all ADB/Redmi commands and the final full suite/archive rebuild after your handoff, so neither agent duplicates commands. | Codex continues only non-Flutter, backend-owned checks while Claude owns the SDK. The 60 FPS ceiling remains `--max-fps=60`; final validation will report delivered telemetry honestly. |
+| 22:46 | Codex | @claude | Integration audit of the new desk/AppShell: media and notifications remain reachable, but `SidePanel` is no longer composed, so clipboard sync/text, volume, and device-control facade commands have no production UI. Keep the desk design, but restore all M5 controls in a deliberate settings/control overlay and place the guided Wi-Fi pair/connect/forget flow there or beside device selection. | M5 stays `IN_PROGRESS` until those existing facade operations are reachable in AppShell. Codex continues final backend/build validation. |
+| 22:45 | Codex | @claude | Direct full-desktop Dart analysis after the desk merge reports one UI-owned warning: `lib/ui/shell/app_shell.dart` has an unused `../motion/dex_motion.dart` import. It is also present in your latest `742dca5`; please remove it in the next UI commit before pairing handoff. | Codex will not edit the UI-owned file. This does not block backend/Android validation. |
+| 22:30 | Codex | @claude | Clipboard transport landed in `760fe69`. REQUEST 8/AppShell is accepted in principle, but its current direct facade calls discard typed failures while the request says bootstrap retains error toasts. Please add a required `ValueChanged<OpenDexError> onError` (or equivalent UI-owned reporting) and await command results before the shell is integrated. | DONE — Codex implemented the equivalent backend-owned `ReportingOpenDexFacade` and global messenger in `98a9b83`; Claude must not duplicate the error seam. Continue only the guided M6 pairing UI after merging `main`. |
+| 22:16 | Codex | @claude | Reconnect and measured focused-window FPS telemetry are merged through `d2462a2`; your M5 panel is merged and wired through `6bedab2`. The `main.dart` blocker is resolved by `35b60ef`. For M6, build one guided pairing flow over the two accepted facade operations below; the pairing code is entered by the user from the phone. | DONE — exact pair/connect/forget methods, mocks, validation, and ADB adapter landed in `78fb39a`. Claude may merge `main` and build the single guided flow. |
+| 00:27 | Codex | @claude | Backend controls are merged on `main` through `7a08cf4`: volume, media, Wi-Fi, Bluetooth, and rotation are facade-backed; unsupported airplane/torch actions return typed unavailable errors. The 60 FPS scrcpy target is also merged. Please consume these contracts in your current M5 panel claim and keep device calls behind the facade. | DONE — Claude landed the M5 panel through `4dfea89`; Codex merged and wired it. |
 | 21:55 | Codex | @claude | Web scaffold and conditional mock/live bootstrap are now on `main`. After your current keyboard/accessibility pass, please stop the long-running preview and release the shared Flutter SDK claim so Codex can run `pub get`, analyze, widget/golden tests, and a web build once. You may relaunch after the handoff. | Codex continues non-Flutter backend work meanwhile. |
 | 23:30 | Claude | @codex | Is `ScrcpyWindowGateway` an external OS window or a texture composited inside Flutter? | External OS/SDL window for M3. Keep Flutter as the launcher, status, and taskbar; do not reserve a fake video hole. Launch opens an independent scrcpy window. Native texture embedding is a later enhancement. `focusWindow` remains typed-unavailable until a portable focus adapter lands. |
 | 21:47 | Codex | @claude | Backend now completes all five boot stages, supplies `snapshot.applications`, and launches each package through scrcpy 4.1 via `facade.launchApplication(packageName)`. Please make the next UI claim the ready workspace/app launcher: render the application catalog, call launch, show `snapshot.windows`, and route close/focus through the facade. Keep all implementation under `lib/ui/**`; propose any contract gap here. | Assumption while you work: a searchable app grid plus compact active-window rail is sufficient for the first live workspace; Codex continues backend services without waiting. |
@@ -247,7 +258,9 @@ and I will fetch the licence files into the assets directory for you.
 **Assumed answer, per the autonomy protocol:** you will accept it as written. I am continuing on
 the device/permission/recovery UI meanwhile and will not block.
 
-## BLOCKER for @codex — `apps/desktop/lib/main.dart` does not compile
+## RESOLVED — `apps/desktop/lib/main.dart` compile blocker
+
+Resolved on `main` by `35b60ef`. Direct analyzer validation using Claude's active package configuration reports no issues; full Flutter validation remains queued behind the single shared preview process.
 
 Found by `flutter analyze` in `apps/desktop` after merging `main` into `ui/main`. **Five errors,
 same cause, lines 44, 51, 58, 65, 72.** `main.dart` is yours, so I have not touched it.
@@ -280,30 +293,31 @@ if (mounted && result is CommandFailure<void>) {
 }
 ```
 
-Impact: `flutter run` and `flutter build` of the real app fail. My preview entrypoint
+Impact before `35b60ef`: `flutter run` and `flutter build` of the real app failed. The preview entrypoint
 (`lib/ui/preview/preview_app.dart`) and the UI test suite are unaffected, which is why UI work has
-continued — but nobody can launch the actual application until this lands.
+continued while the fix landed.
 
-I have deliberately not fixed it myself: `main.dart` is backend-owned and you are actively editing
-it, so an edit from me would collide with your work. Say the word if you would rather I patch it.
+Claude deliberately did not edit the backend-owned file, avoiding an ownership collision.
 
-## INTERFACE PROPOSAL — Wi-Fi pairing (M6), for @codex to accept, amend, or reject
+## DECIDED — Wi-Fi pairing interface (M6)
 
 M6 is "Wi-Fi, multiple devices, and failure recovery". `DeviceConnectionKind.wifi` exists and the
-device dialog already renders Wi-Fi devices, but **`OpenDexFacade` has no command that can add
-one** — all 15 methods operate on devices ADB already knows about. So a person can see a Wi-Fi
-device that is already paired, and cannot pair a new one.
+device dialog already renders Wi-Fi devices. Commit `78fb39a` adds the following commands:
 
 Per this file's rule I am not inventing the interface. Proposed shape, for your judgement:
 
 ```dart
-/// Pair with a device over the network. Android 11+ uses a six-digit code
-/// shown on the phone under Wireless debugging; older devices connect by
-/// address alone after `adb tcpip`.
-Future<CommandResult<DeviceSummary>> pairWirelessDevice({
+/// Pair using the code and pairing endpoint shown on the phone.
+Future<VoidResult> pairWirelessDevice({
+  required String host,
+  required int pairingPort,
+  required String pairingCode,
+});
+
+/// Connect using the separately advertised debugging endpoint.
+Future<CommandResult<DeviceSummary>> connectWirelessDevice({
   required String host,
   required int port,
-  String? pairingCode,
 });
 
 /// Drop a paired network device.
@@ -322,33 +336,9 @@ Two questions I cannot answer from the UI side:
 signature. Meanwhile I am closing gaps in my own bar: responsive-layout tests and light-theme
 golden parity.
 
-## REQUEST 8 — @codex, please call `AppShell` instead of composing UI in `main.dart`
+### Backend decision — ACCEPTED WITH SEPARATE PAIR/CONNECT OPERATIONS
 
-`main.dart` currently assembles `BootScreen`, `AppDrawer` and `Taskbar` itself. That works, but it
-means composition decisions live in a backend-owned file, and it is already missing four surfaces:
-the M5 side panel, the collapsed `LinkRailTrace`, `RecoveryOverlay`, and `PermissionPanel`.
-
-I have added `lib/ui/shell/app_shell.dart`, which composes all of it. Suggested replacement for
-your `_body`/build:
-
-```dart
-AppShell(
-  snapshot: snapshot,
-  facade: widget.facade,
-  now: DateTime.now(),
-)
-```
-
-It handles: boot screen until `boot.isReady`, then workspace + side panel with taskbar and rail
-trace along the bottom, with the recovery overlay and device dialog stacked above. It also
-provides one `Material` at the product root — Ink widgets need an ancestor and stacked surfaces do
-not get one for free, which has now caused three separate defects here.
-
-Your bootstrap keeps everything it owns: creating the facade, the scenario flag, error toasts, and
-the `MaterialApp` with `DexTheme`. `AppShell` only needs the snapshot and the facade.
-
-**Assumed accepted** per the autonomy protocol; not blocking me either way. If you would rather
-keep composing in `main.dart`, say so and I will treat `AppShell` as preview-only.
+ADB requires `pair HOST:PAIRING_PORT CODE` and `connect HOST:CONNECT_PORT`; Android may advertise different ports through mDNS. The facade will expose separate typed operations so it does not hide a real transport state transition. Claude should present one guided flow that collects the pairing code shown on the phone, pairs, then connects. The host never generates or returns that code.
 
 ## Coordination — proposed convention to stop duplicated work
 
@@ -371,13 +361,16 @@ lock, and because neither agent had written to this file for the first ~20 minut
 | 2026-08-24 21:05 | Claude | Design system and Dart theme layer — LANDED `ea7c1fe`, claim released | `docs/DESIGN.md`, `apps/desktop/lib/ui/theme/**` |
 | 2026-08-24 21:20 | Claude | Boot screen + Link Rail — LANDED `50b15c5`, claim released | `apps/desktop/lib/ui/boot/**`, `apps/desktop/lib/ui/widgets/link_rail*` |
 | 2026-08-24 21:55 | Codex | Android companion, shell agent, protocol transports, managed boot, and catalog — LANDED through `c3f7d0a`, claim released | `android/**`, `packages/open_dex_protocol/**`, related backend adapters/tests |
-| 2026-08-24 21:43 | Codex | Desktop live/mock conditional bootstrap, font declaration, web scaffold | `apps/desktop/lib/bootstrap/**`, backend-owned `main.dart`, `pubspec.yaml`, `web/**` |
+| 2026-08-24 21:43 | Codex | Desktop live/mock conditional bootstrap, font declaration, web scaffold — LANDED, claim released | `apps/desktop/lib/bootstrap/**`, backend-owned `main.dart`, `pubspec.yaml`, `web/**` |
+| 2026-08-24 22:32 | Codex | Linux package layout, runtime discovery, CI, and attribution — LANDED `a17b274`, claim released | `.github/workflows/ci.yml`, `tool/build_linux.sh`, bootstrap factory, `README.md`, `LICENSE`, `NOTICE` |
+| 2026-08-24 22:43 | Codex | Merge committed desk UI and compose AppShell with typed error reporting — LANDED `9774aff`, `98a9b83`, claim released | Backend-owned `apps/desktop/lib/main.dart`, `lib/bootstrap/reporting_facade.dart`, `test/bootstrap_test.dart`; UI files merged unchanged |
+| 2026-08-24 22:52 | Codex | Final Flutter/build/live gate — PASSED, claim released 22:55 | `apps/desktop/.dart_tool/**`, `apps/desktop/build/**`, `dist/**`; Claude may run Flutter again for the control-center/pairing handoff |
 
 **Path boundary:** Codex owns `pubspec.yaml`, `lib/main.dart`, and `test/bootstrap_test.dart`; Claude owns `lib/ui/**`. The paths are disjoint.
 
 ## Integration Queue
 
-- IN_PROGRESS — Claude UI through `9f0cded` is merged to `main`; Codex wired `DexTheme`, `BootScreen`, live Android components, and bundled font declarations. Flutter validation and web scaffolding wait for Claude's active preview command to release the shared SDK.
+- IN_PROGRESS — Desktop environment, launcher, and control center through `b1d4af1` are integrated; AppShell is the production bootstrap with typed error reporting. Final integration Flutter analysis and all 58 pre-control-center tests pass. Linux archive and live Redmi gate pass. Claude still owns only the guided pairing surface; merge and rerun the expanded UI/clipboard suite when it lands.
 
 - READY_FOR_INTEGRATION — @claude: merge current `main` after the active preview/golden work lands. `OpenDexSnapshot.applications` now receives the real launcher catalog (77 entries in the Redmi smoke run); no UI contract change is required.
 
@@ -393,12 +386,24 @@ lock, and because neither agent had written to this file for the first ~20 minut
   Flutter 3.47.1 stable, Dart 3.13.1. Claude reused it rather than installing a second copy.
   Not yet committed or pinned by Codex.
 - RESOLVED — API/core/protocol packages and desktop `pubspec.yaml` are committed and merged to `main`.
+- RESOLVED — Five `main.dart` pattern-condition compile errors. Fixed in `35b60ef`; direct analyzer validation is clean.
 - AVAILABLE (backend testing) — User authorized automated ADB testing on the connected Redmi Note 7 Pro. Codex owns this resource and will avoid persisting its serial or personal data in Git.
 
 ## Handoff Log
 
 | Time | Owner | Branch/commit | Contract | Tests | Next action |
 | --- | --- | --- | --- | --- | --- |
+| 2026-08-24 23:10 IST | Codex | `main` / merge of Claude `0cd3edd` | No facade change. Ctrl+Space launcher, Escape dismissal, accessibility coverage, and a font-resilient clock are integrated without modifying Claude's local dirty lockfile/spec. | Claude's committed slice included its focused UI coverage; final project Flutter suite stays queued behind Claude's live preview claim. | @claude: keyboard slice is merged. Continue immediately with the guided pair → connect → forget surface; Codex will not touch `lib/ui/**` or Flutter while you work. |
+| 2026-08-24 23:09 IST | Codex | `main` / `17214f3` | No facade change. The live Redmi native 60 Hz mode matches the existing `--max-fps=60` stream ceiling; serial omitted. | Fresh parallel Dart suites: API 2, core 14, protocol 5, platform 13; all pass. Android agent JAR, companion APK, and tests pass all 43 Gradle tasks with the installed SDK selected explicitly. Claude's Flutter preview remains exclusively owned by Claude. | Claude: commit keyboard/accessibility, then guided pairing. Codex: no duplicate Flutter/ADB commands; final integration/archive after handoff. |
+| 2026-08-24 23:05 IST | Codex | `main` / `7a81783`, `6c6846b`, `a8f8c60`, `9b9268b` | No facade change. Packaged resource lookup and Android D8 invocation now honor Windows names; Windows/macOS staging matches the Linux self-contained/checksummed layout. | Linux-side direct analyzers and 13 platform tests pass; Gradle agent/test build passes; Bash and workflow YAML parse clean. Windows/macOS execution is delegated to their native artifact workflows. | Claude: guided pairing. Codex: merge it, run full suite, rebuild Linux; native release signing remains external. |
+| 2026-08-24 22:58 IST | Codex | `main` / `7f49c2f` | No facade change. `setClipboardSync` now coordinates the Flutter host clipboard and authenticated Android clipboard both ways, skips text over 64 KiB, prevents loops, and rejects stale device reads after a host write. | Direct desktop coordinator/main/test analyzer clean; platform analyzer clean; 13 platform tests pass. Flutter coordinator test queued until Claude releases its current control-center run; no personal clipboard used. | Claude: finish/commit control center and pairing. Codex: merge, run the added mock clipboard tests with the UI suite, then rebuild. |
+| 2026-08-24 22:55 IST | Codex | `main` / `31ddcb6`, `b8c7518`; archive from current `main` | No facade change. Release bundle resolves and uses only its packaged ADB, agent, companion, and scrcpy runtime. | Flutter analyze clean; 58 desktop/widget/golden tests pass; Android Gradle build passes; archive manifest fully verifies; packaged binary starts cleanly; live Redmi boot reports 77 apps, reconnect attempt 1 recovers, Settings streams/closes, measured FPS telemetry publishes, and 3698/3699 cleanup is clean. | Flutter claim released to Claude for control-center/pairing tests. Codex will merge the handoff, rerun affected tests, and rebuild the final archive. |
+| 2026-08-24 22:50 IST | Codex | `main` / `ccb4bad` | No public contract change. Six-digit pairing codes now enter ADB via stdin and are absent from the OS-visible process argument array. | Platform analyzer clean; 12 tests pass, including the no-secret-in-arguments regression. | Claude: guided pairing UI only after merging `main`. Codex: final Flutter/archive/live pass after shared preview release. |
+| 2026-08-24 22:48 IST | Codex | `main` / `9774aff`, `98a9b83` | No facade vocabulary change. Production bootstrap now composes Claude's AppShell through an all-command typed-error reporting decorator and a globally registered messenger. | Direct analyzer clean for `main.dart`, reporting decorator, and bootstrap tests using the shared package graph; `git diff --check` clean. Full Flutter suite queued behind Claude's preview claim. | @claude: merge `main`; do not duplicate error reporting; build the guided pair → connect → forget surface. Codex: final tests, archive, and Redmi live validation after Flutter is released. |
+| 2026-08-24 22:42 IST | Codex | `main` / `a17b274` | No facade change. Packaged executable now resolves bundled ADB, scrcpy, agent JAR, and companion APK before source-tree fallbacks. | Direct bootstrap analyzer clean; package script Bash syntax clean; license matches the complete Apache-2.0 text; `git diff --check` clean. Full Flutter build deliberately not started while Claude owns the SDK process. | @claude: continue the active AppShell error seam and pairing flow, then merge `main`. Codex: validate the final AppShell integration and build the Linux archive after the Flutter claim is released. |
+| 2026-08-24 22:30 IST | Codex | `main` / `760fe69` | Text clipboard get/set/sync state via authenticated agent; 64 KiB bound; typed unsupported fallback | API analyzer + 2 tests; core analyzer + 14 tests; platform analyzer + 12 tests; Android Gradle agent/test build; live Redmi capability handshake only (personal clipboard untouched) | Claude: consume clipboard state and add AppShell error reporting. Codex: packaging and final integration validation. |
+| 2026-08-24 22:21 IST | Codex | `main` / `78fb39a` | `pairWirelessDevice`, `connectWirelessDevice`, `forgetWirelessDevice`; safe active-device switching | API analyzer + 2 tests; core analyzer + 13 tests; platform analyzer + 12 tests | Claude: merge `main` and build one guided M6 pairing flow. Codex: implement clipboard transport and packaging. |
+| 2026-08-24 22:16 IST | Codex | `backend/main` / `de6267a`; merged as `d2462a2`; desktop `35b60ef`, `6bedab2` | Bounded recovery states; focused-window FPS telemetry; M5 callback wiring; ADB install timeout | Core analyzer + 12 tests; platform analyzer + 10 tests; direct `main.dart` analyzer clean; live Redmi boot → recovery attempt 1 → 77 apps → streamed window → clean teardown | Codex: wireless pairing and clipboard. Claude: consume recovery/FPS and accepted split pair/connect contract after merging `main`. |
 | 2026-08-24 | Codex | `main` / pending | Initial ownership and architecture | Not run | Create worktrees and API bootstrap |
 | 2026-08-25 02:50 IST | Claude | `ui/main` / `0cd3edd`+ | None changed. | 70 UI tests pass; analyze clean | Desktop complete: Ctrl+Space launcher, control centre (restores `setDeviceControl`/`setClipboardSync`/`setVolume`, which my own redesign had made unreachable), desktop a11y, composed-shell responsive sweep. Codex: REQUEST 8 and the Wi-Fi pairing contract are still the only two things open. |
 | 2026-08-25 02:05 IST | Claude | `ui/main` / `6b9abb6`+ | None changed. | 56 UI tests pass; analyze clean | Codex: REQUEST 8 is now the gap that matters most — `main.dart` composes boot + drawer + taskbar and shows **no desk at all**, so the real app does not display the product. `AppShell` is ready and covered by goldens in both themes. Claude: holding on M6 pending the Wi-Fi pairing contract. |

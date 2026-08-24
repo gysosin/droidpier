@@ -55,6 +55,9 @@ class MockOpenDexFacade implements OpenDexFacade {
         ),
       );
     }
+    if (_snapshot.boot.isReady && _snapshot.selectedDevice?.id != deviceId) {
+      await disconnect();
+    }
     _emit(_snapshot.copyWith(selectedDevice: matches.first));
     return const CommandSuccess(null);
   }
@@ -344,6 +347,76 @@ class MockOpenDexFacade implements OpenDexFacade {
           throughput: old.throughput,
           framesPerSecond: old.framesPerSecond,
         ),
+      ),
+    );
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<VoidResult> pairWirelessDevice({
+    required String host,
+    required int pairingPort,
+    required String pairingCode,
+  }) async {
+    if (!RegExp(r'^\d{6}$').hasMatch(pairingCode)) {
+      return const CommandFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.connectionFailed,
+          message: 'Enter the six-digit pairing code shown on the phone.',
+        ),
+      );
+    }
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<CommandResult<DeviceSummary>> connectWirelessDevice({
+    required String host,
+    required int port,
+  }) async {
+    final device = DeviceSummary(
+      id: '$host:$port',
+      name: 'Demo wireless device',
+      connectionKind: DeviceConnectionKind.wifi,
+      status: DeviceStatus.authorized,
+    );
+    _emit(
+      _snapshot.copyWith(
+        deviceStatus: LoadStatus.ready,
+        devices: [
+          for (final existing in _snapshot.devices)
+            if (existing.id != device.id) existing,
+          device,
+        ],
+        selectedDevice: _snapshot.boot.isReady
+            ? _snapshot.selectedDevice
+            : device,
+      ),
+    );
+    return CommandSuccess(device);
+  }
+
+  @override
+  Future<VoidResult> forgetWirelessDevice(String deviceId) async {
+    final matches = _snapshot.devices.where((device) => device.id == deviceId);
+    if (matches.isEmpty ||
+        matches.single.connectionKind != DeviceConnectionKind.wifi) {
+      return const CommandFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.deviceOffline,
+          message: 'That wireless Android device is no longer available.',
+        ),
+      );
+    }
+    if (_snapshot.selectedDevice?.id == deviceId) await disconnect();
+    _emit(
+      _snapshot.copyWith(
+        devices: _snapshot.devices
+            .where((device) => device.id != deviceId)
+            .toList(),
+        selectedDevice: _snapshot.selectedDevice?.id == deviceId
+            ? null
+            : _snapshot.selectedDevice,
       ),
     );
     return const CommandSuccess(null);

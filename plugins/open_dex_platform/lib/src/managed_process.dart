@@ -4,6 +4,10 @@ import 'dart:io';
 abstract interface class ManagedProcess {
   Future<int> get exitCode;
 
+  Stream<List<int>> get stdout;
+
+  Stream<List<int>> get stderr;
+
   bool kill();
 }
 
@@ -13,6 +17,8 @@ abstract interface class ManagedProcessLauncher {
     List<String> arguments, {
     Map<String, String> environment,
     String? workingDirectory,
+    bool captureOutput = false,
+    bool lineBufferedOutput = false,
   });
 }
 
@@ -25,28 +31,50 @@ class SystemManagedProcessLauncher implements ManagedProcessLauncher {
     List<String> arguments, {
     Map<String, String> environment = const {},
     String? workingDirectory,
+    bool captureOutput = false,
+    bool lineBufferedOutput = false,
   }) async {
+    final lineBuffer = lineBufferedOutput ? _lineBufferExecutable() : null;
     final process = await Process.start(
-      executable,
-      arguments,
+      lineBuffer ?? executable,
+      lineBuffer == null ? arguments : ['-oL', '-eL', executable, ...arguments],
       mode: ProcessStartMode.normal,
       runInShell: false,
       environment: environment.isEmpty ? null : environment,
       workingDirectory: workingDirectory,
     );
-    unawaited(process.stdout.drain<void>());
-    unawaited(process.stderr.drain<void>());
-    return SystemManagedProcess(process);
+    if (!captureOutput) {
+      unawaited(process.stdout.drain<void>());
+      unawaited(process.stderr.drain<void>());
+    }
+    return SystemManagedProcess(process, captureOutput: captureOutput);
+  }
+
+  static String? _lineBufferExecutable() {
+    if (!Platform.isLinux) return null;
+    for (final path in const ['/usr/bin/stdbuf', '/bin/stdbuf']) {
+      if (File(path).existsSync()) return path;
+    }
+    return null;
   }
 }
 
 class SystemManagedProcess implements ManagedProcess {
-  SystemManagedProcess(this._process);
+  SystemManagedProcess(this._process, {required this.captureOutput});
 
   final Process _process;
+  final bool captureOutput;
 
   @override
   Future<int> get exitCode => _process.exitCode;
+
+  @override
+  Stream<List<int>> get stdout =>
+      captureOutput ? _process.stdout : const Stream<List<int>>.empty();
+
+  @override
+  Stream<List<int>> get stderr =>
+      captureOutput ? _process.stderr : const Stream<List<int>>.empty();
 
   @override
   bool kill() => _process.kill();

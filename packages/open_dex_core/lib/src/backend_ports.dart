@@ -16,6 +16,18 @@ abstract interface class DeviceGateway {
   Future<void> disconnectDevice(DeviceSummary device);
 }
 
+abstract interface class WirelessDeviceGateway {
+  Future<void> pair({
+    required String host,
+    required int pairingPort,
+    required String pairingCode,
+  });
+
+  Future<DeviceSummary> connect({required String host, required int port});
+
+  Future<void> forget(String deviceId);
+}
+
 abstract interface class BootComponent {
   String get stageId;
 
@@ -31,12 +43,14 @@ abstract interface class ApplicationCatalogProvider {
 class BackendStateUpdate {
   const BackendStateUpdate({
     this.telemetry,
+    this.clipboard,
     this.permissions,
     this.notificationStatus,
     this.notifications,
   });
 
   final DeviceTelemetry? telemetry;
+  final ClipboardState? clipboard;
   final PermissionState? permissions;
   final LoadStatus? notificationStatus;
   final List<NotificationItem>? notifications;
@@ -62,8 +76,20 @@ class WindowBackendExit {
   final int exitCode;
 }
 
+class WindowBackendTelemetry {
+  const WindowBackendTelemetry({
+    required this.sessionId,
+    required this.framesPerSecond,
+  });
+
+  final String sessionId;
+  final double framesPerSecond;
+}
+
 abstract interface class WindowGateway {
   Stream<WindowBackendExit> get exits;
+
+  Stream<WindowBackendTelemetry> get telemetry;
 
   Future<WindowBackendSession> launch(
     DeviceSummary device,
@@ -81,4 +107,12 @@ abstract interface class DeviceCommandGateway {
   Future<void> sendMediaAction(MediaAction action);
 
   Future<void> setDeviceControl(DeviceControl control, bool enabled);
+}
+
+abstract interface class ClipboardGateway {
+  ClipboardState get clipboard;
+
+  Future<void> writeText(String text);
+
+  void setSyncEnabled(bool enabled);
 }

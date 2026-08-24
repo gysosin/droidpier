@@ -73,5 +73,6 @@ class _UnusedExecutor implements ProcessExecutor {
     String executable,
     List<String> arguments, {
     Duration timeout = const Duration(seconds: 15),
+    String? input,
   }) => throw StateError('ADB must not run when the artifact is missing.');
 }
