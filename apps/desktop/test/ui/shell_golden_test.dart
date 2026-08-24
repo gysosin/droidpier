@@ -1,0 +1,97 @@
+@Tags(<String>['golden'])
+library;
+
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:open_dex_core/open_dex_core.dart';
+import 'package:open_android_dex/ui/shell/app_shell.dart';
+import 'package:open_android_dex/ui/theme/dex_theme.dart';
+
+Future<void> _loadFonts() async {
+  final String root =
+      Platform.environment['FLUTTER_ROOT'] ??
+      '${Platform.environment['HOME']}/personal_projects/open-android-dex-tools/flutter';
+  final File icons = File(
+    '$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+  );
+  if (icons.existsSync()) {
+    final FontLoader l = FontLoader('MaterialIcons');
+    l.addFont(
+      Future<ByteData>.value(ByteData.sublistView(icons.readAsBytesSync())),
+    );
+    await l.load();
+  }
+  const Map<String, List<String>> families = <String, List<String>>{
+    'InstrumentSans': <String>['assets/fonts/InstrumentSans.ttf'],
+    'PublicSans': <String>['assets/fonts/PublicSans.ttf'],
+    'IBMPlexMono': <String>[
+      'assets/fonts/IBMPlexMono-Regular.ttf',
+      'assets/fonts/IBMPlexMono-Medium.ttf',
+    ],
+  };
+  for (final MapEntry<String, List<String>> e in families.entries) {
+    final FontLoader loader = FontLoader(e.key);
+    for (final String path in e.value) {
+      final File f = File(path);
+      if (f.existsSync()) {
+        loader.addFont(
+          Future<ByteData>.value(ByteData.sublistView(f.readAsBytesSync())),
+        );
+      }
+    }
+    await loader.load();
+  }
+}
+
+void main() {
+  setUpAll(_loadFonts);
+
+  testWidgets('app shell, connected desk, dark', (WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    final MockOpenDexFacade facade = MockOpenDexFacade(
+      scenario: MockScenario.ready,
+    );
+    addTearDown(facade.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DexTheme.dark(),
+        debugShowCheckedModeBanner: false,
+        home: AppShell(
+          snapshot: facade.snapshot,
+          facade: facade,
+          now: DateTime.utc(2026, 8, 24, 22),
+        ),
+      ),
+    );
+    // Two pumps, deliberately — not pumpAndSettle.
+    //
+    // `Entrance` schedules its stagger with Future.delayed, which resolves
+    // *during* a pump, so the controller only begins advancing on the frame
+    // after. And pumpAndSettle can never return here: the Link Rail trace
+    // repeats forever by design, so there is no settled state to wait for.
+    await tester.pump();
+    for (int i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(find.text('Your desk is ready'), findsOneWidget);
+    // Presence is not visibility: assert the entrance actually finished, or a
+    // fully transparent screen would pass this test.
+    final Opacity fade = tester.widget<Opacity>(
+      find
+          .ancestor(
+            of: find.text('Your desk is ready'),
+            matching: find.byType(Opacity),
+          )
+          .first,
+    );
+    expect(fade.opacity, greaterThan(0.99), reason: 'entrance did not finish');
+    await expectLater(
+      find.byType(AppShell),
+      matchesGoldenFile('goldens/shell_desk_dark.png'),
+    );
+  });
+}
