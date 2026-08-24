@@ -7,6 +7,7 @@ import 'package:open_dex_core/open_dex_core.dart';
 
 import '../boot/boot_screen.dart';
 import '../devices/device_selection_dialog.dart';
+import '../permissions/permission_panel.dart';
 import '../recovery/recovery_overlay.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
@@ -115,6 +116,12 @@ class _PreviewAppState extends State<PreviewApp> {
             onConnect: () => _select(MockScenario.ready),
           ),
         );
+      case _Surface.permissions:
+        return PermissionPanel(
+          permissions: state.permissions,
+          onGrant: (String id) => _select(MockScenario.permissionRequired),
+          onOpenSettings: (String id) => _select(MockScenario.ready),
+        );
       case _Surface.recovery:
         return RecoveryOverlay(
           recovery: state.recovery,
@@ -222,4 +229,4 @@ class _PreviewBar extends StatelessWidget {
 }
 
 /// Which product surface the harness is showing.
-enum _Surface { boot, devices, recovery }
+enum _Surface { boot, devices, permissions, recovery }
