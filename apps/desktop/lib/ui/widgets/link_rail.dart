@@ -27,11 +27,7 @@ class LinkRail extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         for (int i = 0; i < stages.length; i++)
-          _Station(
-            stage: stages[i],
-            colors: c,
-            isLast: i == stages.length - 1,
-          ),
+          _Station(stage: stages[i], colors: c, isLast: i == stages.length - 1),
       ],
     );
   }
@@ -49,24 +45,22 @@ class _Station extends StatelessWidget {
   final bool isLast;
 
   Color get _color => switch (stage.status) {
-        StageStatus.complete => colors.signal,
-        StageStatus.active => colors.signal,
-        StageStatus.failed => colors.fault,
-        StageStatus.pending => colors.muted,
-      };
+    StageStatus.complete => colors.signal,
+    StageStatus.active => colors.signal,
+    StageStatus.failed => colors.fault,
+    StageStatus.pending => colors.muted,
+  };
 
   /// The station's state, spoken the way a person would read the rail.
   String get _semanticStatus => switch (stage.status) {
-        StageStatus.complete => 'connected',
-        StageStatus.active => 'connecting',
-        StageStatus.failed => 'failed',
-        StageStatus.pending => 'waiting',
-      };
+    StageStatus.complete => 'connected',
+    StageStatus.active => 'connecting',
+    StageStatus.failed => 'failed',
+    StageStatus.pending => 'waiting',
+  };
 
   @override
   Widget build(BuildContext context) {
-    final bool isActive = stage.status == StageStatus.active;
-
     return Semantics(
       label: '${stage.label}, $_semanticStatus',
       child: IntrinsicHeight(
@@ -75,14 +69,19 @@ class _Station extends StatelessWidget {
           children: <Widget>[
             Column(
               children: <Widget>[
-                _StationNode(color: _color, isActive: isActive),
+                _StationNode(
+                  color: _color,
+                  status: stage.status,
+                  colors: colors,
+                ),
                 if (!isLast)
                   Expanded(
                     child: Container(
-                      width: DexStroke.hairline,
-                      margin: const EdgeInsets.symmetric(vertical: DexSpace.xs),
+                      width: 2,
+                      // No margin: the rail is one continuous line, not a
+                      // stack of dashes.
                       color: stage.status == StageStatus.complete
-                          ? colors.signal.withValues(alpha: 0.45)
+                          ? colors.signal.withValues(alpha: 0.55)
                           : colors.line,
                     ),
                   ),
@@ -123,12 +122,19 @@ class _Station extends StatelessWidget {
   }
 }
 
-/// A single station. The active station breathes; every other state is still.
+/// A single station. Complete is filled and calm, active is haloed and
+/// breathing, pending is a hollow ring. The three must never look alike — the
+/// rail's whole job is to show which one you are waiting on.
 class _StationNode extends StatefulWidget {
-  const _StationNode({required this.color, required this.isActive});
+  const _StationNode({
+    required this.color,
+    required this.status,
+    required this.colors,
+  });
 
   final Color color;
-  final bool isActive;
+  final StageStatus status;
+  final DexColors colors;
 
   @override
   State<_StationNode> createState() => _StationNodeState();
@@ -138,23 +144,25 @@ class _StationNodeState extends State<_StationNode>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1100),
+    duration: const Duration(milliseconds: 1400),
   );
+
+  bool get _isActive => widget.status == StageStatus.active;
 
   @override
   void initState() {
     super.initState();
-    _syncAnimation();
+    _sync();
   }
 
   @override
   void didUpdateWidget(_StationNode oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _syncAnimation();
+    _sync();
   }
 
-  void _syncAnimation() {
-    if (widget.isActive) {
+  void _sync() {
+    if (_isActive) {
       if (!_controller.isAnimating) {
         _controller.repeat(reverse: true);
       }
@@ -172,20 +180,43 @@ class _StationNodeState extends State<_StationNode>
 
   @override
   Widget build(BuildContext context) {
-    const double size = 10;
-    // Honour the platform's reduced-motion setting: the rail still reads,
-    // it just stops breathing.
-    final bool animate =
-        widget.isActive && !MediaQuery.disableAnimationsOf(context);
+    final bool animate = _isActive && !MediaQuery.disableAnimationsOf(context);
 
-    final Widget dot = Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: widget.color,
-        shape: BoxShape.circle,
+    final Widget core = switch (widget.status) {
+      StageStatus.pending => Container(
+        width: 9,
+        height: 9,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: widget.colors.muted, width: 1.5),
+        ),
       ),
-    );
+      StageStatus.complete => Container(
+        width: 9,
+        height: 9,
+        decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
+      ),
+      StageStatus.failed => Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
+      ),
+      StageStatus.active => Container(
+        width: 11,
+        height: 11,
+        decoration: BoxDecoration(
+          color: widget.color,
+          shape: BoxShape.circle,
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: widget.color.withValues(alpha: 0.55),
+              blurRadius: 12,
+              spreadRadius: 2,
+            ),
+          ],
+        ),
+      ),
+    };
 
     return SizedBox(
       width: DexHit.minimum,
@@ -193,10 +224,12 @@ class _StationNodeState extends State<_StationNode>
       child: Center(
         child: animate
             ? FadeTransition(
-                opacity: Tween<double>(begin: 0.35, end: 1).animate(_controller),
-                child: dot,
+                opacity: Tween<double>(begin: 0.45, end: 1).animate(
+                  CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+                ),
+                child: core,
               )
-            : dot,
+            : core,
       ),
     );
   }

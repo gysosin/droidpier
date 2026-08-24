@@ -144,11 +144,10 @@ class _DeviceRow extends StatelessWidget {
 
   /// What the person should do about this device, in their words.
   (String, Color) get _state => switch (device.status) {
-        DeviceStatus.authorized => ('Ready', colors.signal),
-        DeviceStatus.unauthorized =>
-          ('Tap “Allow” on the phone', colors.fault),
-        DeviceStatus.offline => ('Offline', colors.muted),
-      };
+    DeviceStatus.authorized => ('Ready', colors.signal),
+    DeviceStatus.unauthorized => ('Tap “Allow” on the phone', colors.fault),
+    DeviceStatus.offline => ('Offline', colors.muted),
+  };
 
   @override
   Widget build(BuildContext context) {

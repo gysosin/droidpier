@@ -22,20 +22,19 @@ class RecoveryOverlay extends StatelessWidget {
 
   /// Phase in the user's words, never the system's.
   String get _headline => switch (recovery.phase) {
-        RecoveryPhase.idle => 'Connected',
-        RecoveryPhase.detecting => 'Checking the connection…',
-        RecoveryPhase.reconnecting => 'Reconnecting…',
-        RecoveryPhase.restartingServices => 'Restarting phone services…',
-        RecoveryPhase.recovered => 'Reconnected',
-        RecoveryPhase.failed => 'Phone disconnected',
-      };
+    RecoveryPhase.idle => 'Connected',
+    RecoveryPhase.detecting => 'Checking the connection…',
+    RecoveryPhase.reconnecting => 'Reconnecting…',
+    RecoveryPhase.restartingServices => 'Restarting phone services…',
+    RecoveryPhase.recovered => 'Reconnected',
+    RecoveryPhase.failed => 'Phone disconnected',
+  };
 
   String get _detail => switch (recovery.phase) {
-        RecoveryPhase.failed =>
-          'Check the cable, then choose “Reconnect”.',
-        RecoveryPhase.recovered => 'Your workspace is back.',
-        _ => 'Keep the cable connected.',
-      };
+    RecoveryPhase.failed => 'Check the cable, then choose “Reconnect”.',
+    RecoveryPhase.recovered => 'Your workspace is back.',
+    _ => 'Keep the cable connected.',
+  };
 
   bool get _isFailed => recovery.phase == RecoveryPhase.failed;
   bool get _isWorking =>

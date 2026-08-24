@@ -31,57 +31,112 @@ class BootScreen extends StatelessWidget {
 
   /// The headline is the state, said plainly. The rail carries the detail.
   String get _headline => switch (boot.phase) {
-        BootPhase.idle => 'Plug in your phone',
-        BootPhase.ready => 'Your desk is ready',
-        BootPhase.failed => 'The link did not come up',
-        _ => 'Bringing up the link',
-      };
+    BootPhase.idle => 'Plug in your phone',
+    BootPhase.ready => 'Your desk is ready',
+    BootPhase.failed => 'The link did not come up',
+    _ => 'Bringing up the link',
+  };
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: BenchBackdrop(
-        child: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            final bool wide = constraints.maxWidth >= 760;
-            return Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: DexSpace.xxxl,
-                  vertical: DexSpace.xxl,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 880),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      if (wide)
-                        IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Expanded(flex: 5, child: _Intent(screen: this)),
-                              const SizedBox(width: DexSpace.xxxl),
-                              Expanded(flex: 4, child: _RailPanel(boot: boot)),
-                            ],
+        child: SafeArea(
+          child: Column(
+            children: <Widget>[
+              const _Masthead(),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    final bool wide = constraints.maxWidth >= 820;
+                    return SingleChildScrollView(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: DexSpace.xxxl,
+                              vertical: DexSpace.xl,
+                            ),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 900),
+                              child: wide
+                                  ? Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: <Widget>[
+                                        Expanded(
+                                          flex: 5,
+                                          child: _Intent(screen: this),
+                                        ),
+                                        const SizedBox(width: DexSpace.xxxl),
+                                        Expanded(
+                                          flex: 4,
+                                          child: _RailPanel(boot: boot),
+                                        ),
+                                      ],
+                                    )
+                                  : Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        _Intent(screen: this),
+                                        const SizedBox(height: DexSpace.xxl),
+                                        _RailPanel(boot: boot),
+                                      ],
+                                    ),
+                            ),
                           ),
-                        )
-                      else ...<Widget>[
-                        _Intent(screen: this),
-                        const SizedBox(height: DexSpace.xxl),
-                        _RailPanel(boot: boot),
-                      ],
-                      const SizedBox(height: DexSpace.xxl),
-                      _BenchReadout(boot: boot),
-                    ],
-                  ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
-            );
-          },
+              _BenchReadout(boot: boot),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+/// Masthead: the product identity, held at the top edge like an instrument's
+/// faceplate label rather than floating with the content.
+class _Masthead extends StatelessWidget {
+  const _Masthead();
+
+  @override
+  Widget build(BuildContext context) {
+    final DexColors c = Theme.of(context).extension<DexColors>()!;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: DexSpace.xxl,
+        vertical: DexSpace.lg,
+      ),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: c.line, width: DexStroke.hairline),
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          const DexMark(size: 22),
+          const SizedBox(width: DexSpace.sm),
+          Text(
+            'OPEN ANDROID DEX',
+            style: DexTheme.data(
+              c,
+              size: 10,
+              color: c.muted,
+            ).copyWith(letterSpacing: 1.8),
+          ),
+        ],
       ),
     );
   }
@@ -102,18 +157,6 @@ class _Intent extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Row(
-          children: <Widget>[
-            const DexMark(size: 26),
-            const SizedBox(width: DexSpace.sm),
-            Text(
-              'OPEN ANDROID DEX',
-              style: DexTheme.data(c, size: 11, color: c.muted)
-                  .copyWith(letterSpacing: 1.6),
-            ),
-          ],
-        ),
-        const SizedBox(height: DexSpace.xl),
         Text(screen._headline, style: t.displaySmall),
         const SizedBox(height: DexSpace.md),
         Text(
@@ -171,9 +214,7 @@ class _WorkingLabel extends StatelessWidget {
         const SizedBox(width: DexSpace.md),
         Text(
           'Working…',
-          style: Theme.of(context)
-              .textTheme
-              .bodyMedium
+          style: Theme.of(context).textTheme.bodyMedium
               ?.copyWith(color: c.muted),
         ),
       ],
@@ -209,8 +250,11 @@ class _RailPanel extends StatelessWidget {
         children: <Widget>[
           Text(
             'LINK',
-            style: DexTheme.data(c, size: 10, color: c.muted)
-                .copyWith(letterSpacing: 2),
+            style: DexTheme.data(
+              c,
+              size: 10,
+              color: c.muted,
+            ).copyWith(letterSpacing: 2),
           ),
           const SizedBox(height: DexSpace.lg),
           LinkRail(stages: boot.stages),
@@ -235,12 +279,16 @@ class _BenchReadout extends StatelessWidget {
         .length;
 
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.symmetric(
-        horizontal: DexSpace.lg,
+        horizontal: DexSpace.xxl,
         vertical: DexSpace.md,
       ),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: c.line, width: DexStroke.hairline)),
+        color: c.surface.withValues(alpha: 0.45),
+        border: Border(
+          top: BorderSide(color: c.line, width: DexStroke.hairline),
+        ),
       ),
       child: Wrap(
         spacing: DexSpace.xl,
@@ -278,10 +326,7 @@ class _Readout extends StatelessWidget {
       children: <Widget>[
         Text(label, style: DexTheme.data(colors, size: 11)),
         const SizedBox(width: DexSpace.sm),
-        Text(
-          value,
-          style: DexTheme.data(colors, size: 11, color: colors.text),
-        ),
+        Text(value, style: DexTheme.data(colors, size: 11, color: colors.text)),
       ],
     );
   }

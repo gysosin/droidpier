@@ -26,17 +26,17 @@ class BenchBackdrop extends StatelessWidget {
           // Phosphor bloom. Deliberately off-centre and high, so the rail sits
           // in the light rather than the light sitting behind the text.
           Positioned(
-            top: -220,
-            left: -120,
+            top: -260,
+            right: -60,
             child: IgnorePointer(
               child: Container(
-                width: 720,
-                height: 620,
+                width: 860,
+                height: 760,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
                     colors: <Color>[
-                      c.signal.withValues(alpha: isDark ? 0.10 : 0.07),
+                      c.signal.withValues(alpha: isDark ? 0.16 : 0.09),
                       c.signal.withValues(alpha: 0.0),
                     ],
                   ),
@@ -46,8 +46,8 @@ class BenchBackdrop extends StatelessWidget {
           ),
           // A cold counter-light, so the ground does not read as brown.
           Positioned(
-            right: -260,
-            bottom: -260,
+            left: -300,
+            bottom: -300,
             child: IgnorePointer(
               child: Container(
                 width: 640,

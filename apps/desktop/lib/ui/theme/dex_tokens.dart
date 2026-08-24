@@ -57,7 +57,16 @@ abstract final class DexType {
   static const String body = 'PublicSans';
   static const String data = 'IBMPlexMono';
 
-  static const List<String> displayFallback = <String>['DejaVu Sans', 'sans-serif'];
-  static const List<String> bodyFallback = <String>['DejaVu Sans', 'sans-serif'];
-  static const List<String> dataFallback = <String>['DejaVu Sans Mono', 'monospace'];
+  static const List<String> displayFallback = <String>[
+    'DejaVu Sans',
+    'sans-serif',
+  ];
+  static const List<String> bodyFallback = <String>[
+    'DejaVu Sans',
+    'sans-serif',
+  ];
+  static const List<String> dataFallback = <String>[
+    'DejaVu Sans Mono',
+    'monospace',
+  ];
 }
