@@ -54,9 +54,10 @@ On macOS, set `SCRCPY_DIR` to the official static runtime and run
 app bundle, then uses ad-hoc signing by default. Set `CODESIGN_IDENTITY` for a
 Developer ID build; notarization credentials remain outside this repository.
 
-Tag builds and manual runs of the `Linux release artifact` workflow download
-that exact upstream scrcpy archive, verify its pinned SHA-256, and publish the
-self-contained tarball as a workflow artifact.
+Tag builds and manual runs of the Linux, Windows, and macOS release workflows
+download the matching upstream scrcpy runtime, verify its pinned SHA-256, and
+publish a self-contained artifact. Native-runner checks are required before a
+Windows or macOS artifact is promoted; platform signing stays external.
 
 ## Configuration and safety
 
