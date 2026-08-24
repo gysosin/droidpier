@@ -55,6 +55,42 @@ Only one Flutter process at a time — the SDK holds a global startup lock, and 
 command makes the other agent wait rather than hang. Claim the lock in the spec while `flutter run`
 is up.
 
+## Design skills are installed locally — load them, don't improvise
+
+13 design skills live in `.agents/skills/`, symlinked into `.claude/skills/` so Claude Code picks
+them up automatically. Installed with `npx skills add Leonxlnx/taste-skill`. The ones that matter
+here:
+
+| Skill | Use for |
+| --- | --- |
+| `design-taste-frontend` | The main anti-slop framework. Design read, the three dials, LLM-default blacklist. |
+| `high-end-visual-design` | Raising polish on an existing surface. |
+| `redesign-existing-projects` | Auditing and modernising a screen already built. |
+| `minimalist-ui`, `industrial-brutalist-ui` | Variant directions, if the brief ever moves. |
+| `brandkit` | Palette and identity work. |
+
+Read `design-taste-frontend/SKILL.md` before a UI task. It is written for React/Tailwind/Motion,
+so **translate rather than copy** — this project is Flutter. What transfers is the method: do the
+design read first, set the dials, and avoid the named LLM defaults.
+
+**Dials committed for this product:** `DESIGN_VARIANCE 6 · MOTION_INTENSITY 5 · VISUAL_DENSITY 6`
+— an instrument for technical users. Density is high because readouts are the point; motion is
+mid because state changes must be legible, not cinematic.
+
+## Motion is required, not optional
+
+A static screen fails the bar here. `lib/ui/motion/dex_motion.dart` holds the vocabulary — use it
+rather than hand-rolling controllers:
+
+- `Entrance(order: n)` — staggered fade-and-rise so a screen assembles instead of snapping.
+  Screens declare their own rhythm by ordering their elements.
+- `SwapText` — cross-fades a value that changes, so readouts never jump.
+- `HoverLift` — desktop pointer response; hover must out-contrast rest, selection out-contrast hover.
+- `DexMotion.enabled(context)` — every animation checks it. Reduced motion returns the static widget.
+
+Animate `transform` and `opacity` only. Never animate layout properties. Motion shows state
+changing; it never decorates.
+
 ## UI design bar — apply on EVERY UI task, not once
 
 The operator judges UI harshly and has rejected work as "old" and "not a good UI." A token system

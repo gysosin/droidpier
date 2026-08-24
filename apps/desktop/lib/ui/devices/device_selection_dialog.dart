@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
+import '../motion/dex_motion.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
 import '../theme/dex_tokens.dart';
@@ -158,55 +159,66 @@ class _DeviceRow extends StatelessWidget {
     return Semantics(
       selected: selected,
       button: true,
-      child: InkWell(
-        onTap: enabled ? onSelect : null,
-        borderRadius: BorderRadius.circular(DexRadius.card),
-        child: Container(
-          padding: const EdgeInsets.all(DexSpace.md),
-          decoration: BoxDecoration(
-            color: colors.raised,
-            borderRadius: BorderRadius.circular(DexRadius.card),
-            border: Border.all(
-              color: selected ? colors.signal : colors.line,
-              width: selected ? DexStroke.focusRing : DexStroke.hairline,
+      child: HoverLift(
+        enabled: enabled,
+        builder: (BuildContext context, bool hovered) => InkWell(
+          onTap: enabled ? onSelect : null,
+          borderRadius: BorderRadius.circular(DexRadius.card),
+          child: AnimatedContainer(
+            duration: DexDuration.micro,
+            curve: DexMotion.arrive,
+            padding: const EdgeInsets.all(DexSpace.md),
+            decoration: BoxDecoration(
+              color: colors.raised,
+              borderRadius: BorderRadius.circular(DexRadius.card),
+              // Hover must out-contrast rest, and selection must out-contrast
+              // hover.
+              border: Border.all(
+                color: selected
+                    ? colors.signal
+                    : hovered
+                    ? colors.muted
+                    : colors.line,
+                width: selected ? DexStroke.focusRing : DexStroke.hairline,
+              ),
             ),
-          ),
-          child: Row(
-            children: <Widget>[
-              Icon(
-                device.connectionKind == DeviceConnectionKind.usb
-                    ? Icons.usb
-                    : Icons.wifi,
-                size: 18,
-                color: enabled ? colors.text : colors.muted,
-              ),
-              const SizedBox(width: DexSpace.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      device.name,
-                      style: t.bodyLarge?.copyWith(
-                        color: enabled ? colors.text : colors.muted,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    // Serial and Android version are machine values.
-                    Text(
-                      <String>[
-                        device.id,
-                        if (device.androidVersion != null)
-                          'Android ${device.androidVersion}',
-                      ].join('  ·  '),
-                      style: DexTheme.data(colors, size: 11),
-                    ),
-                  ],
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  device.connectionKind == DeviceConnectionKind.usb
+                      ? Icons.usb
+                      : Icons.wifi,
+                  size: 18,
+                  color: enabled ? colors.text : colors.muted,
                 ),
-              ),
-              const SizedBox(width: DexSpace.md),
-              Text(label, style: t.labelLarge?.copyWith(color: color)),
-            ],
+                const SizedBox(width: DexSpace.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        device.name,
+                        style: t.bodyLarge?.copyWith(
+                          color: enabled ? colors.text : colors.muted,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      // Serial and Android version are machine values.
+                      Text(
+                        <String>[
+                          device.id,
+                          if (device.androidVersion != null)
+                            'Android ${device.androidVersion}',
+                        ].join('  ·  '),
+                        style: DexTheme.data(colors, size: 11),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: DexSpace.md),
+                Text(label, style: t.labelLarge?.copyWith(color: color)),
+              ],
+            ),
           ),
         ),
       ),

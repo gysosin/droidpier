@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
+import '../motion/dex_motion.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
 import '../theme/dex_tokens.dart';
@@ -76,13 +77,12 @@ class _Station extends StatelessWidget {
                 ),
                 if (!isLast)
                   Expanded(
-                    child: Container(
-                      width: 2,
-                      // No margin: the rail is one continuous line, not a
-                      // stack of dashes.
-                      color: stage.status == StageStatus.complete
-                          ? colors.signal.withValues(alpha: 0.55)
-                          : colors.line,
+                    // The rail is one continuous line, not a stack of dashes.
+                    // A completed segment fills with signal — the fill is the
+                    // progress, so it animates rather than snapping.
+                    child: _RailSegment(
+                      filled: stage.status == StageStatus.complete,
+                      colors: colors,
                     ),
                   ),
               ],
@@ -231,6 +231,49 @@ class _StationNodeState extends State<_StationNode>
               )
             : core,
       ),
+    );
+  }
+}
+
+/// One length of rail between two stations. Fills from the top as the stage
+/// above it completes.
+///
+/// The fill is an animated gradient stop rather than a sized child: the rail
+/// lives inside an [IntrinsicHeight], and fractional sizing cannot report an
+/// intrinsic height.
+class _RailSegment extends StatelessWidget {
+  const _RailSegment({required this.filled, required this.colors});
+
+  final bool filled;
+  final DexColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final Duration duration = DexMotion.enabled(context)
+        ? const Duration(milliseconds: 520)
+        : Duration.zero;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: filled ? 1 : 0),
+      duration: duration,
+      curve: DexMotion.arrive,
+      builder: (BuildContext context, double t, Widget? child) {
+        return Container(
+          width: 2,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[
+                colors.signal.withValues(alpha: 0.55),
+                colors.signal.withValues(alpha: 0.55),
+                colors.line,
+                colors.line,
+              ],
+              stops: <double>[0, t, t, 1],
+            ),
+          ),
+        );
+      },
     );
   }
 }

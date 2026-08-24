@@ -3,6 +3,7 @@ import 'package:open_dex_api/open_dex_api.dart';
 
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
+import '../motion/dex_motion.dart';
 import '../theme/dex_tokens.dart';
 import '../widgets/bench_backdrop.dart';
 import '../widgets/link_rail.dart';
@@ -45,7 +46,7 @@ class BootScreen extends StatelessWidget {
         child: SafeArea(
           child: Column(
             children: <Widget>[
-              const _Masthead(),
+              const Entrance(child: _Masthead()),
               Expanded(
                 child: LayoutBuilder(
                   builder: (BuildContext context, BoxConstraints constraints) {
@@ -70,12 +71,19 @@ class BootScreen extends StatelessWidget {
                                       children: <Widget>[
                                         Expanded(
                                           flex: 5,
-                                          child: _Intent(screen: this),
+                                          child: Entrance(
+                                            order: 1,
+                                            child: _Intent(screen: this),
+                                          ),
                                         ),
                                         const SizedBox(width: DexSpace.xxxl),
                                         Expanded(
                                           flex: 4,
-                                          child: _RailPanel(boot: boot),
+                                          child: Entrance(
+                                            order: 3,
+                                            rise: 16,
+                                            child: _RailPanel(boot: boot),
+                                          ),
                                         ),
                                       ],
                                     )
@@ -84,9 +92,16 @@ class BootScreen extends StatelessWidget {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: <Widget>[
-                                        _Intent(screen: this),
+                                        Entrance(
+                                          order: 1,
+                                          child: _Intent(screen: this),
+                                        ),
                                         const SizedBox(height: DexSpace.xxl),
-                                        _RailPanel(boot: boot),
+                                        Entrance(
+                                          order: 3,
+                                          rise: 16,
+                                          child: _RailPanel(boot: boot),
+                                        ),
                                       ],
                                     ),
                             ),
@@ -97,7 +112,7 @@ class BootScreen extends StatelessWidget {
                   },
                 ),
               ),
-              _BenchReadout(boot: boot),
+              Entrance(order: 5, child: _BenchReadout(boot: boot)),
             ],
           ),
         ),
@@ -157,7 +172,7 @@ class _Intent extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(screen._headline, style: t.displaySmall),
+        SwapText(screen._headline, style: t.displaySmall!),
         const SizedBox(height: DexSpace.md),
         Text(
           boot.message,
