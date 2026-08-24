@@ -114,6 +114,7 @@ class _DeskState extends State<Desk> {
                               order: 3,
                               child: PhoneWidget(
                                 telemetry: snapshot.telemetry,
+                                device: snapshot.selectedDevice,
                                 recessive: _focused,
                               ),
                             ),
