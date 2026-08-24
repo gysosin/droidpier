@@ -40,6 +40,8 @@ class AgentBootComponent implements BootComponent {
 
   AgentTcpServer? get server => _server;
 
+  bool get isAvailable => _server?.isAuthenticated ?? false;
+
   Future<ProtocolEnvelope> request(
     String type, {
     Map<String, Object?> data = const {},

@@ -174,18 +174,19 @@ class MockOpenDexFacade implements OpenDexFacade {
       status: WindowSessionStatus.streaming,
       displayId: 10 + _sessionSequence,
       isFocused: true,
+      geometry: WindowGeometry(
+        x: 64 + ((_sessionSequence - 1) % 6) * 28,
+        y: 64 + ((_sessionSequence - 1) % 6) * 28,
+        width: 640,
+        height: 480,
+      ),
+      zOrder: _sessionSequence,
     );
     _emit(
       _snapshot.copyWith(
         windows: [
           for (final window in _snapshot.windows)
-            WindowSessionState(
-              id: window.id,
-              application: window.application,
-              status: window.status,
-              displayId: window.displayId,
-              error: window.error,
-            ),
+            _copyWindow(window, isFocused: false),
           session,
         ],
       ),
@@ -219,19 +220,61 @@ class MockOpenDexFacade implements OpenDexFacade {
       _snapshot.copyWith(
         windows: [
           for (final window in _snapshot.windows)
-            WindowSessionState(
-              id: window.id,
-              application: window.application,
-              status: window.status,
-              displayId: window.displayId,
-              isFocused: window.id == sessionId,
-              error: window.error,
-            ),
+            _copyWindow(window, isFocused: window.id == sessionId),
         ],
       ),
     );
     return const CommandSuccess(null);
   }
+
+  @override
+  Future<VoidResult> moveWindow(
+    String sessionId,
+    WindowGeometry geometry,
+  ) async {
+    if (!_validGeometry(geometry)) return _invalidWindowGeometry;
+    return _updateWindow(
+      sessionId,
+      (window) => _copyWindow(window, geometry: geometry),
+    );
+  }
+
+  @override
+  Future<VoidResult> setWindowDisplayState(
+    String sessionId,
+    WindowDisplayState state,
+  ) => _updateWindow(
+    sessionId,
+    (window) => _copyWindow(
+      window,
+      displayState: state,
+      isFocused: state == WindowDisplayState.minimised
+          ? false
+          : window.isFocused,
+    ),
+  );
+
+  @override
+  Future<VoidResult> raiseWindow(String sessionId) {
+    final topZ = _snapshot.windows.fold<int>(
+      -1,
+      (highest, window) => window.zOrder > highest ? window.zOrder : highest,
+    );
+    return _updateWindow(
+      sessionId,
+      (window) => _copyWindow(window, zOrder: topZ + 1),
+    );
+  }
+
+  @override
+  Future<VoidResult> sendPointer(
+    String sessionId,
+    WindowPointerSample sample,
+  ) => _windowCommand(sessionId);
+
+  @override
+  Future<VoidResult> sendKey(String sessionId, WindowKeySample sample) =>
+      _windowCommand(sessionId);
 
   @override
   Future<VoidResult> setClipboardText(String text) async {
@@ -462,6 +505,73 @@ class MockOpenDexFacade implements OpenDexFacade {
   @override
   Future<void> dispose() => _controller.close();
 
+  Future<VoidResult> _updateWindow(
+    String sessionId,
+    WindowSessionState Function(WindowSessionState window) update,
+  ) async {
+    if (!_snapshot.windows.any((window) => window.id == sessionId)) {
+      return _missingWindow;
+    }
+    _emit(
+      _snapshot.copyWith(
+        windows: [
+          for (final window in _snapshot.windows)
+            window.id == sessionId ? update(window) : window,
+        ],
+      ),
+    );
+    return const CommandSuccess(null);
+  }
+
+  Future<VoidResult> _windowCommand(String sessionId) async =>
+      _snapshot.windows.any((window) => window.id == sessionId)
+      ? const CommandSuccess(null)
+      : _missingWindow;
+
+  static bool _validGeometry(WindowGeometry geometry) =>
+      geometry.x.isFinite &&
+      geometry.y.isFinite &&
+      geometry.width.isFinite &&
+      geometry.height.isFinite &&
+      geometry.width >= WindowGeometry.minimumWidth &&
+      geometry.height >= WindowGeometry.minimumHeight;
+
+  static WindowSessionState _copyWindow(
+    WindowSessionState source, {
+    bool? isFocused,
+    WindowGeometry? geometry,
+    WindowDisplayState? displayState,
+    int? zOrder,
+  }) => WindowSessionState(
+    id: source.id,
+    application: source.application,
+    status: source.status,
+    displayId: source.displayId,
+    isFocused: isFocused ?? source.isFocused,
+    geometry: geometry ?? source.geometry,
+    displayState: displayState ?? source.displayState,
+    zOrder: zOrder ?? source.zOrder,
+    surface: source.surface,
+    framesPerSecond: source.framesPerSecond,
+    error: source.error,
+  );
+
+  static const _missingWindow = CommandFailure<void>(
+    OpenDexError(
+      code: OpenDexErrorCode.capabilityUnavailable,
+      message: 'That application window has closed.',
+      capability: 'window-management',
+    ),
+  );
+
+  static const _invalidWindowGeometry = CommandFailure<void>(
+    OpenDexError(
+      code: OpenDexErrorCode.capabilityUnavailable,
+      message: 'The application window size or position is invalid.',
+      capability: 'window-management',
+    ),
+  );
+
   static OpenDexSnapshot _snapshotFor(MockScenario scenario) {
     switch (scenario) {
       case MockScenario.disconnected:
@@ -619,5 +729,6 @@ class MockOpenDexFacade implements OpenDexFacade {
         'microphone': PermissionGrant.granted,
       },
     ),
+    agentStatus: AgentConnectionStatus.connected,
   );
 }

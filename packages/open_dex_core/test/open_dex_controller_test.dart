@@ -128,12 +128,138 @@ void main() {
       );
       windows.addTelemetry(controller.snapshot.windows.single.id, 60);
       expect(controller.snapshot.telemetry.framesPerSecond?.value, 60);
+      expect(controller.snapshot.windows.single.framesPerSecond, 60);
       await controller.closeWindow(controller.snapshot.windows.single.id);
       expect(controller.snapshot.windows, isEmpty);
       expect(controller.snapshot.telemetry.framesPerSecond, isNull);
       expect(windows.closed, ['window-1']);
     },
   );
+
+  test(
+    'owns window geometry, stacking, display state, and input routing',
+    () async {
+      final windows = FakeWindowGateway();
+      final controller = OpenDexController(
+        deviceGateway: FakeDeviceGateway(),
+        components: [
+          FakeBootComponent('agent'),
+          FakeBootComponent('companion'),
+          FakeCatalogComponent(),
+        ],
+        windowGateway: windows,
+      );
+      addTearDown(controller.dispose);
+      await controller.discoverDevices();
+      await controller.connectSelectedDevice();
+      final first =
+          (await controller.launchApplication('com.example.demo')
+                  as CommandSuccess<String>)
+              .value;
+      final second =
+          (await controller.launchApplication('com.example.demo')
+                  as CommandSuccess<String>)
+              .value;
+
+      expect(controller.snapshot.windows, hasLength(2));
+      expect(controller.snapshot.windows.last.zOrder, greaterThan(0));
+      expect(controller.snapshot.windows.last.surfaceSize?.width, 1280);
+
+      const geometry = WindowGeometry(x: 120, y: 80, width: 800, height: 600);
+      expect((await controller.moveWindow(first, geometry)).isSuccess, isTrue);
+      expect(
+        controller.snapshot.windows
+            .singleWhere((window) => window.id == first)
+            .geometry,
+        same(geometry),
+      );
+      expect((await controller.focusWindow(first)).isSuccess, isTrue);
+      expect((await controller.raiseWindow(first)).isSuccess, isTrue);
+      expect(
+        controller.snapshot.windows
+            .singleWhere((window) => window.id == first)
+            .zOrder,
+        greaterThan(
+          controller.snapshot.windows
+              .singleWhere((window) => window.id == second)
+              .zOrder,
+        ),
+      );
+
+      const pointer = WindowPointerSample(
+        phase: WindowPointerPhase.down,
+        x: 640,
+        y: 360,
+        pointerId: 1,
+        buttons: 1,
+      );
+      const key = WindowKeySample(
+        phase: WindowKeyPhase.down,
+        physicalKeyId: 4,
+        logicalKeyId: 65,
+        character: 'a',
+      );
+      expect((await controller.sendPointer(first, pointer)).isSuccess, isTrue);
+      expect((await controller.sendKey(first, key)).isSuccess, isTrue);
+      expect(windows.pointers, [(first, pointer)]);
+      expect(windows.keys, [(first, key)]);
+
+      await controller.setWindowDisplayState(
+        first,
+        WindowDisplayState.minimised,
+      );
+      expect(
+        controller.snapshot.windows
+            .singleWhere((window) => window.id == first)
+            .isFocused,
+        isFalse,
+      );
+      expect(
+        controller.snapshot.windows
+            .singleWhere((window) => window.id == second)
+            .isFocused,
+        isTrue,
+      );
+    },
+  );
+
+  test('rejects invalid window geometry and out-of-surface input', () async {
+    final windows = FakeWindowGateway();
+    final controller = OpenDexController(
+      deviceGateway: FakeDeviceGateway(),
+      components: [
+        FakeBootComponent('agent'),
+        FakeBootComponent('companion'),
+        FakeCatalogComponent(),
+      ],
+      windowGateway: windows,
+    );
+    addTearDown(controller.dispose);
+    await controller.discoverDevices();
+    await controller.connectSelectedDevice();
+    final id =
+        (await controller.launchApplication('com.example.demo')
+                as CommandSuccess<String>)
+            .value;
+
+    final geometry = await controller.moveWindow(
+      id,
+      const WindowGeometry(x: 0, y: 0, width: 100, height: 100),
+    );
+    final pointer = await controller.sendPointer(
+      id,
+      const WindowPointerSample(
+        phase: WindowPointerPhase.move,
+        x: 1300,
+        y: 360,
+        pointerId: 1,
+      ),
+    );
+
+    expect(geometry.isSuccess, isFalse);
+    expect(pointer.isSuccess, isFalse);
+    expect(windows.pointers, isEmpty);
+  });
 
   test('reconnect stops runtime and restarts the same device', () async {
     final gateway = FakeDeviceGateway();
@@ -394,6 +520,9 @@ class FakeWindowGateway implements WindowGateway {
     sync: true,
   );
   final closed = <String>[];
+  final pointers = <(String, WindowPointerSample)>[];
+  final keys = <(String, WindowKeySample)>[];
+  int _sequence = 0;
 
   @override
   Stream<WindowBackendExit> get exits => _exits.stream;
@@ -414,10 +543,30 @@ class FakeWindowGateway implements WindowGateway {
   Future<WindowBackendSession> launch(
     DeviceSummary device,
     AndroidApplication application,
-  ) async => const WindowBackendSession(id: 'window-1', displayId: 12);
+  ) async {
+    final sequence = ++_sequence;
+    return WindowBackendSession(
+      id: 'window-$sequence',
+      displayId: 11 + sequence,
+      surface: WindowSurface(
+        textureId: sequence,
+        pixelSize: const WindowPixelSize(width: 1280, height: 720),
+      ),
+    );
+  }
 
   @override
   Future<void> close(String sessionId) async => closed.add(sessionId);
+
+  @override
+  Future<void> sendPointer(
+    String sessionId,
+    WindowPointerSample sample,
+  ) async => pointers.add((sessionId, sample));
+
+  @override
+  Future<void> sendKey(String sessionId, WindowKeySample sample) async =>
+      keys.add((sessionId, sample));
 
   @override
   Future<void> dispose() async {

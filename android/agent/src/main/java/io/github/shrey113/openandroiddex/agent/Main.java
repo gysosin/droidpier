@@ -149,21 +149,17 @@ public final class Main {
         if ("app.launch".equals(type) || "app.force_stop".equals(type)) {
             JSONObject data = message.optJSONObject("data");
             String packageName = data == null ? null : data.optString("packageName");
-            Process process = AgentCommand.processFor(type, packageName)
-                .redirectErrorStream(true)
-                .start();
-            int exitCode = process.waitFor();
+            boolean success = runCommand(() -> AgentCommand.processFor(type, packageName));
             send(output, "command.result", new JSONObject()
                 .put("replyTo", message.optString("id"))
-                .put("success", exitCode == 0));
+                .put("success", success));
             return;
         }
         if ("media.action".equals(type) ||
             "volume.set".equals(type) ||
             "device.control".equals(type)) {
             JSONObject data = message.optJSONObject("data");
-            if (data == null) throw new IllegalArgumentException("Command data is required");
-            ProcessBuilder builder = switch (type) {
+            boolean success = data != null && runCommand(() -> switch (type) {
                 case "media.action" -> AgentCommand.mediaAction(data.optString("action"));
                 case "volume.set" -> AgentCommand.setVolume(
                     data.optString("stream"), data.optInt("value", -1)
@@ -172,13 +168,28 @@ public final class Main {
                     data.optString("control"), data.optBoolean("enabled")
                 );
                 default -> throw new IllegalArgumentException("Unsupported command type");
-            };
-            Process process = builder.redirectErrorStream(true).start();
-            int exitCode = process.waitFor();
+            });
             send(output, "command.result", new JSONObject()
                 .put("replyTo", message.optString("id"))
-                .put("success", exitCode == 0));
+                .put("success", success));
         }
+    }
+
+    static boolean runCommand(CommandFactory command) {
+        try {
+            Process process = command.create().redirectErrorStream(true).start();
+            return process.waitFor() == 0;
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (Exception error) {
+            return false;
+        }
+    }
+
+    @FunctionalInterface
+    interface CommandFactory {
+        ProcessBuilder create();
     }
 
     private static JSONArray readApplications(

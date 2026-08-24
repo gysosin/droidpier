@@ -104,6 +104,20 @@ class ScrcpyWindowGateway implements WindowGateway {
   }
 
   @override
+  Future<void> sendPointer(String sessionId, WindowPointerSample sample) async {
+    throw _failure(
+      'Embedded pointer input is unavailable in external-window mode.',
+    );
+  }
+
+  @override
+  Future<void> sendKey(String sessionId, WindowKeySample sample) async {
+    throw _failure(
+      'Embedded keyboard input is unavailable in external-window mode.',
+    );
+  }
+
+  @override
   Future<void> dispose() async {
     for (final sessionId in [..._sessions.keys]) {
       await close(sessionId);

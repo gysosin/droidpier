@@ -61,6 +61,26 @@ class AgentCommandGateway implements DeviceCommandGateway {
           technicalDetails: error.toString(),
         ),
       );
+    } on ProtocolException catch (error) {
+      if (!agent.isAvailable) {
+        throw BackendFailure(
+          OpenDexError(
+            code: OpenDexErrorCode.connectionFailed,
+            message: 'The Android agent is reconnecting.',
+            retryable: true,
+            capability: type,
+            technicalDetails: error.toString(),
+          ),
+        );
+      }
+      throw BackendFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.protocolError,
+          message: 'The Android command was rejected.',
+          capability: type,
+          technicalDetails: error.toString(),
+        ),
+      );
     } on Object catch (error) {
       throw BackendFailure(
         OpenDexError(

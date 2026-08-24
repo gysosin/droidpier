@@ -179,6 +179,11 @@ class OpenDexController implements OpenDexFacade {
         if (component.stageId == 'applications') {
           _emit(_snapshot.copyWith(applicationStatus: LoadStatus.loading));
         }
+        if (component.stageId == 'agent') {
+          _emit(
+            _snapshot.copyWith(agentStatus: AgentConnectionStatus.starting),
+          );
+        }
         await component.start(prepared);
         startedComponents.add(component);
         if (component is ApplicationCatalogProvider) {
@@ -230,6 +235,7 @@ class OpenDexController implements OpenDexFacade {
             message: 'Connected',
             stages: stages,
           ),
+          agentStatus: AgentConnectionStatus.connected,
         ),
       );
       return const CommandSuccess(null);
@@ -246,6 +252,7 @@ class OpenDexController implements OpenDexFacade {
             stages: stages,
             error: failure.error,
           ),
+          agentStatus: AgentConnectionStatus.unavailable,
         ),
       );
       return CommandFailure(failure.error);
@@ -263,6 +270,7 @@ class OpenDexController implements OpenDexFacade {
             stages: stages,
             error: failure,
           ),
+          agentStatus: AgentConnectionStatus.unavailable,
         ),
       );
       return CommandFailure(failure);
@@ -286,6 +294,7 @@ class OpenDexController implements OpenDexFacade {
         applications: const [],
         windows: const [],
         recovery: const RecoveryState(),
+        agentStatus: AgentConnectionStatus.unavailable,
       ),
     );
     return const CommandSuccess(null);
@@ -312,6 +321,11 @@ class OpenDexController implements OpenDexFacade {
     final application = matches.single;
     try {
       final launched = await gateway.launch(device, application);
+      final cascade = _snapshot.windows.length % 6;
+      final topZ = _snapshot.windows.fold<int>(
+        -1,
+        (highest, window) => window.zOrder > highest ? window.zOrder : highest,
+      );
       final windows = [
         for (final window in _snapshot.windows)
           _copyWindow(window, isFocused: false),
@@ -321,6 +335,14 @@ class OpenDexController implements OpenDexFacade {
           status: WindowSessionStatus.streaming,
           displayId: launched.displayId,
           isFocused: true,
+          geometry: WindowGeometry(
+            x: 64 + cascade * 28,
+            y: 64 + cascade * 28,
+            width: 640,
+            height: 480,
+          ),
+          zOrder: topZ + 1,
+          surface: launched.surface,
         ),
       ];
       _emit(_snapshot.copyWith(windows: windows));
@@ -363,8 +385,169 @@ class OpenDexController implements OpenDexFacade {
   }
 
   @override
-  Future<VoidResult> focusWindow(String sessionId) =>
-      Future.value(_unsupported('application-streaming'));
+  Future<VoidResult> focusWindow(String sessionId) async {
+    final target = _window(sessionId);
+    if (target == null) return _missingWindow();
+    if (target.displayState == WindowDisplayState.minimised) {
+      return const CommandFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.capabilityUnavailable,
+          message: 'Restore the application window before focusing it.',
+          capability: 'window-management',
+        ),
+      );
+    }
+    _emit(
+      _snapshot.copyWith(
+        windows: [
+          for (final window in _snapshot.windows)
+            _copyWindow(window, isFocused: window.id == sessionId),
+        ],
+      ),
+    );
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<VoidResult> moveWindow(
+    String sessionId,
+    WindowGeometry geometry,
+  ) async {
+    if (_window(sessionId) == null) return _missingWindow();
+    if (!_validGeometry(geometry)) {
+      return const CommandFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.capabilityUnavailable,
+          message: 'The application window size or position is invalid.',
+          capability: 'window-management',
+        ),
+      );
+    }
+    _replaceWindow(
+      sessionId,
+      (window) => _copyWindow(window, geometry: geometry),
+    );
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<VoidResult> setWindowDisplayState(
+    String sessionId,
+    WindowDisplayState state,
+  ) async {
+    final target = _window(sessionId);
+    if (target == null) return _missingWindow();
+    final minimised = state == WindowDisplayState.minimised;
+    var windows = [
+      for (final window in _snapshot.windows)
+        window.id == sessionId
+            ? _copyWindow(
+                window,
+                displayState: state,
+                isFocused: minimised ? false : window.isFocused,
+              )
+            : window,
+    ];
+    if (minimised && target.isFocused) {
+      final candidates =
+          windows
+              .where(
+                (window) =>
+                    window.displayState != WindowDisplayState.minimised &&
+                    window.id != sessionId,
+              )
+              .toList()
+            ..sort((a, b) => b.zOrder.compareTo(a.zOrder));
+      if (candidates.isNotEmpty) {
+        final nextId = candidates.first.id;
+        windows = [
+          for (final window in windows)
+            _copyWindow(window, isFocused: window.id == nextId),
+        ];
+      }
+    }
+    _emit(_snapshot.copyWith(windows: windows));
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<VoidResult> raiseWindow(String sessionId) async {
+    if (_window(sessionId) == null) return _missingWindow();
+    final topZ = _snapshot.windows.fold<int>(
+      -1,
+      (highest, window) => window.zOrder > highest ? window.zOrder : highest,
+    );
+    _replaceWindow(
+      sessionId,
+      (window) => _copyWindow(window, zOrder: topZ + 1),
+    );
+    return const CommandSuccess(null);
+  }
+
+  @override
+  Future<VoidResult> sendPointer(
+    String sessionId,
+    WindowPointerSample sample,
+  ) async {
+    final gateway = _windowGateway;
+    final window = _window(sessionId);
+    if (window == null) return _missingWindow();
+    if (gateway == null || window.surface == null) {
+      return _unsupported('embedded-window-input');
+    }
+    if (!sample.x.isFinite ||
+        !sample.y.isFinite ||
+        !sample.scrollDeltaX.isFinite ||
+        !sample.scrollDeltaY.isFinite ||
+        sample.pointerId < 0 ||
+        sample.x < 0 ||
+        sample.y < 0 ||
+        sample.x > window.surface!.pixelSize.width ||
+        sample.y > window.surface!.pixelSize.height) {
+      return const CommandFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.capabilityUnavailable,
+          message: 'The pointer sample is outside the Android surface.',
+          capability: 'embedded-window-input',
+        ),
+      );
+    }
+    try {
+      await gateway.sendPointer(sessionId, sample);
+      return const CommandSuccess(null);
+    } on BackendFailure catch (failure) {
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
+  }
+
+  @override
+  Future<VoidResult> sendKey(String sessionId, WindowKeySample sample) async {
+    final gateway = _windowGateway;
+    final window = _window(sessionId);
+    if (window == null) return _missingWindow();
+    if (gateway == null || window.surface == null) {
+      return _unsupported('embedded-window-input');
+    }
+    if (sample.physicalKeyId < 0 || sample.logicalKeyId < 0) {
+      return const CommandFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.capabilityUnavailable,
+          message: 'The keyboard sample is invalid.',
+          capability: 'embedded-window-input',
+        ),
+      );
+    }
+    try {
+      await gateway.sendKey(sessionId, sample);
+      return const CommandSuccess(null);
+    } on BackendFailure catch (failure) {
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
+  }
 
   @override
   Future<VoidResult> setClipboardText(String text) async {
@@ -472,6 +655,7 @@ class OpenDexController implements OpenDexFacade {
       final telemetry = _snapshot.telemetry;
       _emit(
         _snapshot.copyWith(
+          agentStatus: AgentConnectionStatus.connected,
           telemetry: _copyTelemetry(
             telemetry,
             wifiEnabled: control == DeviceControl.wifi
@@ -488,6 +672,13 @@ class OpenDexController implements OpenDexFacade {
       );
       return const CommandSuccess(null);
     } on BackendFailure catch (failure) {
+      if (failure.error.code == OpenDexErrorCode.connectionFailed ||
+          failure.error.code == OpenDexErrorCode.timeout) {
+        _emit(
+          _snapshot.copyWith(agentStatus: AgentConnectionStatus.reconnecting),
+        );
+        unawaited(reconnect());
+      }
       return CommandFailure(failure.error);
     } on Object catch (error) {
       return CommandFailure(_unexpected(error));
@@ -615,6 +806,7 @@ class OpenDexController implements OpenDexFacade {
 
     _emit(
       _snapshot.copyWith(
+        agentStatus: AgentConnectionStatus.reconnecting,
         windows: [
           for (final window in _snapshot.windows)
             _copyWindow(window, status: WindowSessionStatus.reconnecting),
@@ -706,6 +898,7 @@ class OpenDexController implements OpenDexFacade {
         if (result case CommandSuccess<void>()) {
           _emit(
             _snapshot.copyWith(
+              agentStatus: AgentConnectionStatus.connected,
               recovery: RecoveryState(
                 phase: RecoveryPhase.recovered,
                 attempt: attempt,
@@ -725,6 +918,7 @@ class OpenDexController implements OpenDexFacade {
 
     _emit(
       _snapshot.copyWith(
+        agentStatus: AgentConnectionStatus.unavailable,
         recovery: RecoveryState(
           phase: RecoveryPhase.failed,
           attempt: _reconnectAttempts,
@@ -782,13 +976,22 @@ class OpenDexController implements OpenDexFacade {
   }
 
   void _handleWindowTelemetry(WindowBackendTelemetry update) {
-    final matches = _snapshot.windows.where(
-      (window) => window.id == update.sessionId,
-    );
-    if (matches.isEmpty || !matches.single.isFocused) return;
+    final window = _window(update.sessionId);
+    if (window == null) return;
+    final windows = [
+      for (final candidate in _snapshot.windows)
+        candidate.id == update.sessionId
+            ? _copyWindow(candidate, framesPerSecond: update.framesPerSecond)
+            : candidate,
+    ];
+    if (!window.isFocused) {
+      _emit(_snapshot.copyWith(windows: windows));
+      return;
+    }
     final old = _snapshot.telemetry;
     _emit(
       _snapshot.copyWith(
+        windows: windows,
         telemetry: DeviceTelemetry(
           batteryPercentage: old.batteryPercentage,
           charging: old.charging,
@@ -865,6 +1068,11 @@ class OpenDexController implements OpenDexFacade {
     WindowSessionState source, {
     WindowSessionStatus? status,
     bool? isFocused,
+    WindowGeometry? geometry,
+    WindowDisplayState? displayState,
+    int? zOrder,
+    WindowSurface? surface,
+    double? framesPerSecond,
     OpenDexError? error,
   }) => WindowSessionState(
     id: source.id,
@@ -872,7 +1080,49 @@ class OpenDexController implements OpenDexFacade {
     status: status ?? source.status,
     displayId: source.displayId,
     isFocused: isFocused ?? source.isFocused,
+    geometry: geometry ?? source.geometry,
+    displayState: displayState ?? source.displayState,
+    zOrder: zOrder ?? source.zOrder,
+    surface: surface ?? source.surface,
+    framesPerSecond: framesPerSecond ?? source.framesPerSecond,
     error: error ?? source.error,
+  );
+
+  WindowSessionState? _window(String sessionId) {
+    for (final window in _snapshot.windows) {
+      if (window.id == sessionId) return window;
+    }
+    return null;
+  }
+
+  void _replaceWindow(
+    String sessionId,
+    WindowSessionState Function(WindowSessionState window) replace,
+  ) {
+    _emit(
+      _snapshot.copyWith(
+        windows: [
+          for (final window in _snapshot.windows)
+            window.id == sessionId ? replace(window) : window,
+        ],
+      ),
+    );
+  }
+
+  static bool _validGeometry(WindowGeometry geometry) =>
+      geometry.x.isFinite &&
+      geometry.y.isFinite &&
+      geometry.width.isFinite &&
+      geometry.height.isFinite &&
+      geometry.width >= WindowGeometry.minimumWidth &&
+      geometry.height >= WindowGeometry.minimumHeight;
+
+  static CommandFailure<void> _missingWindow() => const CommandFailure(
+    OpenDexError(
+      code: OpenDexErrorCode.capabilityUnavailable,
+      message: 'That application window has closed.',
+      capability: 'window-management',
+    ),
   );
 
   static DeviceTelemetry _withoutFramesPerSecond(DeviceTelemetry source) =>

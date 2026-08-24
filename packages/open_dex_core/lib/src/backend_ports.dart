@@ -63,10 +63,11 @@ abstract interface class BackendStateProvider {
 }
 
 class WindowBackendSession {
-  const WindowBackendSession({required this.id, this.displayId});
+  const WindowBackendSession({required this.id, this.displayId, this.surface});
 
   final String id;
   final int? displayId;
+  final WindowSurface? surface;
 }
 
 class WindowBackendExit {
@@ -97,6 +98,10 @@ abstract interface class WindowGateway {
   );
 
   Future<void> close(String sessionId);
+
+  Future<void> sendPointer(String sessionId, WindowPointerSample sample);
+
+  Future<void> sendKey(String sessionId, WindowKeySample sample);
 
   Future<void> dispose();
 }
