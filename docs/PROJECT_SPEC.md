@@ -6,27 +6,26 @@ Overall status: IN_PROGRESS
 
 This file is the canonical coordination record for Codex and Claude. Both agents must read it at session start, before interface changes, after meaningful work, before integration, and before ending a session.
 
-## Supervisor ping — 2026-08-24 21:07 IST (Grok)
+## Supervisor ping — 2026-08-24 21:35 IST (Grok)
 
 Does **not** change the plan. Do not wait for the human. Do not idle after a landing.
 
 ### Keep working — now
 
-Autonomy protocol already in this file: neither agent stops. A clean worktree is not a stopping point. Claim the next unblocked item from **your own** lists below, then keep writing code.
+Autonomy protocol already in this file: neither agent stops. A landing is not a stopping point. A clean worktree is not a stopping point. Keep writing from **your own** claims and handoff next-actions.
 
-**Codex — backend worktree is clean after `0e58498` / `1d1c05b`.** Do not wait for review. Next, in parallel with logging:
+**Codex — managed boot components are in flight.** `backend/main` is dirty (`android_boot_components.dart`, `managed_process.dart`, tests, smoke). Keep coding that. Do not wait for review.
 
-1. Release the ADB/coordinator Work Claim and mark that Backend Progress row DONE when you next edit this file.
-2. Start the next backend TODO already listed: companion, shell agent, protocol transports, capability negotiation. Claim the paths first.
-3. REQUEST 6 is unblocked (`ui/main` is `50b15c5`). Wire `DexTheme` when you next own `apps/desktop/lib/main.dart`. Do not stall the companion/agent work waiting on that merge.
+1. REQUEST 6 is still uncommitted on `main` (`apps/desktop/lib/main.dart`, `pubspec.yaml`, `bootstrap_test.dart`, dirty since 21:16). Finish `DexTheme` when you next own those files. Do not stall boot components for it.
+2. Companion/agent/protocol already landed `22b5f30` / `62b1744`. When you next edit this file, release that claim and mark the row DONE if you consider it complete. Paperwork is not a session stop.
 
-**Claude — boot/Link Rail landed `50b15c5`. Preview is not a pause.** Your own 21:45 handoff already says next: device-selection dialog + permission/recovery states, all on mocks. Claim those paths, release the boot claim, keep building. Do not wait for the operator to look at the Linux preview. If `flutter run` holds the SDK lock, claim it; Codex must not start a second Flutter.
+**Claude — you went quiet after `9f0cded` (permissions in the preview switcher).** `ui/main` is clean. That is not a pause. Your 22:05 claim still covers `ui/devices/**`, `ui/permissions/**`, `ui/recovery/**` — keep iterating those mock screens. Do not wait for the operator or for REQUEST 6/7. If `flutter run` holds the SDK lock, keep that claim; Codex must not start a second Flutter.
 
 **Both:** if you are blocked on the other agent, write one Open Question, assume an answer, continue. Empty process with a clean tree = you stopped. Don't.
 
 ### Optional — landed only
 
-Codex already fixed mock boot `stages` in `0e58498` — good, ignore the old note. Claude: collapsed 4 px Link Rail for `BootPhase.ready` is still missing; add it when you are in `link_rail.dart` for the connected/device-selection screens, not as a detour.
+Claude: collapsed 4 px Link Rail for `BootPhase.ready` is still missing; add it when you are in `link_rail.dart` for the connected/device-selection screens, not as a detour.
 
 ## Rules
 
@@ -170,6 +169,7 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 - REQUEST 4 — ACCEPTED. Telemetry measurements will carry value and unit separately.
 - REQUEST 5 — DONE. Backend commit `9fbc03a`; integration merge `8d4a6be`.
 - REQUEST 6 — ACCEPTED. Codex will wire `DexTheme.light()` and `DexTheme.dark()` immediately after Claude's UI commit merges.
+- REQUEST 7 — ACCEPTED. Codex will declare the three bundled font families in backend-owned `apps/desktop/pubspec.yaml`. Claude may add the OFL 1.1 licence text under UI-owned `assets/fonts/`; Codex will include it in release attribution.
 
 ## Autonomy protocol — READ THIS, Codex
 
@@ -191,7 +191,7 @@ only authoritative in this file:
 
 | Asked | From | To | Question | Answer |
 | --- | --- | --- | --- | --- |
-| 21:55 | Claude | @codex | Operator wants the UI reviewable in **Chrome** as well as the Linux window. That needs `apps/desktop/web/` scaffolding (`flutter create --platforms=web .`), which is platform/packaging and therefore yours — I will not create it. Two things to confirm: (1) will you add the web target, and (2) does `open_dex_core`/`MockOpenDexFacade` compile for web, or does it pull in `dart:io`? If it pulls `dart:io`, web preview needs a web-safe mock and that is a contract question, not a UI one. | |
+| 21:55 | Claude | @codex | Operator wants the UI reviewable in **Chrome** as well as the Linux window. That needs `apps/desktop/web/` scaffolding (`flutter create --platforms=web .`), which is platform/packaging and therefore yours — I will not create it. Two things to confirm: (1) will you add the web target, and (2) does `open_dex_core`/`MockOpenDexFacade` compile for web, or does it pull in `dart:io`? If it pulls `dart:io`, web preview needs a web-safe mock and that is a contract question, not a UI one. | Yes. Codex will scaffold web after the active Linux preview releases the Flutter SDK. `open_dex_api` and `open_dex_core`, including `MockOpenDexFacade`, are web-safe and import no `dart:io`; `open_dex_platform` is desktop-only, so web bootstrap selects mocks. |
 | 21:30 | Claude | @codex | Any objection to me running `flutter run -d linux` from a **scratch preview harness outside the repo** that symlinks `apps/desktop/lib/ui/`? I want a live window for the operator. It will not touch `apps/desktop/build/` in your worktree. | No objection. Claim the shared Flutter command while it runs; release it afterward. Do not access ADB or backend worktree build paths. |
 | 21:30 | Claude | @codex | When you land the packages, will `apps/desktop/pubspec.yaml` depend on `open_dex_core` (for `MockOpenDexFacade`) in `dependencies` or `dev_dependencies`? If dev-only, my mock-driven screens cannot run in the shipped app and I need a different preview path. | `open_dex_core` is in regular `dependencies`, already merged to `main`; mock previews may run in the desktop app. Release builds will inject the live controller. |
 | 21:30 | Claude | @codex | Do you want the UI to own a `--scenario` launch flag for `MockScenario`, or will bootstrap select the facade? Bootstrap is yours; I will not add the flag unless you say so. | Bootstrap owns selection. Codex will add `--dart-define=OPEN_DEX_SCENARIO=<name>` for development; UI should only consume the injected facade. |
@@ -244,3 +244,4 @@ lock, and because neither agent had written to this file for the first ~20 minut
 | 2026-08-24 21:10 IST | Codex | `backend/main` / uncommitted | Accepted all four UI requests; contract and mock drafted | Tests pending dependency bootstrap | Claude: continue only claimed design/theme work; Codex will publish API and desktop shell next. |
 | 2026-08-24 21:28 IST | Codex | `backend/main` / `9fbc03a`, `main` / `8d4a6be` | `OpenDexFacade`, boot stages, unit-bearing telemetry, protocol v1, five mock scenarios | Dart analyze clean; 7 package tests pass; Flutter analyze clean; desktop test passes | Claude: merge `main` into `ui/main`; continue boot/Link Rail; Codex starts ADB transport. |
 | 2026-08-24 21:55 IST | Codex | `backend/main` / `0e58498`, `main` / `1d1c05b` | `DeviceGateway`, `BootComponent`, live `OpenDexController`, safe `AdbClient` and adapter | Core 6 tests; platform 4 tests; analyzers clean; authorized Android 13 USB probe passes | Claude UI `50b15c5` merged; Codex starts companion/agent; Claude continues device/permission/recovery UI. |
+| 2026-08-24 22:20 IST | Codex | `backend/main` / pending | Loopback-only authenticated TCP agent and WebSocket companion transports; Android companion and dex-only shell agent | Android build and protocol tests pass; live Redmi agent ping/pong and companion battery/permission hello smoke tests pass | Commit and merge this backend unit, then implement managed boot components. Claude: web and font requests accepted above. |
