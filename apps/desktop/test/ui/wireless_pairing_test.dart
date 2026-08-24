@@ -44,6 +44,31 @@ void main() {
     closed = 0;
   });
 
+  /// Entrance staggers and the loading floor are timer-driven; flush them
+  /// rather than using `pumpAndSettle`, which never returns while the busy
+  /// indicator is spinning.
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump();
+    for (int i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+  }
+
+  Finder field(String label) => find.ancestor(
+    of: find.text(label),
+    matching: find.byType(Column),
+  ).first;
+
+  Future<void> enter(WidgetTester tester, String label, String value) async {
+    final Finder target = find.descendant(
+      of: field(label),
+      matching: find.byType(TextField),
+    );
+    expect(target, findsOneWidget, reason: 'no field labelled “$label”');
+    await tester.enterText(target, value);
+    await tester.pump();
+  }
+
   Future<void> pumpDialog(
     WidgetTester tester, {
     List<DeviceSummary> devices = const <DeviceSummary>[],
@@ -87,31 +112,6 @@ void main() {
       ),
     );
     await settle(tester);
-  }
-
-  /// Entrance staggers and the loading floor are timer-driven; flush them
-  /// rather than using `pumpAndSettle`, which never returns while the busy
-  /// indicator is spinning.
-  Future<void> settle(WidgetTester tester) async {
-    await tester.pump();
-    for (int i = 0; i < 8; i++) {
-      await tester.pump(const Duration(milliseconds: 120));
-    }
-  }
-
-  Finder field(String label) => find.ancestor(
-    of: find.text(label),
-    matching: find.byType(Column),
-  ).first;
-
-  Future<void> enter(WidgetTester tester, String label, String value) async {
-    final Finder target = find.descendant(
-      of: field(label),
-      matching: find.byType(TextField),
-    );
-    expect(target, findsOneWidget, reason: 'no field labelled “$label”');
-    await tester.enterText(target, value);
-    await tester.pump();
   }
 
   testWidgets('pairs, then connects on the separately advertised port', (

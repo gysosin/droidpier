@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
 import '../motion/dex_motion.dart';
-import '../theme/dex_colors.dart';
 import '../theme/dex_tokens.dart';
 import '../widgets/bench_backdrop.dart';
 import 'control_center.dart';

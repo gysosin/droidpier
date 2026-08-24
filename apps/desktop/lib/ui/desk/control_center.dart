@@ -174,7 +174,9 @@ class _Toggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
     final (String label, IconData icon) = ControlCenter._describe(control);
-    // Null means the phone never reported this capability.
+    // Null means the phone never reported this capability; a locked reason
+    // means it did, but using it would break the link. Those are two different
+    // things to tell someone, so they stay separate.
     final bool known = value != null;
     final bool on = value ?? false;
     final String? locked = lockedReason;
