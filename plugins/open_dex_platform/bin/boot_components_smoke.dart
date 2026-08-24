@@ -40,10 +40,22 @@ Future<void> main(List<String> arguments) async {
     await agent.start(device);
     await companion.start(device);
     await catalog.start(device);
+    if (companion.currentUpdate.telemetry?.batteryPercentage == null ||
+        companion.currentUpdate.permissions?.status != LoadStatus.ready) {
+      await companion.updates
+          .firstWhere(
+            (update) =>
+                update.telemetry?.batteryPercentage != null &&
+                update.permissions?.status == LoadStatus.ready,
+          )
+          .timeout(const Duration(seconds: 3));
+    }
     stdout.writeln(
       'device=${device.name} agent=${agent.capabilities.toList()..sort()} '
       'companion=${companion.capabilities.toList()..sort()} '
-      'applications=${catalog.applications.length}',
+      'applications=${catalog.applications.length} '
+      'battery=${companion.currentUpdate.telemetry?.batteryPercentage} '
+      'notificationPermission=${companion.currentUpdate.permissions?.grants['notifications']?.name}',
     );
   } finally {
     await catalog.stop(device);

@@ -120,7 +120,7 @@ class AgentBootComponent implements BootComponent {
   }
 }
 
-class CompanionBootComponent implements BootComponent {
+class CompanionBootComponent implements BootComponent, BackendStateProvider {
   CompanionBootComponent({
     required this.adb,
     required this.sessionToken,
@@ -136,8 +136,14 @@ class CompanionBootComponent implements BootComponent {
   final String companionApkPath;
   final Duration handshakeTimeout;
   CompanionWebSocketServer? _server;
+  StreamSubscription<ProtocolEnvelope>? _eventSubscription;
+  final StreamController<BackendStateUpdate> _updates =
+      StreamController<BackendStateUpdate>.broadcast(sync: true);
   Set<String> _capabilities = const {};
   Map<String, Object?> _helloData = const {};
+  DeviceTelemetry _telemetry = const DeviceTelemetry();
+  PermissionState _permissions = const PermissionState();
+  final Map<String, NotificationItem> _notifications = {};
 
   @override
   String get stageId => 'companion';
@@ -149,12 +155,28 @@ class CompanionBootComponent implements BootComponent {
   CompanionWebSocketServer? get server => _server;
 
   @override
+  BackendStateUpdate get currentUpdate => BackendStateUpdate(
+    telemetry: _telemetry,
+    permissions: _permissions,
+    notificationStatus: _permissions.status == LoadStatus.idle
+        ? LoadStatus.idle
+        : _notifications.isEmpty
+        ? LoadStatus.empty
+        : LoadStatus.ready,
+    notifications: List.unmodifiable(_notifications.values),
+  );
+
+  @override
+  Stream<BackendStateUpdate> get updates => _updates.stream;
+
+  @override
   Future<void> start(DeviceSummary device) async {
     if (!File(companionApkPath).existsSync()) {
       throw _failure('The Android companion APK is missing.');
     }
     final server = CompanionWebSocketServer(sessionToken: sessionToken);
     _server = server;
+    _eventSubscription = server.messages.listen(_handleEvent);
     final hello = Completer<ProtocolEnvelope>();
     final helloSubscription = server.messages.listen((message) {
       if (message.type == 'companion.hello' && !hello.isCompleted) {
@@ -196,6 +218,8 @@ class CompanionBootComponent implements BootComponent {
   Future<void> stop(DeviceSummary device) => _cleanup(device.id);
 
   Future<void> _cleanup(String deviceId) async {
+    await _eventSubscription?.cancel();
+    _eventSubscription = null;
     await _bestEffort(
       () => adb.shell(deviceId, const ['am', 'force-stop', packageName]),
     );
@@ -204,6 +228,64 @@ class CompanionBootComponent implements BootComponent {
     _server = null;
     _capabilities = const {};
     _helloData = const {};
+    _telemetry = const DeviceTelemetry();
+    _permissions = const PermissionState();
+    _notifications.clear();
+  }
+
+  void _handleEvent(ProtocolEnvelope message) {
+    switch (message.type) {
+      case 'battery.update':
+        final percentage = message.data['percentage'];
+        final charging = message.data['charging'];
+        _telemetry = DeviceTelemetry(
+          batteryPercentage:
+              percentage is int && percentage >= 0 && percentage <= 100
+              ? percentage
+              : null,
+          charging: charging == true,
+        );
+        break;
+      case 'permissions.update':
+        _permissions = PermissionState(
+          status: LoadStatus.ready,
+          grants: {
+            'notifications': message.data['notifications'] == true
+                ? PermissionGrant.granted
+                : PermissionGrant.requiresSettings,
+          },
+        );
+        break;
+      case 'notification.posted':
+        final notification = _notificationFrom(message.data);
+        if (notification != null) {
+          _notifications[notification.id] = notification;
+        }
+        break;
+      case 'notification.removed':
+        final key = message.data['key'];
+        if (key is String) _notifications.remove(key);
+        break;
+      default:
+        return;
+    }
+    if (!_updates.isClosed) _updates.add(currentUpdate);
+  }
+
+  static NotificationItem? _notificationFrom(Map<String, Object?> data) {
+    final key = data['key'];
+    final packageName = data['packageName'];
+    final timestamp = data['timestamp'];
+    if (key is! String || packageName is! String || timestamp is! int) {
+      return null;
+    }
+    return NotificationItem(
+      id: key,
+      packageName: packageName,
+      title: data['title'] is String ? data['title'] as String : '',
+      body: data['body'] is String ? data['body'] as String : '',
+      timestamp: DateTime.fromMillisecondsSinceEpoch(timestamp).toUtc(),
+    );
   }
 }
 
