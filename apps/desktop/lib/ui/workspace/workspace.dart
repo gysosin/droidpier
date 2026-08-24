@@ -18,6 +18,7 @@ class Workspace extends StatefulWidget {
     required this.windows,
     required this.intents,
     required this.emptyChild,
+    this.snapEnabled = true,
     super.key,
   });
 
@@ -27,6 +28,11 @@ class Workspace extends StatefulWidget {
   /// Shown when nothing is open — the desk, so an empty workspace is still a
   /// place rather than a void.
   final Widget emptyChild;
+
+  /// When false, dragging to an edge does nothing — the Settings surface
+  /// exposes this, and the toggle must actually change behaviour rather than
+  /// merely remember a preference.
+  final bool snapEnabled;
 
   @override
   State<Workspace> createState() => _WorkspaceState();
@@ -42,6 +48,9 @@ class _WorkspaceState extends State<Workspace> {
   String? _draggingId;
 
   void _onDragTo(String id, Offset global, Size size) {
+    if (!widget.snapEnabled) {
+      return;
+    }
     final RenderBox? box = context.findRenderObject() as RenderBox?;
     if (box == null) {
       return;

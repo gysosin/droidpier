@@ -22,6 +22,7 @@ class ControlCenter extends StatelessWidget {
     required this.onSetVolume,
     this.onManagePhones,
     this.onOpenPermissions,
+    this.onOpenSettings,
     this.connectionKind,
     super.key,
   });
@@ -45,6 +46,9 @@ class ControlCenter extends StatelessWidget {
 
   /// Opens the capability list. Null hides the row.
   final VoidCallback? onOpenPermissions;
+
+  /// Opens the desk's own settings. Null hides the row.
+  final VoidCallback? onOpenSettings;
 
   bool? _valueOf(DeviceControl c) => switch (c) {
     DeviceControl.wifi => telemetry.wifiEnabled,
@@ -159,7 +163,9 @@ class ControlCenter extends StatelessWidget {
               ),
             ],
           ),
-          if (onManagePhones != null || onOpenPermissions != null) ...<Widget>[
+          if (onManagePhones != null ||
+              onOpenPermissions != null ||
+              onOpenSettings != null) ...<Widget>[
             const SizedBox(height: DexSpace.sm),
             Divider(color: c.line, height: DexStroke.hairline),
             const SizedBox(height: DexSpace.sm),
@@ -176,6 +182,19 @@ class ControlCenter extends StatelessWidget {
                     minimumSize: const Size(0, DexHit.comfortable),
                   ),
                   child: const Text('Phones…'),
+                ),
+              ),
+            if (onOpenSettings != null)
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: onOpenSettings,
+                  style: TextButton.styleFrom(
+                    foregroundColor: c.text,
+                    alignment: Alignment.centerLeft,
+                    minimumSize: const Size(0, DexHit.comfortable),
+                  ),
+                  child: const Text('Settings…'),
                 ),
               ),
             if (onOpenPermissions != null)

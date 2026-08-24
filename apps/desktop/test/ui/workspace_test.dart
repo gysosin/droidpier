@@ -210,6 +210,45 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('with snapping off, dragging to an edge does not snap', (
+    WidgetTester tester,
+  ) async {
+    log = <String>[];
+    await tester.binding.setSurfaceSize(const Size(1100, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DexTheme.dark(),
+        home: Scaffold(
+          body: Workspace(
+            windows: <WorkspaceWindow>[win('Maps', z: 1)],
+            intents: intents(),
+            snapEnabled: false,
+            emptyChild: const ColoredBox(color: Color(0xFF0E1113)),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // Drag the title bar hard into the left edge.
+    await tester.drag(find.text('Maps'), const Offset(-600, 0));
+    await tester.pump(const Duration(seconds: 1));
+
+    // Moves are still reported — the window follows the pointer — but no snap
+    // geometry is applied, so nothing lands at exactly half width.
+    final Iterable<String> moves = log.where(
+      (String e) => e.startsWith('move:Maps'),
+    );
+    expect(moves, isNotEmpty, reason: 'the drag itself still works');
+    expect(
+      log.any((String e) => e == 'move:Maps:0,0'),
+      isFalse,
+      reason: 'a disabled toggle must change behaviour, not just remember',
+    );
+  });
+
   group('snap zones', () {
     const Size size = Size(1200, 800);
 

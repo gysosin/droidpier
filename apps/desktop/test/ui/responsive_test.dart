@@ -139,6 +139,7 @@ void main() {
           onSetVolume: (_, _) {},
           onManagePhones: () {},
           onOpenPermissions: () {},
+          onOpenSettings: () {},
           windows: const <WorkspaceWindow>[],
           minimisedWindows: const <String>{},
         ),

@@ -125,6 +125,15 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle();
 
+    // Settings, from the control centre.
+    await tester.tap(find.byTooltip('Phone controls'));
+    await settle();
+    await tester.tap(find.text('Settings…'));
+    await settle();
+    expect(find.text('Window snapping'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle();
+
     // Phone list, from the control centre.
     await tester.tap(find.byTooltip('Phone controls'));
     await settle();

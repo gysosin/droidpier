@@ -32,6 +32,7 @@ class Desk extends StatefulWidget {
     required this.onSetVolume,
     required this.onManagePhones,
     required this.onOpenPermissions,
+    required this.onOpenSettings,
     required this.windows,
     required this.minimisedWindows,
     super.key,
@@ -48,6 +49,7 @@ class Desk extends StatefulWidget {
   final void Function(String stream, int value) onSetVolume;
   final VoidCallback onManagePhones;
   final VoidCallback onOpenPermissions;
+  final VoidCallback onOpenSettings;
 
   /// Passed through to the dock so a minimised window can be restored from it.
   final List<WorkspaceWindow> windows;
@@ -183,6 +185,10 @@ class _DeskState extends State<Desk> {
                 onOpenPermissions: () {
                   setState(() => _controlsOpen = false);
                   widget.onOpenPermissions();
+                },
+                onOpenSettings: () {
+                  setState(() => _controlsOpen = false);
+                  widget.onOpenSettings();
                 },
               ),
             ),

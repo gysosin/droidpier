@@ -11,6 +11,7 @@ import '../theme/dex_colors.dart';
 import '../devices/device_selection_dialog.dart';
 import '../permissions/permission_panel.dart';
 import '../recovery/recovery_overlay.dart';
+import '../settings/desk_settings.dart';
 import '../theme/dex_tokens.dart';
 import '../widgets/link_rail.dart';
 import '../workspace/window_model.dart';
@@ -35,16 +36,28 @@ import '../wireless/wireless_pairing_dialog.dart';
 /// Streamed apps are external OS windows owned by scrcpy, so the workspace is
 /// deliberately empty: this app frames and drives those windows, it does not
 /// draw them.
+void _ignoreTheme(ThemeMode _) {}
+
 class AppShell extends StatefulWidget {
   const AppShell({
     required this.snapshot,
     required this.facade,
     this.now,
+    this.themeMode = ThemeMode.dark,
+    this.onThemeChanged = _ignoreTheme,
     super.key,
   });
 
   final OpenDexSnapshot snapshot;
   final OpenDexFacade facade;
+
+  /// The app's theme mode and its setter.
+  ///
+  /// Owned by whoever builds the `MaterialApp` — the bootstrap in the product,
+  /// the harness in tests — because the shell sits inside it and cannot change
+  /// it from within.
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode> onThemeChanged;
 
   /// Fixed clock, for tests only.
   ///
@@ -68,6 +81,8 @@ class _AppShellState extends State<AppShell> {
   final Map<String, WorkspaceWindow> _workspace = <String, WorkspaceWindow>{};
   int _nextZ = 1;
 
+  bool _settingsOpen = false;
+  bool _snapEnabled = true;
   bool _drawerOpen = false;
   bool _permissionsOpen = false;
   bool _deviceDialogOpen = false;
@@ -235,10 +250,11 @@ class _AppShellState extends State<AppShell> {
         setState(() => _wirelessOpen = false);
         return true;
       }
-      if (_drawerOpen || _permissionsOpen) {
+      if (_drawerOpen || _permissionsOpen || _settingsOpen) {
         setState(() {
           _drawerOpen = false;
           _permissionsOpen = false;
+          _settingsOpen = false;
         });
         return true;
       }
@@ -315,6 +331,7 @@ class _AppShellState extends State<AppShell> {
           child: Workspace(
             windows: _windows(context),
             intents: _intents,
+            snapEnabled: _snapEnabled,
             emptyChild: Desk(
               snapshot: _s,
               now: _now,
@@ -328,6 +345,10 @@ class _AppShellState extends State<AppShell> {
               onManagePhones: () => setState(() => _deviceDialogOpen = true),
               onOpenPermissions: () => setState(() {
                 _permissionsOpen = true;
+                _drawerOpen = false;
+              }),
+              onOpenSettings: () => setState(() {
+                _settingsOpen = true;
                 _drawerOpen = false;
               }),
               windows: _windows(context),
@@ -356,6 +377,22 @@ class _AppShellState extends State<AppShell> {
             setState(() => _drawerOpen = false);
           },
           onRefresh: () => widget.facade.discoverDevices(),
+        ),
+      );
+    }
+    if (_settingsOpen) {
+      return _Overlay(
+        onDismiss: () => setState(() => _settingsOpen = false),
+        child: DeskSettings(
+          snapEnabled: _snapEnabled,
+          onSnapChanged: (bool v) => setState(() => _snapEnabled = v),
+          themeMode: widget.themeMode,
+          onThemeChanged: widget.onThemeChanged,
+          deviceLabel: _s.selectedDevice?.name,
+          onDisconnect: () {
+            setState(() => _settingsOpen = false);
+            widget.facade.disconnect();
+          },
         ),
       );
     }
