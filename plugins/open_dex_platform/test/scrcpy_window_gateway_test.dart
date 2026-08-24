@@ -40,6 +40,7 @@ void main() {
       expect(session.id, startsWith('scrcpy-'));
       expect(launcher.arguments, contains('--start-app=+com.example.demo'));
       expect(launcher.arguments, contains('--new-display=1280x720/240'));
+      expect(launcher.arguments, contains('--max-fps=60'));
       expect(launcher.environment['ADB'], '/tools/adb');
       expect(launcher.environment['SCRCPY_SERVER_PATH'], server.path);
     },
