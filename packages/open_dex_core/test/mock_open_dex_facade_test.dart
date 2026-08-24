@@ -9,7 +9,7 @@ void main() {
 
     expect(facade.snapshot.boot.phase, BootPhase.ready);
     expect(facade.snapshot.applications, hasLength(3));
-    expect(facade.snapshot.selectedDevice?.name, 'Redmi Note 7 Pro');
+    expect(facade.snapshot.selectedDevice?.name, 'Demo Android device');
   });
 
   test('launch and close update window state', () async {
@@ -29,7 +29,16 @@ void main() {
     final facade = MockOpenDexFacade(scenario: MockScenario.failure);
     addTearDown(facade.dispose);
 
-    expect(facade.snapshot.boot.error?.code, OpenDexErrorCode.deviceUnauthorized);
+    expect(
+      facade.snapshot.boot.error?.code,
+      OpenDexErrorCode.deviceUnauthorized,
+    );
     expect(facade.snapshot.boot.error?.retryable, isTrue);
+    expect(
+      facade.snapshot.boot.stages
+          .singleWhere((stage) => stage.id == 'device')
+          .status,
+      StageStatus.failed,
+    );
   });
 }

@@ -1,0 +1,101 @@
+import 'package:open_dex_api/open_dex_api.dart';
+import 'package:open_dex_platform/open_dex_platform.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('parses authorized, unauthorized, and Wi-Fi devices', () {
+    const output = '''
+List of devices attached
+usb-serial device usb:1-2 product:aosp model:Pixel_Emulator device:generic transport_id:1
+pending unauthorized usb:1-3 transport_id:2
+192.0.2.4:5555 device product:sdk model:Pixel_Emulator device:generic
+''';
+
+    final devices = AdbClient.parseDevices(output);
+
+    expect(devices, hasLength(3));
+    expect(devices[0].name, 'Pixel Emulator');
+    expect(devices[0].status, DeviceStatus.authorized);
+    expect(devices[1].status, DeviceStatus.unauthorized);
+    expect(devices[2].connectionKind, DeviceConnectionKind.wifi);
+  });
+
+  test('uses argument arrays for device shell commands', () async {
+    final executor = FakeProcessExecutor(
+      const ProcessOutput(exitCode: 0, stdout: 'violet\n', stderr: ''),
+    );
+    final client = AdbClient(executor: executor);
+
+    final result = await client.shell('serial-1', const [
+      'getprop',
+      'ro.product.device',
+    ]);
+
+    expect(result, 'violet');
+    expect(executor.arguments, [
+      '-s',
+      'serial-1',
+      'shell',
+      'getprop',
+      'ro.product.device',
+    ]);
+  });
+
+  test('surfaces timeouts without leaking a command line', () async {
+    final client = AdbClient(
+      executor: FakeProcessExecutor(
+        const ProcessOutput(
+          exitCode: 124,
+          stdout: '',
+          stderr: '',
+          timedOut: true,
+        ),
+      ),
+    );
+
+    expect(
+      client.startServer,
+      throwsA(
+        isA<AdbException>()
+            .having((error) => error.timedOut, 'timedOut', isTrue)
+            .having(
+              (error) => error.message,
+              'message',
+              'The operation timed out.',
+            ),
+      ),
+    );
+  });
+
+  test('rejects invalid reverse ports before invoking ADB', () async {
+    final executor = FakeProcessExecutor(
+      const ProcessOutput(exitCode: 0, stdout: '', stderr: ''),
+    );
+    final client = AdbClient(executor: executor);
+
+    expect(
+      () => client.reverse('serial-1', devicePort: 0, hostPort: 3698),
+      throwsA(isA<AdbException>()),
+    );
+    expect(executor.invocations, 0);
+  });
+}
+
+class FakeProcessExecutor implements ProcessExecutor {
+  FakeProcessExecutor(this.output);
+
+  final ProcessOutput output;
+  List<String>? arguments;
+  int invocations = 0;
+
+  @override
+  Future<ProcessOutput> run(
+    String executable,
+    List<String> arguments, {
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    invocations++;
+    this.arguments = arguments;
+    return output;
+  }
+}
