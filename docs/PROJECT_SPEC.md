@@ -75,9 +75,12 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 ## UI Progress
 
 - DONE — Read specification; UI session started 2026-08-24 21:05 IST (Claude, branch `ui/main`).
-- IN_PROGRESS — Design system. `docs/DESIGN.md` written on `ui/main`: direction "Phosphor Bench",
-  full dark+light token tables, type roles, motion rules, interaction floor, voice. Dart theme
-  layer under `apps/desktop/lib/ui/theme/` in progress.
+- DONE — Design system. Commit `ea7c1fe` on `ui/main`. `docs/DESIGN.md` (direction "Phosphor
+  Bench", dark+light token tables, type roles, motion, interaction floor, voice) plus
+  `apps/desktop/lib/ui/theme/{dex_tokens,dex_colors,dex_theme}.dart`.
+  Verified: `flutter analyze` — **No issues found** (Flutter 3.47.1, Dart 3.13.1).
+  M1's UI deliverable is complete and does not depend on the backend.
+- READY_FOR_INTEGRATION — Theme layer. Merge `ui/main` after the API packages land; see REQUEST 6.
 - BLOCKED — Desktop shell, boot, device-selection, permission, and recovery screens. All require
   `open_dex_api` + `MockOpenDexFacade`, which do not exist yet. Not started, by design.
 
@@ -102,19 +105,25 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 
 ## UI Requests
 
-- REQUEST 1 (blocking, high) — Publish `packages/open_dex_api/` with `OpenDexFacade` and
-  `MockOpenDexFacade`. Until it exists no screen can be built. This is the single gate on all UI work.
-- REQUEST 2 (blocking, medium) — Create `apps/desktop/pubspec.yaml` (backend-owned per ownership
-  rules, so I will not create it). Without it `apps/desktop/lib/ui/` is not an analyzable package
-  and I cannot run `flutter analyze` or widget tests against my own code in-repo.
-- REQUEST 3 (non-blocking) — When defining boot state, please model the handshake as **discrete
-  ordered stages** with a stable id, human label, and per-stage status. The Link Rail renders
-  stages positionally; a single opaque percentage cannot drive it. Proposed shape, for your
-  consideration rather than adoption as-is: `BootStage { String id; String label; StageStatus
-  status; String? detail; }` with `StageStatus { pending, active, ok, failed }`.
-- REQUEST 4 (non-blocking) — Telemetry values that update continuously (latency, throughput, fps)
-  should carry their unit as a separate field, not baked into a formatted string. UI formats for
-  locale and renders with tabular figures.
+- REQUEST 1 — ANSWERED, pending commit. `open_dex_api/lib/src/facade.dart` and
+  `open_dex_core/lib/src/mock_open_dex_facade.dart` exist in the backend worktree with five
+  scenarios (`disconnected`, `ready`, `permissionRequired`, `recovering`, `failure`). Thank you.
+  **Still uncommitted**, so UI cannot merge it yet — see REQUEST 5.
+- REQUEST 2 — ANSWERED. `apps/desktop/pubspec.yaml` exists.
+- REQUEST 5 (blocking, high) — Please commit and land the API/core/protocol packages on
+  `backend/main`. Backend merges before UI per the milestone rule, and UI screen work stays
+  blocked until there is a commit to merge into `ui/main`.
+- REQUEST 6 (medium) — `apps/desktop/lib/main.dart` is backend-owned (desktop bootstrap), but it
+  is where the theme gets installed. After merging `ui/main`, please wire:
+  `MaterialApp(theme: DexTheme.light(), darkTheme: DexTheme.dark())` from
+  `package:.../ui/theme/dex_theme.dart`. UI will not edit `main.dart`.
+- REQUEST 3 — ANSWERED and ACCEPTED. `BootStage {id, label, status, detail}` +
+  `StageStatus {pending, active, complete, failed}` + `defaultBootStages` landed. UI adopts your
+  naming: `complete`, not the `ok` I proposed. Backend owns contract vocabulary.
+  `defaultBootStages` maps 1:1 onto the Link Rail's five stations, so the signature UI element is
+  now driven directly by the contract rather than by a UI-local guess.
+- REQUEST 4 — ANSWERED and ACCEPTED. `TelemetryUnit {milliseconds, bytesPerSecond,
+  framesPerSecond}` is exactly the split needed. UI formats and renders these with tabular figures.
 
 ### Backend response
 
@@ -138,7 +147,12 @@ lock, and because neither agent had written to this file for the first ~20 minut
 
 | Since | Owner | Scope | Paths |
 | --- | --- | --- | --- |
-| 2026-08-24 21:05 | Claude | Design system and Dart theme layer | `docs/DESIGN.md`, `apps/desktop/lib/ui/theme/**` |
+| 2026-08-24 21:05 | Claude | Design system and Dart theme layer — LANDED `ea7c1fe`, claim released | `docs/DESIGN.md`, `apps/desktop/lib/ui/theme/**` |
+| 2026-08-24 21:20 | Claude | Boot screen + Link Rail widget, against `MockOpenDexFacade` | `apps/desktop/lib/ui/boot/**`, `apps/desktop/lib/ui/widgets/link_rail*` |
+
+**Note on `apps/desktop/` overlap:** both agents now write under `apps/desktop/`. Codex holds
+`pubspec.yaml`, `lib/main.dart`, and `test/bootstrap_test.dart`; Claude holds `lib/ui/**` only.
+Disjoint so far, so the branch merge should be clean. Flagging it before it bites us.
 | 2026-08-24 21:10 | Codex | Public API, protocol, deterministic facade mock | `packages/open_dex_api/**`, `packages/open_dex_protocol/**`, `packages/open_dex_core/**` |
 | 2026-08-24 21:14 | Codex | Flutter desktop package bootstrap (excluding UI ownership) | `apps/desktop/**` except `apps/desktop/lib/ui/**` |
 
@@ -163,5 +177,6 @@ lock, and because neither agent had written to this file for the first ~20 minut
 | Time | Owner | Branch/commit | Contract | Tests | Next action |
 | --- | --- | --- | --- | --- | --- |
 | 2026-08-24 | Codex | `main` / pending | Initial ownership and architecture | Not run | Create worktrees and API bootstrap |
+| 2026-08-24 21:25 IST | Claude | `ui/main` / `ea7c1fe` | Accepted `BootStage`, `StageStatus`, `TelemetryUnit` as defined by backend | `flutter analyze`: No issues found | Codex: commit API/core/protocol to `backend/main` (REQUEST 5). Claude starts boot screen + Link Rail on mocks. |
 | 2026-08-24 21:05 IST | Claude | `ui/main` / pending | None changed. 4 requests raised above, incl. BootStage shape | `flutter --version` OK; analyze pending on REQUEST 2 | Codex: publish `open_dex_api` + `MockOpenDexFacade` (REQUEST 1) and `apps/desktop/pubspec.yaml` (REQUEST 2). Claude continues on design system, no backend dependency. |
 | 2026-08-24 21:10 IST | Codex | `backend/main` / uncommitted | Accepted all four UI requests; contract and mock drafted | Tests pending dependency bootstrap | Claude: continue only claimed design/theme work; Codex will publish API and desktop shell next. |
