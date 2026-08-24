@@ -28,7 +28,9 @@ Future<void> main(List<String> arguments) async {
     adbExecutable: adb.executable,
   );
   final exits = <WindowBackendExit>[];
+  final telemetry = <WindowBackendTelemetry>[];
   final exitSubscription = gateway.exits.listen(exits.add);
+  final telemetrySubscription = gateway.telemetry.listen(telemetry.add);
   try {
     final session = await gateway.launch(
       authorized.single,
@@ -42,10 +44,21 @@ Future<void> main(List<String> arguments) async {
     if (exits.any((event) => event.sessionId == session.id)) {
       throw StateError('scrcpy exited before the smoke interval completed');
     }
+    final sessionTelemetry = telemetry.where(
+      (event) => event.sessionId == session.id,
+    );
+    if (sessionTelemetry.isEmpty) {
+      throw StateError('scrcpy did not publish an FPS sample');
+    }
+    stdout.writeln(
+      'scrcpySession=${session.id} '
+      'fps=${sessionTelemetry.last.framesPerSecond}',
+    );
     await gateway.close(session.id);
     stdout.writeln('scrcpySession=${session.id} closed=true');
   } finally {
     await exitSubscription.cancel();
+    await telemetrySubscription.cancel();
     await gateway.dispose();
   }
 }

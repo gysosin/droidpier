@@ -62,8 +62,20 @@ class WindowBackendExit {
   final int exitCode;
 }
 
+class WindowBackendTelemetry {
+  const WindowBackendTelemetry({
+    required this.sessionId,
+    required this.framesPerSecond,
+  });
+
+  final String sessionId;
+  final double framesPerSecond;
+}
+
 abstract interface class WindowGateway {
   Stream<WindowBackendExit> get exits;
+
+  Stream<WindowBackendTelemetry> get telemetry;
 
   Future<WindowBackendSession> launch(
     DeviceSummary device,

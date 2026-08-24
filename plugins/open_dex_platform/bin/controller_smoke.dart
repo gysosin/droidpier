@@ -42,9 +42,17 @@ Future<void> main(List<String> arguments) async {
   );
   try {
     final discovery = await controller.discoverDevices();
-    if (!discovery.isSuccess) throw StateError('device discovery failed');
+    if (discovery case CommandFailure<List<DeviceSummary>>(:final error)) {
+      throw StateError(
+        'device discovery failed: ${error.code.name} ${error.technicalDetails ?? error.message}',
+      );
+    }
     final connection = await controller.connectSelectedDevice();
-    if (!connection.isSuccess) throw StateError('controller boot failed');
+    if (connection case CommandFailure<void>(:final error)) {
+      throw StateError(
+        'controller boot failed: ${error.code.name} ${error.technicalDetails ?? error.message}',
+      );
+    }
     await controller.states
         .firstWhere(
           (state) =>
@@ -60,6 +68,18 @@ Future<void> main(List<String> arguments) async {
       'applications=${controller.snapshot.applications.length} '
       'battery=${controller.snapshot.telemetry.batteryPercentage} '
       'notificationPermission=${controller.snapshot.permissions.grants['notifications']?.name}',
+    );
+
+    final reconnect = await controller.reconnect();
+    if (reconnect case CommandFailure<void>(:final error)) {
+      throw StateError(
+        'controller reconnect failed: ${error.code.name} ${error.technicalDetails ?? error.message}',
+      );
+    }
+    stdout.writeln(
+      'recovery=${controller.snapshot.recovery.phase.name} '
+      'attempt=${controller.snapshot.recovery.attempt} '
+      'applications=${controller.snapshot.applications.length}',
     );
 
     const packageName = 'com.android.settings';
