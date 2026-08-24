@@ -6,7 +6,6 @@ import '../apps/app_drawer.dart';
 import '../boot/boot_screen.dart';
 import '../desk/desk.dart';
 import '../devices/device_selection_dialog.dart';
-import '../motion/dex_motion.dart';
 import '../permissions/permission_panel.dart';
 import '../recovery/recovery_overlay.dart';
 import '../theme/dex_colors.dart';
