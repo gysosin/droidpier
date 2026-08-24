@@ -67,7 +67,7 @@ void expectMeetsPointerTargetSize(WidgetTester tester) {
     });
   }
 
-  visit(tester.binding.pipelineOwner.semanticsOwner!.rootSemanticsNode!);
+  visit(tester.binding.rootPipelineOwner.semanticsOwner!.rootSemanticsNode!);
   expect(
     violations,
     isEmpty,
