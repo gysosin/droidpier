@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:open_dex_api/open_dex_api.dart';
@@ -35,15 +37,20 @@ class AppShell extends StatefulWidget {
   const AppShell({
     required this.snapshot,
     required this.facade,
-    required this.now,
+    this.now,
     super.key,
   });
 
   final OpenDexSnapshot snapshot;
   final OpenDexFacade facade;
 
-  /// Injected so notification ages are deterministic under test.
-  final DateTime now;
+  /// Fixed clock, for tests only.
+  ///
+  /// Null in the product: the shell then ticks its own clock. The snapshot
+  /// stream cannot drive it, because a stream that only emits when device state
+  /// changes will leave the desk showing the time the last event arrived — a
+  /// clock that does not tick is broken, and it was.
+  final DateTime? now;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -62,14 +69,31 @@ class _AppShellState extends State<AppShell> {
       _s.recovery.phase != RecoveryPhase.idle &&
       _s.recovery.phase != RecoveryPhase.recovered;
 
+  Timer? _clock;
+  DateTime _tick = DateTime.now();
+
   @override
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
+    if (widget.now == null) {
+      // Every 10 s: the clock shows minutes, so a minute-long timer would drift
+      // visibly against the real one, and a second-long timer would rebuild the
+      // desk sixty times a minute for nothing.
+      _clock = Timer.periodic(const Duration(seconds: 10), (_) {
+        if (mounted) {
+          setState(() => _tick = DateTime.now());
+        }
+      });
+    }
   }
+
+  /// The time the desk should display.
+  DateTime get _now => widget.now ?? _tick;
 
   @override
   void dispose() {
+    _clock?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
   }
@@ -172,7 +196,7 @@ class _AppShellState extends State<AppShell> {
         Expanded(
           child: Desk(
             snapshot: _s,
-            now: widget.now,
+            now: _now,
             onOpenLauncher: _toggleDrawer,
             onMediaAction: widget.facade.sendMediaAction,
             onFocusWindow: widget.facade.focusWindow,
