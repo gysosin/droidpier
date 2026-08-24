@@ -438,6 +438,19 @@ class OpenDexController implements OpenDexFacade {
     DeviceControl control,
     bool enabled,
   ) async {
+    if (control == DeviceControl.wifi &&
+        !enabled &&
+        _snapshot.selectedDevice?.connectionKind == DeviceConnectionKind.wifi) {
+      return const CommandFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.capabilityUnavailable,
+          message:
+              'Wi-Fi stays on while this phone is connected wirelessly. '
+              'Connect with USB before turning it off.',
+          capability: 'wifi-control',
+        ),
+      );
+    }
     final gateway = _deviceCommandGateway;
     if (gateway == null) return _unsupported('device-controls');
     try {

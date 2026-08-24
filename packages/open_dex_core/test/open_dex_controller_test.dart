@@ -262,6 +262,37 @@ void main() {
     expect(controller.snapshot.devices, hasLength(1));
   });
 
+  test('does not disable the Wi-Fi transport of the selected device', () async {
+    final wireless = FakeWirelessDeviceGateway();
+    final commands = FakeDeviceCommandGateway();
+    final controller = OpenDexController(
+      deviceGateway: FakeDeviceGateway(),
+      wirelessDeviceGateway: wireless,
+      deviceCommandGateway: commands,
+    );
+    addTearDown(controller.dispose);
+    await controller.discoverDevices();
+    await controller.connectWirelessDevice(host: '192.0.2.20', port: 38888);
+
+    final blocked = await controller.setDeviceControl(
+      DeviceControl.wifi,
+      false,
+    );
+
+    expect(blocked, isA<CommandFailure<void>>());
+    expect((blocked as CommandFailure<void>).error.capability, 'wifi-control');
+    expect(commands.controls, isEmpty);
+
+    await controller.selectDevice(FakeDeviceGateway.device.id);
+    final allowed = await controller.setDeviceControl(
+      DeviceControl.wifi,
+      false,
+    );
+
+    expect(allowed.isSuccess, isTrue);
+    expect(commands.controls, [(DeviceControl.wifi, false)]);
+  });
+
   test('writes clipboard text and toggles sync through its gateway', () async {
     final clipboard = FakeClipboardGateway();
     final controller = OpenDexController(
@@ -419,6 +450,21 @@ class FakeWirelessDeviceGateway implements WirelessDeviceGateway {
 
   @override
   Future<void> forget(String deviceId) async {}
+}
+
+class FakeDeviceCommandGateway implements DeviceCommandGateway {
+  final controls = <(DeviceControl, bool)>[];
+
+  @override
+  Future<void> setDeviceControl(DeviceControl control, bool enabled) async {
+    controls.add((control, enabled));
+  }
+
+  @override
+  Future<void> sendMediaAction(MediaAction action) async {}
+
+  @override
+  Future<void> setVolume(String stream, int value) async {}
 }
 
 class FakeClipboardGateway implements ClipboardGateway {
