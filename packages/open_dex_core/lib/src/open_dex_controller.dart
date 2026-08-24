@@ -19,6 +19,7 @@ class OpenDexController implements OpenDexFacade {
   final List<BootComponent> _components;
   final WindowGateway? _windowGateway;
   StreamSubscription<WindowBackendExit>? _windowExits;
+  final List<StreamSubscription<BackendStateUpdate>> _backendSubscriptions = [];
   final StreamController<OpenDexSnapshot> _states =
       StreamController<OpenDexSnapshot>.broadcast(sync: true);
   OpenDexSnapshot _snapshot = const OpenDexSnapshot();
@@ -104,6 +105,7 @@ class OpenDexController implements OpenDexFacade {
 
     final stages = [...defaultBootStages];
     final startedComponents = <BootComponent>[];
+    await _clearBackendSubscriptions();
     try {
       _updateBoot(
         stages,
@@ -156,6 +158,18 @@ class OpenDexController implements OpenDexFacade {
             ),
           );
         }
+        if (component is BackendStateProvider) {
+          final provider = component as BackendStateProvider;
+          _applyBackendUpdate(provider.currentUpdate);
+          _backendSubscriptions.add(
+            provider.updates.listen(
+              _applyBackendUpdate,
+              onError: (_) {
+                // Component health/recovery will own transport errors.
+              },
+            ),
+          );
+        }
         _setStage(stages, component.stageId, StageStatus.complete);
       }
 
@@ -185,6 +199,7 @@ class OpenDexController implements OpenDexFacade {
       );
       return const CommandSuccess(null);
     } on BackendFailure catch (failure) {
+      await _clearBackendSubscriptions();
       await _rollback(startedComponents, _snapshot.selectedDevice ?? selected);
       _failActiveStage(stages);
       _emit(
@@ -200,6 +215,7 @@ class OpenDexController implements OpenDexFacade {
       );
       return CommandFailure(failure.error);
     } on Object catch (error) {
+      await _clearBackendSubscriptions();
       await _rollback(startedComponents, _snapshot.selectedDevice ?? selected);
       final failure = _unexpected(error);
       _failActiveStage(stages);
@@ -223,6 +239,7 @@ class OpenDexController implements OpenDexFacade {
 
   @override
   Future<VoidResult> disconnect() async {
+    await _clearBackendSubscriptions();
     final device = _snapshot.selectedDevice;
     if (device != null) {
       final gateway = _windowGateway;
@@ -391,6 +408,24 @@ class OpenDexController implements OpenDexFacade {
       ),
     );
     _emit(_snapshot.copyWith(windows: windows));
+  }
+
+  void _applyBackendUpdate(BackendStateUpdate update) {
+    _emit(
+      _snapshot.copyWith(
+        telemetry: update.telemetry,
+        permissions: update.permissions,
+        notificationStatus: update.notificationStatus,
+        notifications: update.notifications,
+      ),
+    );
+  }
+
+  Future<void> _clearBackendSubscriptions() async {
+    for (final subscription in _backendSubscriptions) {
+      await subscription.cancel();
+    }
+    _backendSubscriptions.clear();
   }
 
   static WindowSessionState _copyWindow(

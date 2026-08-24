@@ -28,6 +28,26 @@ abstract interface class ApplicationCatalogProvider {
   List<AndroidApplication> get applications;
 }
 
+class BackendStateUpdate {
+  const BackendStateUpdate({
+    this.telemetry,
+    this.permissions,
+    this.notificationStatus,
+    this.notifications,
+  });
+
+  final DeviceTelemetry? telemetry;
+  final PermissionState? permissions;
+  final LoadStatus? notificationStatus;
+  final List<NotificationItem>? notifications;
+}
+
+abstract interface class BackendStateProvider {
+  BackendStateUpdate get currentUpdate;
+
+  Stream<BackendStateUpdate> get updates;
+}
+
 class WindowBackendSession {
   const WindowBackendSession({required this.id, this.displayId});
 
