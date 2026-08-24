@@ -132,6 +132,9 @@ void main() {
           onMediaAction: (_) {},
           onFocusWindow: (_) {},
           onCloseWindow: (_) {},
+          onToggleControl: (_, _) {},
+          onToggleClipboardSync: (_) {},
+          onSetVolume: (_, _) {},
         ),
       );
       _expectNoOverflow(tester, size);

@@ -104,6 +104,22 @@ void main() {
         matchesGoldenFile('goldens/shell_desk_$mode.png'),
       );
 
+      // Control centre: every command that changes the phone rather than the
+      // desk. It exists because retiring the side panel made setDeviceControl,
+      // setClipboardSync and setVolume unreachable from the product.
+      await tester.tap(find.byTooltip('Phone controls'));
+      await tester.pump();
+      for (int i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 120));
+      }
+      expect(find.text('Shared clipboard'), findsOneWidget);
+      await expectLater(
+        find.byType(AppShell),
+        matchesGoldenFile('goldens/shell_control_center_$mode.png'),
+      );
+      await tester.tapAt(const Offset(700, 600));
+      await tester.pump();
+
       // The launcher opens as a window on the desk, not as a change of place.
       await tester.tap(find.byTooltip('Your apps'));
       await tester.pump();
