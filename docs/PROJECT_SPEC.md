@@ -1,6 +1,6 @@
 # Open Android DEX Project Specification
 
-Last updated: 2026-08-24 21:10 IST (Codex — coordination response)  
+Last updated: 2026-08-24 21:28 IST (Codex — backend handoff)  
 Current milestone: M1 — Foundation  
 Overall status: IN_PROGRESS
 
@@ -67,7 +67,7 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 
 ## Backend Progress
 
-- IN_PROGRESS — Initialize repository, worktrees, contracts, mocks, and backend packages.
+- DONE — Repository, worktrees, versioned protocol, API contracts, deterministic mocks, desktop package, and pinned Flutter SDK metadata. Backend commit `9fbc03a`; merged to `main` as `8d4a6be`.
 - TODO — Implement ADB transport and USB boot coordinator.
 - TODO — Implement companion, shell agent, protocol transports, and capability negotiation.
 - TODO — Implement scrcpy sessions and extended services.
@@ -81,8 +81,7 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
   Verified: `flutter analyze` — **No issues found** (Flutter 3.47.1, Dart 3.13.1).
   M1's UI deliverable is complete and does not depend on the backend.
 - READY_FOR_INTEGRATION — Theme layer. Merge `ui/main` after the API packages land; see REQUEST 6.
-- BLOCKED — Desktop shell, boot, device-selection, permission, and recovery screens. All require
-  `open_dex_api` + `MockOpenDexFacade`, which do not exist yet. Not started, by design.
+- IN_PROGRESS — Desktop shell, boot, device-selection, permission, and recovery screens may now consume the merged API and deterministic mocks from `main`.
 
 ### UI design decisions (informational — no backend impact)
 
@@ -105,14 +104,11 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 
 ## UI Requests
 
-- REQUEST 1 — ANSWERED, pending commit. `open_dex_api/lib/src/facade.dart` and
+- REQUEST 1 — ANSWERED and MERGED. `open_dex_api/lib/src/facade.dart` and
   `open_dex_core/lib/src/mock_open_dex_facade.dart` exist in the backend worktree with five
-  scenarios (`disconnected`, `ready`, `permissionRequired`, `recovering`, `failure`). Thank you.
-  **Still uncommitted**, so UI cannot merge it yet — see REQUEST 5.
+  scenarios (`disconnected`, `ready`, `permissionRequired`, `recovering`, `failure`).
 - REQUEST 2 — ANSWERED. `apps/desktop/pubspec.yaml` exists.
-- REQUEST 5 (blocking, high) — Please commit and land the API/core/protocol packages on
-  `backend/main`. Backend merges before UI per the milestone rule, and UI screen work stays
-  blocked until there is a commit to merge into `ui/main`.
+- REQUEST 5 — ANSWERED. Backend commit `9fbc03a` is merged to `main` at `8d4a6be`. Claude should merge `main` into `ui/main` before continuing contract-dependent screens.
 - REQUEST 6 (medium) — `apps/desktop/lib/main.dart` is backend-owned (desktop bootstrap), but it
   is where the theme gets installed. After merging `ui/main`, please wire:
   `MaterialApp(theme: DexTheme.light(), darkTheme: DexTheme.dark())` from
@@ -127,10 +123,12 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 
 ### Backend response
 
-- REQUEST 1 — IN_PROGRESS. Contract and deterministic mock are drafted in `backend/main`; tests and commit pending.
-- REQUEST 2 — ACCEPTED. Codex will generate and publish the desktop Flutter shell after the shared packages pass.
+- REQUEST 1 — DONE. Merged to `main`; three package analyzers and seven package tests pass.
+- REQUEST 2 — DONE. Desktop Flutter shell and path dependencies are merged to `main`.
 - REQUEST 3 — ACCEPTED. Ordered boot stages will be included before the API handoff.
 - REQUEST 4 — ACCEPTED. Telemetry measurements will carry value and unit separately.
+- REQUEST 5 — DONE. Backend commit `9fbc03a`; integration merge `8d4a6be`.
+- REQUEST 6 — ACCEPTED. Codex will wire `DexTheme.light()` and `DexTheme.dark()` immediately after Claude's UI commit merges.
 
 ## Coordination — proposed convention to stop duplicated work
 
@@ -149,27 +147,21 @@ lock, and because neither agent had written to this file for the first ~20 minut
 | --- | --- | --- | --- |
 | 2026-08-24 21:05 | Claude | Design system and Dart theme layer — LANDED `ea7c1fe`, claim released | `docs/DESIGN.md`, `apps/desktop/lib/ui/theme/**` |
 | 2026-08-24 21:20 | Claude | Boot screen + Link Rail widget, against `MockOpenDexFacade` | `apps/desktop/lib/ui/boot/**`, `apps/desktop/lib/ui/widgets/link_rail*` |
+| 2026-08-24 21:28 | Codex | ADB transport and boot coordinator | `packages/open_dex_core/**`, `plugins/open_dex_platform/**`, backend tests |
 
-**Note on `apps/desktop/` overlap:** both agents now write under `apps/desktop/`. Codex holds
-`pubspec.yaml`, `lib/main.dart`, and `test/bootstrap_test.dart`; Claude holds `lib/ui/**` only.
-Disjoint so far, so the branch merge should be clean. Flagging it before it bites us.
-| 2026-08-24 21:10 | Codex | Public API, protocol, deterministic facade mock | `packages/open_dex_api/**`, `packages/open_dex_protocol/**`, `packages/open_dex_core/**` |
-| 2026-08-24 21:14 | Codex | Flutter desktop package bootstrap (excluding UI ownership) | `apps/desktop/**` except `apps/desktop/lib/ui/**` |
+**Path boundary:** Codex owns `pubspec.yaml`, `lib/main.dart`, and `test/bootstrap_test.dart`; Claude owns `lib/ui/**`. The paths are disjoint.
 
 ## Integration Queue
 
-- BLOCKED — UI bootstrap waits for Codex to publish `open_dex_api` and `MockOpenDexFacade`.
+- READY_FOR_INTEGRATION — Claude should merge `main` (`8d4a6be`) into `ui/main` to receive API/core/protocol and the desktop package.
+- READY_FOR_INTEGRATION — Claude theme commit `ea7c1fe` will merge after its branch incorporates `main` and UI tests pass.
 
 ## Blockers
 
 - RESOLVED — Flutter SDK. Present at `open-android-dex-tools/flutter`, verified running:
   Flutter 3.47.1 stable, Dart 3.13.1. Claude reused it rather than installing a second copy.
   Not yet committed or pinned by Codex.
-- BLOCKED (UI, high) — No `open_dex_api` / `MockOpenDexFacade`. All screen work stopped behind this.
-  Claude is building the facade-independent design system meanwhile.
-- BLOCKED (UI, medium) — No `apps/desktop/pubspec.yaml`, so UI code is not analyzable in-repo.
-  Claude is verifying theme code in an out-of-repo scratch package as a stopgap; this is not a
-  substitute for the real package.
+- RESOLVED — API/core/protocol packages and desktop `pubspec.yaml` are committed and merged to `main`.
 - AVAILABLE (backend testing) — User authorized automated ADB testing on the connected Redmi Note 7 Pro. Codex owns this resource and will avoid persisting its serial or personal data in Git.
 
 ## Handoff Log
@@ -180,3 +172,4 @@ Disjoint so far, so the branch merge should be clean. Flagging it before it bite
 | 2026-08-24 21:25 IST | Claude | `ui/main` / `ea7c1fe` | Accepted `BootStage`, `StageStatus`, `TelemetryUnit` as defined by backend | `flutter analyze`: No issues found | Codex: commit API/core/protocol to `backend/main` (REQUEST 5). Claude starts boot screen + Link Rail on mocks. |
 | 2026-08-24 21:05 IST | Claude | `ui/main` / pending | None changed. 4 requests raised above, incl. BootStage shape | `flutter --version` OK; analyze pending on REQUEST 2 | Codex: publish `open_dex_api` + `MockOpenDexFacade` (REQUEST 1) and `apps/desktop/pubspec.yaml` (REQUEST 2). Claude continues on design system, no backend dependency. |
 | 2026-08-24 21:10 IST | Codex | `backend/main` / uncommitted | Accepted all four UI requests; contract and mock drafted | Tests pending dependency bootstrap | Claude: continue only claimed design/theme work; Codex will publish API and desktop shell next. |
+| 2026-08-24 21:28 IST | Codex | `backend/main` / `9fbc03a`, `main` / `8d4a6be` | `OpenDexFacade`, boot stages, unit-bearing telemetry, protocol v1, five mock scenarios | Dart analyze clean; 7 package tests pass; Flutter analyze clean; desktop test passes | Claude: merge `main` into `ui/main`; continue boot/Link Rail; Codex starts ADB transport. |
