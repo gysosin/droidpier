@@ -9,6 +9,8 @@ import '../devices/device_selection_dialog.dart';
 import '../motion/dex_motion.dart';
 import '../permissions/permission_panel.dart';
 import '../recovery/recovery_overlay.dart';
+import '../theme/dex_colors.dart';
+import '../theme/dex_tokens.dart';
 import '../widgets/link_rail.dart';
 
 /// The whole product, composed.
@@ -89,6 +91,7 @@ class _AppShellState extends State<AppShell> {
     return Stack(
       children: <Widget>[
         _main(),
+        ?_overlay(),
         // Recovery covers everything: nothing else is usable while the link is
         // down, and pretending otherwise would invite dead clicks.
         if (_recovering)
@@ -102,7 +105,28 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  /// The desk is always the ground: overlays stack over it rather than
+  /// replacing it, which is what makes opening the launcher feel like staying
+  /// in the same place.
   Widget _main() {
+    return Column(
+      children: <Widget>[
+        Expanded(
+          child: Desk(
+            snapshot: _s,
+            now: widget.now,
+            onOpenLauncher: () => setState(() => _drawerOpen = true),
+            onMediaAction: widget.facade.sendMediaAction,
+            onFocusWindow: widget.facade.focusWindow,
+            onCloseWindow: widget.facade.closeWindow,
+          ),
+        ),
+        LinkRailTrace(telemetry: _s.telemetry, live: !_recovering),
+      ],
+    );
+  }
+
+  Widget? _overlay() {
     if (_drawerOpen) {
       return _Overlay(
         onDismiss: () => setState(() => _drawerOpen = false),
@@ -128,21 +152,7 @@ class _AppShellState extends State<AppShell> {
         ),
       );
     }
-    return Column(
-      children: <Widget>[
-        Expanded(
-          child: Desk(
-            snapshot: _s,
-            now: widget.now,
-            onOpenLauncher: () => setState(() => _drawerOpen = true),
-            onMediaAction: widget.facade.sendMediaAction,
-            onFocusWindow: widget.facade.focusWindow,
-            onCloseWindow: widget.facade.closeWindow,
-          ),
-        ),
-        LinkRailTrace(telemetry: _s.telemetry, live: !_recovering),
-      ],
-    );
+    return null;
   }
 
   Widget _deviceDialog() {
@@ -169,8 +179,15 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
-/// A full-surface overlay over the desk. Escape and a click on the scrim both
-/// dismiss it, because a surface you cannot leave is a trap.
+/// An overlay over the desk.
+///
+/// [floating] presents the child as a window sitting on the desk rather than
+/// replacing it — the One UI 8 launcher behaviour, and the reason it feels like
+/// a desktop: the desk stays visible behind, so opening the launcher is not a
+/// change of place.
+///
+/// Escape and a click on the scrim both dismiss it, because a surface you
+/// cannot leave is a trap.
 class _Overlay extends StatelessWidget {
   const _Overlay({required this.child, required this.onDismiss});
 
@@ -179,6 +196,49 @@ class _Overlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final DexColors c = Theme.of(context).extension<DexColors>()!;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final Widget body = Stack(
+      children: <Widget>[
+        // Scrim: dismisses, and drops the desk back so the window reads
+        // as being in front of it.
+        Positioned.fill(
+          child: GestureDetector(
+            onTap: onDismiss,
+            behavior: HitTestBehavior.opaque,
+            child: ColoredBox(
+              color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.2),
+            ),
+          ),
+        ),
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.all(DexSpace.xxl),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 880, maxHeight: 620),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: c.bg.withValues(alpha: isDark ? 0.92 : 0.96),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : Colors.black.withValues(alpha: 0.06),
+                      width: DexStroke.hairline,
+                    ),
+                  ),
+                  child: child,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+
     return Shortcuts(
       shortcuts: <ShortcutActivator, Intent>{
         LogicalKeySet(LogicalKeyboardKey.escape): const DismissIntent(),
@@ -192,7 +252,7 @@ class _Overlay extends StatelessWidget {
             },
           ),
         },
-        child: Focus(autofocus: true, child: child),
+        child: Focus(autofocus: true, child: body),
       ),
     );
   }

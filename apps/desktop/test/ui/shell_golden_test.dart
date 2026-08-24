@@ -93,5 +93,17 @@ void main() {
       find.byType(AppShell),
       matchesGoldenFile('goldens/shell_desk_dark.png'),
     );
+
+    // The launcher opens as a window on the desk, not as a change of place.
+    await tester.tap(find.byTooltip('Your apps'));
+    await tester.pump();
+    for (int i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(find.text('Your apps'), findsWidgets);
+    await expectLater(
+      find.byType(AppShell),
+      matchesGoldenFile('goldens/shell_launcher_dark.png'),
+    );
   });
 }
