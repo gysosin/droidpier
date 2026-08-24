@@ -21,4 +21,12 @@ public class AgentCommandTest {
             () -> AgentCommand.processFor("app.launch", "com.example;rm")
         );
     }
+
+    @Test
+    public void applicationListingUsesTheFixedPackageManagerCommand() {
+        ProcessBuilder builder = AgentCommand.processFor("apps.list", null);
+
+        assertEquals("/system/bin/cmd", builder.command().get(0));
+        assertEquals("query-activities", builder.command().get(2));
+    }
 }

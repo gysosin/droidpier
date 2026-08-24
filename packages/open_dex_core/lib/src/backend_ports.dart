@@ -23,3 +23,7 @@ abstract interface class BootComponent {
 
   Future<void> stop(DeviceSummary device);
 }
+
+abstract interface class ApplicationCatalogProvider {
+  List<AndroidApplication> get applications;
+}
