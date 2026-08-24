@@ -26,19 +26,24 @@ Future<void> main(List<String> arguments) async {
     sessionToken: token,
     companionApkPath: arguments[1],
   );
+  final clipboard = AgentClipboardBootComponent(agent: agent);
   final runtime = Directory(arguments[2]).absolute.path;
+  final commandGateway = AgentCommandGateway(agent);
   final controller = OpenDexController(
     deviceGateway: AdbDeviceGateway(adb),
     components: [
       agent,
       companion,
       ApplicationCatalogBootComponent(agent: agent),
+      clipboard,
     ],
     windowGateway: ScrcpyWindowGateway(
       executable: '$runtime/scrcpy',
       serverPath: '$runtime/scrcpy-server',
       adbExecutable: adb.executable,
     ),
+    deviceCommandGateway: commandGateway,
+    clipboardGateway: clipboard,
   );
   try {
     final discovery = await controller.discoverDevices();
@@ -67,8 +72,67 @@ Future<void> main(List<String> arguments) async {
       'boot=${controller.snapshot.boot.phase.name} '
       'applications=${controller.snapshot.applications.length} '
       'battery=${controller.snapshot.telemetry.batteryPercentage} '
-      'notificationPermission=${controller.snapshot.permissions.grants['notifications']?.name}',
+      'notificationPermission=${controller.snapshot.permissions.grants['notifications']?.name} '
+      'notifications=${controller.snapshot.notifications.length} '
+      'media=${controller.snapshot.media.status.name} '
+      'wifi=${controller.snapshot.telemetry.wifiEnabled} '
+      'bluetooth=${controller.snapshot.telemetry.bluetoothEnabled} '
+      'rotationLock=${controller.snapshot.telemetry.rotationLocked} '
+      'volumeStreams=${controller.snapshot.telemetry.volume.length} '
+      'clipboardAdvertised=${agent.capabilities.contains('clipboard.get') && agent.capabilities.contains('clipboard.set')}',
     );
+
+    final telemetry = controller.snapshot.telemetry;
+    final music = telemetry.volume['music'];
+    if (music != null) {
+      _requireSuccess(
+        await controller.setVolume('music', music.current),
+        'same-state music volume',
+      );
+    }
+    for (final (control, value) in <(DeviceControl, bool?)>[
+      (DeviceControl.wifi, telemetry.wifiEnabled),
+      (DeviceControl.bluetooth, telemetry.bluetoothEnabled),
+      (DeviceControl.rotationLock, telemetry.rotationLocked),
+    ]) {
+      if (value != null) {
+        _requireSuccess(
+          await controller.setDeviceControl(control, value),
+          'same-state ${control.name}',
+        );
+      }
+    }
+    _requireSuccess(
+      await controller.setClipboardSync(false),
+      'clipboard sync off',
+    );
+    stdout.writeln(
+      'controls=same-state-ok clipboardSync=false personalClipboardRead=false',
+    );
+
+    if (telemetry.wifiEnabled == true &&
+        controller.snapshot.selectedDevice?.connectionKind ==
+            DeviceConnectionKind.usb) {
+      final deviceId = controller.snapshot.selectedDevice!.id;
+      _requireSuccess(
+        await controller.setDeviceControl(DeviceControl.wifi, false),
+        'USB Wi-Fi off',
+      );
+      try {
+        if (!await _waitForWifi(adb, deviceId, enabled: false)) {
+          throw StateError('Android did not report Wi-Fi disabled over USB');
+        }
+      } finally {
+        _requireSuccess(
+          await controller.setDeviceControl(DeviceControl.wifi, true),
+          'USB Wi-Fi restore',
+        );
+      }
+      if (!await _waitForWifi(adb, deviceId, enabled: true)) {
+        throw StateError('Android did not report Wi-Fi restored over USB');
+      }
+      stdout.writeln('usbWifi=off-verified-on-restored');
+    }
 
     final reconnect = await controller.reconnect();
     if (reconnect case CommandFailure<void>(:final error)) {
@@ -94,5 +158,33 @@ Future<void> main(List<String> arguments) async {
     }
   } finally {
     await controller.dispose();
+  }
+}
+
+Future<bool> _waitForWifi(
+  AdbClient adb,
+  String deviceId, {
+  required bool enabled,
+}) async {
+  for (var attempt = 0; attempt < 10; attempt++) {
+    final status = (await adb.shell(deviceId, const [
+      'cmd',
+      'wifi',
+      'status',
+    ])).toLowerCase();
+    if (status.contains(enabled ? 'wifi is enabled' : 'wifi is disabled')) {
+      return true;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+  }
+  return false;
+}
+
+void _requireSuccess(VoidResult result, String operation) {
+  if (result case CommandFailure<void>(:final error)) {
+    throw StateError(
+      '$operation failed: ${error.code.name} '
+      '${error.technicalDetails ?? error.message}',
+    );
   }
 }

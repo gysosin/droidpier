@@ -291,6 +291,7 @@ void main() {
 
     expect(allowed.isSuccess, isTrue);
     expect(commands.controls, [(DeviceControl.wifi, false)]);
+    expect(controller.snapshot.telemetry.wifiEnabled, isFalse);
   });
 
   test('writes clipboard text and toggles sync through its gateway', () async {

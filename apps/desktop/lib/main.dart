@@ -5,12 +5,15 @@ import 'package:open_dex_api/open_dex_api.dart';
 
 import 'bootstrap/desktop_clipboard_coordinator.dart';
 import 'bootstrap/facade_factory.dart';
+import 'bootstrap/host_shutdown.dart';
 import 'bootstrap/reporting_facade.dart';
 import 'ui/shell/app_shell.dart';
 import 'ui/theme/dex_theme.dart';
 
 void main() {
-  runApp(OpenDexApplication(facade: createFacade()));
+  final facade = createFacade();
+  installHostShutdownHandler(facade.dispose);
+  runApp(OpenDexApplication(facade: facade));
 }
 
 class OpenDexApplication extends StatefulWidget {
@@ -73,11 +76,7 @@ class _OpenDexApplicationState extends State<OpenDexApplication> {
         builder: (context, state) {
           final snapshot = state.data ?? _facade.snapshot;
           return Scaffold(
-            body: AppShell(
-              snapshot: snapshot,
-              facade: _facade,
-              now: DateTime.now(),
-            ),
+            body: AppShell(snapshot: snapshot, facade: _facade),
           );
         },
       ),

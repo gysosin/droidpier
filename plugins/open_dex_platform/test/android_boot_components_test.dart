@@ -1,6 +1,7 @@
 import 'package:open_dex_api/open_dex_api.dart';
 import 'package:open_dex_core/open_dex_core.dart';
 import 'package:open_dex_platform/open_dex_platform.dart';
+import 'package:open_dex_protocol/open_dex_protocol.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -65,6 +66,26 @@ void main() {
       'com.example.zed',
     ]);
   });
+
+  test(
+    'clipboard capability negotiation does not read until opted in',
+    () async {
+      final agent = _ClipboardAgent();
+      final component = AgentClipboardBootComponent(agent: agent);
+      addTearDown(() => component.stop(device));
+
+      await component.start(device);
+
+      expect(component.clipboard.syncEnabled, isFalse);
+      expect(agent.requests, isEmpty);
+
+      component.setSyncEnabled(true);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(agent.requests, ['clipboard.get']);
+      expect(component.clipboard.text, 'opt-in text');
+    },
+  );
 }
 
 class _UnusedExecutor implements ProcessExecutor {
@@ -75,4 +96,34 @@ class _UnusedExecutor implements ProcessExecutor {
     Duration timeout = const Duration(seconds: 15),
     String? input,
   }) => throw StateError('ADB must not run when the artifact is missing.');
+}
+
+class _ClipboardAgent extends AgentBootComponent {
+  _ClipboardAgent()
+    : super(
+        adb: AdbClient(executor: _UnusedExecutor()),
+        sessionToken: 'c' * 43,
+        agentJarPath: '/unused',
+      );
+
+  final requests = <String>[];
+
+  @override
+  Set<String> get capabilities => const {'clipboard.get', 'clipboard.set'};
+
+  @override
+  Future<ProtocolEnvelope> request(
+    String type, {
+    Map<String, Object?> data = const {},
+    String responseType = 'command.result',
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    requests.add(type);
+    return ProtocolEnvelope(
+      id: 'response',
+      type: responseType,
+      timestamp: DateTime.utc(2026, 8, 25),
+      data: const {'success': true, 'text': 'opt-in text'},
+    );
+  }
 }

@@ -53,8 +53,10 @@ internal class CompanionSocket(
                     "capabilities",
                     JSONArray()
                         .put("battery")
+                        .put("device-state")
                         .put("notifications")
-                        .put("permissions"),
+                        .put("permissions")
+                        .put("volume-state"),
                 ),
         )
         onConnected()

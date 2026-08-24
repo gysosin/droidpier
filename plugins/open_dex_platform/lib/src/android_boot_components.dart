@@ -279,6 +279,36 @@ class CompanionBootComponent implements BootComponent, BackendStateProvider {
               ? percentage
               : null,
           charging: charging == true,
+          wifiEnabled: _telemetry.wifiEnabled,
+          bluetoothEnabled: _telemetry.bluetoothEnabled,
+          airplaneMode: _telemetry.airplaneMode,
+          rotationLocked: _telemetry.rotationLocked,
+          torchEnabled: _telemetry.torchEnabled,
+          volume: _telemetry.volume,
+          linkLatency: _telemetry.linkLatency,
+          throughput: _telemetry.throughput,
+          framesPerSecond: _telemetry.framesPerSecond,
+        );
+        break;
+      case 'device.update':
+        _telemetry = DeviceTelemetry(
+          batteryPercentage: _telemetry.batteryPercentage,
+          charging: _telemetry.charging,
+          wifiEnabled: message.data['wifiEnabled'] is bool
+              ? message.data['wifiEnabled'] as bool
+              : _telemetry.wifiEnabled,
+          bluetoothEnabled: message.data['bluetoothEnabled'] is bool
+              ? message.data['bluetoothEnabled'] as bool
+              : _telemetry.bluetoothEnabled,
+          airplaneMode: _telemetry.airplaneMode,
+          rotationLocked: message.data['rotationLocked'] is bool
+              ? message.data['rotationLocked'] as bool
+              : _telemetry.rotationLocked,
+          torchEnabled: _telemetry.torchEnabled,
+          volume: _volumeLevels(message.data['volume'], _telemetry.volume),
+          linkLatency: _telemetry.linkLatency,
+          throughput: _telemetry.throughput,
+          framesPerSecond: _telemetry.framesPerSecond,
         );
         break;
       case 'permissions.update':
@@ -305,6 +335,27 @@ class CompanionBootComponent implements BootComponent, BackendStateProvider {
         return;
     }
     if (!_updates.isClosed) _updates.add(currentUpdate);
+  }
+
+  static Map<String, VolumeLevel> _volumeLevels(
+    Object? value,
+    Map<String, VolumeLevel> fallback,
+  ) {
+    if (value is! Map) return fallback;
+    final levels = <String, VolumeLevel>{};
+    for (final entry in value.entries) {
+      final level = entry.value;
+      if (entry.key is! String || level is! Map) continue;
+      final current = level['current'];
+      final maximum = level['maximum'];
+      if (current is int && maximum is int && maximum > 0) {
+        levels[entry.key as String] = VolumeLevel(
+          current: current.clamp(0, maximum),
+          maximum: maximum,
+        );
+      }
+    }
+    return levels.isEmpty ? fallback : Map.unmodifiable(levels);
   }
 
   static NotificationItem? _notificationFrom(Map<String, Object?> data) {
@@ -437,7 +488,10 @@ class AgentClipboardBootComponent
       _publish();
       return;
     }
-    await _refresh();
+    // Capability negotiation must not read personal clipboard content. The
+    // desktop UI explicitly opts in through setSyncEnabled(true).
+    _clipboard = const ClipboardState(syncEnabled: false);
+    _publish();
     _pollTimer = Timer.periodic(pollInterval, (_) {
       if (_clipboard.syncEnabled) unawaited(_refresh());
     });
