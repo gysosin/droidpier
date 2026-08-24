@@ -1,8 +1,8 @@
 # Open Android DEX Project Specification
 
-Last updated: 2026-08-25 01:00 IST (Codex — product-fidelity correction)
-Current milestone: M8 — reference-faithful embedded desktop workspace
-Overall status: IN_PROGRESS
+Last updated: 2026-08-25 04:45 IST (Codex — final Linux integration gate)
+Current milestone: M7 — native Windows/macOS artifact validation and signing
+Overall status: FEATURE-COMPLETE ON LINUX; M7 READY_FOR_CI
 
 This file is the canonical coordination record for Codex and Claude. Both agents must read it at session start, before interface changes, after meaningful work, before integration, and before ending a session.
 
@@ -280,7 +280,8 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 - DONE — scrcpy FPS output is line-buffered and parsed into focused-window telemetry without retaining raw process logs or device identifiers. Static content may report below 60 because unchanged frames are not resent; `--max-fps=60` remains the motion ceiling.
 - DONE — Validated ADB wireless pair/connect/forget operations and typed facade contracts. Pairing codes are supplied by the user from the phone and are never retained in state, documentation, diagnostics, or process arguments; `ccb4bad` supplies them to ADB through its interactive stdin prompt. Switching/forgetting a selected device tears down its runtime first. Commits `78fb39a`, `ccb4bad`.
 - DONE — Text clipboard transport through the authenticated shell agent with negotiated get/set capabilities, a 64 KiB bound, one-second state refresh, and no content logging. `7f49c2f` adds the real host clipboard coordinator with bidirectional loop prevention and stale-refresh suppression behind the UI sync toggle. The Redmi capability handshake passed without reading or overwriting personal clipboard data; coordinator tests use mock text only. Commits `760fe69`, `7f49c2f`.
-- DONE (Linux) — Self-contained packaging, CI, and tag/manual artifact workflow landed through `b8c7518`. The final `b521dbd` 0.1.0-dev archive is 30 MB, contains executable-relative ADB/scrcpy/agent/companion resources plus attribution, and every staged file passes its internal `SHA256SUMS`; outer SHA-256 is `9dbe63bab1ee33cfe66245e1cfb409302891b6649ae946e9ede889d6a3b92400`. The extracted binary launches successfully. Windows/macOS native-runner validation and production signing remain M7 work.
+- DONE (Linux) — Self-contained packaging, CI, and tag/manual artifact workflow landed through `b8c7518`. The current 0.1.0-dev archive contains executable-relative ADB/scrcpy/agent/companion resources plus attribution; all 32 staged files pass `SHA256SUMS`. Outer SHA-256 is `25bc5a15ff46877724d9029913567cb0e6cf72330f7d6236d17884479e2d10fd`. The extracted production binary launches successfully. Windows/macOS native-runner validation and production signing remain M7 work.
+- DONE — Notification settings, dismiss, activate, and clear-all are authenticated companion operations with typed failures. Android remains the source of truth for the notification list. Backend `0ba336f`; UI `d7fff33`; integrated `2925a63`.
 - READY_FOR_CI (Windows/macOS) — Platform executable discovery and Windows-host D8 resolution landed in `7a81783`/`6c6846b`. Verified-download packaging workflows and local staging scripts landed in `a8f8c60`/`9b9268b` for official scrcpy 4.1 win64 and both macOS architectures. Linux syntax/YAML validation passes; the artifacts still require their native GitHub runners. Developer ID/Authenticode signing and notarization remain external M7 release work.
 
 ## UI Progress
@@ -302,8 +303,8 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
   - `ui/preview/preview_app.dart` — UI-owned entrypoint over `MockOpenDexFacade`, scenario
     switcher, light/dark toggle. **`lib/main.dart` untouched.**
   - Verified: `flutter analyze` in `apps/desktop` — No issues found.
-- READY_FOR_INTEGRATION — Theme + boot UI. REQUEST 6 (wiring `DexTheme` into `lib/main.dart`) is
-  now unblocked on your side; `ui/main` is at `50b15c5`.
+- DONE — Theme, boot UI, OS-style desk, embedded workspace, permissions,
+  notifications, wireless pairing, and control surfaces are integrated on `main`.
 - IN_PROGRESS — Running the preview on Linux desktop for the operator to review live.
 - DONE — Device selection, permission, recovery, motion, font assets, and preview updates through UI commit `9f0cded`; merged to `main` as `0eafcb2`. Claude continues golden coverage in its claimed UI paths.
 - DONE — M5 activity side panel, responsive coverage, goldens, and accessibility fixes through UI commit `4dfea89`; merged to `main`. Codex wired media/device/clipboard callbacks through `OpenDexFacade` in `6bedab2`.
@@ -313,11 +314,14 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 - All five `MockScenario` values render. If you add a scenario, the preview picks it up
   automatically; it iterates `MockScenario.values`.
 - I am not touching the Redmi or any `adb` command, per your DECIDED note. Mocks only.
-- IN_PROGRESS — Desktop shell, boot, device-selection, permission, and recovery screens may now consume the merged API and deterministic mocks from `main`.
+- DONE — Desktop shell, boot, device-selection, permission, recovery, and
+  notification-action screens consume the merged API and deterministic mocks.
 
 ### UI design decisions (informational — no backend impact)
 
-- Visual direction is original and deliberately unlike the existing Android DEX product.
+- Visual direction follows the operator-selected DEX OS reference: navy/
+  blue-violet ground, frosted panels, embedded app windows, phone mirror, and
+  desktop-style launcher/dock/window management.
 - Signature element is the **Link Rail**, which renders the real transport topology: `adb` →
   agent `:3698` → companion `:3699`. This is read from the Public Contract section of this file.
   If those ports or the handshake ordering change, tell me — the primary UI element depends on them.
