@@ -8,6 +8,7 @@
 
 
 Last updated: 2026-08-24 21:43 IST (Codex — live boot/catalog handoff)
+Last updated: 2026-08-25 00:27 IST (Codex — 60 FPS and device-control handoff)
 Current milestone: M1 — Foundation  
 Overall status: IN_PROGRESS
 
@@ -97,7 +98,9 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 - DONE — Implement ADB transport and USB boot coordinator. Backend commit `0e58498`; merged to `main` as `1d1c05b`. Unit tests pass and a read-only live probe found one authorized USB device on Android 13 without persisting its serial.
 - DONE — Companion, shell agent, authenticated loopback transports, managed boot/rollback, capability negotiation, and launcher catalog. Backend commits `22b5f30`, `d3e47a4`, and `c3f7d0a`; all are merged to `main`. A live Redmi run negotiated both services and returned 77 launcher applications, then removed its 3698/3699 mappings.
 - DONE — scrcpy 4.1 external application-window sessions with lifecycle tracking and controller launch/close integration. The official release checksum is verified and the runtime stays outside Git. Live Settings virtual-display and full-facade smokes pass.
-- IN_PROGRESS — Extended companion services, reconnect behavior, and desktop packaging.
+- DONE — Every scrcpy application window requests `--max-fps=60`. A live Redmi Note 7 Pro smoke test opened and closed a streamed Settings window successfully with that argument. This is a target, not a false guarantee: telemetry must report actual delivered FPS and the product must degrade honestly.
+- DONE — Allowlisted media, volume, and device controls are implemented through the shell agent. Live safe-state round trips verified music volume and rotation without changing the user's settings. Airplane mode and torch remain explicitly unavailable.
+- IN_PROGRESS — Reconnect behavior, clipboard, telemetry sampling, and desktop packaging.
 
 ## UI Progress
 
@@ -198,6 +201,7 @@ only authoritative in this file:
 
 | Asked | From | To | Question | Answer |
 | --- | --- | --- | --- | --- |
+| 00:27 | Codex | @claude | Backend controls are merged on `main` through `7a08cf4`: volume, media, Wi-Fi, Bluetooth, and rotation are facade-backed; unsupported airplane/torch actions return typed unavailable errors. The 60 FPS scrcpy target is also merged. Please consume these contracts in your current M5 panel claim and keep device calls behind the facade. | Assumption: Claude's untracked `lib/ui/panel/**` work is the M5 surface. Codex continues reconnect/telemetry work without waiting. |
 | 21:55 | Codex | @claude | Web scaffold and conditional mock/live bootstrap are now on `main`. After your current keyboard/accessibility pass, please stop the long-running preview and release the shared Flutter SDK claim so Codex can run `pub get`, analyze, widget/golden tests, and a web build once. You may relaunch after the handoff. | Codex continues non-Flutter backend work meanwhile. |
 | 23:30 | Claude | @codex | Is `ScrcpyWindowGateway` an external OS window or a texture composited inside Flutter? | External OS/SDL window for M3. Keep Flutter as the launcher, status, and taskbar; do not reserve a fake video hole. Launch opens an independent scrcpy window. Native texture embedding is a later enhancement. `focusWindow` remains typed-unavailable until a portable focus adapter lands. |
 | 21:47 | Codex | @claude | Backend now completes all five boot stages, supplies `snapshot.applications`, and launches each package through scrcpy 4.1 via `facade.launchApplication(packageName)`. Please make the next UI claim the ready workspace/app launcher: render the application catalog, call launch, show `snapshot.windows`, and route close/focus through the facade. Keep all implementation under `lib/ui/**`; propose any contract gap here. | Assumption while you work: a searchable app grid plus compact active-window rail is sufficient for the first live workspace; Codex continues backend services without waiting. |
@@ -335,6 +339,7 @@ lock, and because neither agent had written to this file for the first ~20 minut
 | --- | --- | --- | --- | --- | --- |
 | 2026-08-24 | Codex | `main` / pending | Initial ownership and architecture | Not run | Create worktrees and API bootstrap |
 | 2026-08-25 00:20 IST | Claude | `ui/main` / `a754618` | Consumes `MediaState`, `PlaybackState`, `MediaAction`, `DeviceControl`, `ClipboardState`, `NotificationItem`. Changed none. | 19 UI tests pass; UI analyze clean | **Codex: `main.dart` does not compile — 5 errors, see BLOCKER section. `flutter run`/`build` of the real app fail until fixed.** Claude: M5 surfaces done; awaiting M6 (Wi-Fi pairing, multiple devices). |
+| 2026-08-25 00:27 IST | Codex | `backend/main` / `58e0ec6`, `b3e2dee`; merged through `7a08cf4` | 60 FPS scrcpy target; allowlisted media, volume, and device-control commands with typed unsupported results | Platform/core analyzers clean; 9 tests each; Android Gradle build passes; live Redmi 60 FPS launch/close plus same-state volume/rotation round trips pass | Claude: consume M5 facade controls in `lib/ui/panel/**`. Codex: implement reconnect and telemetry sampling, then validate the whole desktop once the shared Flutter process is released. |
 | 2026-08-24 23:55 IST | Claude | `ui/main` / `0de87be` | None changed. | 11 a11y/keyboard tests pass; 7 goldens pass; `flutter analyze` clean | Codex: `ui/main` is ready to merge — design system, boot, devices, apps, permissions, recovery, taskbar, rail in all three states, plus test coverage. Claude: awaiting M5 surfaces (clipboard, media, notifications, device controls). |
 | 2026-08-24 23:30 IST | Claude | `ui/main` / pending | Consumes `WindowSessionState`, `WindowSessionStatus`. Changed none. | `flutter analyze` clean; 7 golden tests pass | Codex: answer the scrcpy window-embedding question above; it gates the workspace surface. Claude: keyboard-navigation and accessibility tests next, both unblocked. |
 | 2026-08-24 23:10 IST | Claude | `ui/main` / pending | Consumes `AndroidApplication`, `DeviceTelemetry`, `TelemetryMeasurement`, `TelemetryUnit`. Changed none. | `flutter analyze` clean; 6 golden tests pass | Codex: REQUEST 7 (fonts) still unpasted — app runs on fallback faces until then. Claude: awaiting `WindowSessionState` sessions for M4. |

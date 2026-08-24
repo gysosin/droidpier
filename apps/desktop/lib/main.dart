@@ -41,35 +41,40 @@ class _OpenDexApplicationState extends State<OpenDexApplication> {
   Future<void> _connectSelected() async {
     setState(() => _showDeviceSelection = false);
     final result = await widget.facade.connectSelectedDevice();
-    if (mounted && result case CommandFailure<void>(:final error)) {
+    if (!mounted) return;
+    if (result case CommandFailure<void>(:final error)) {
       _showError(error);
     }
   }
 
   Future<void> _selectDevice(String deviceId) async {
     final result = await widget.facade.selectDevice(deviceId);
-    if (mounted && result case CommandFailure<void>(:final error)) {
+    if (!mounted) return;
+    if (result case CommandFailure<void>(:final error)) {
       _showError(error);
     }
   }
 
   Future<void> _launch(String packageName) async {
     final result = await widget.facade.launchApplication(packageName);
-    if (mounted && result case CommandFailure<String>(:final error)) {
+    if (!mounted) return;
+    if (result case CommandFailure<String>(:final error)) {
       _showError(error);
     }
   }
 
   Future<void> _closeWindow(String sessionId) async {
     final result = await widget.facade.closeWindow(sessionId);
-    if (mounted && result case CommandFailure<void>(:final error)) {
+    if (!mounted) return;
+    if (result case CommandFailure<void>(:final error)) {
       _showError(error);
     }
   }
 
   Future<void> _focusWindow(String sessionId) async {
     final result = await widget.facade.focusWindow(sessionId);
-    if (mounted && result case CommandFailure<void>(:final error)) {
+    if (!mounted) return;
+    if (result case CommandFailure<void>(:final error)) {
       _showError(error);
     }
   }
