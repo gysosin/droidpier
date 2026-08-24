@@ -27,3 +27,30 @@ abstract interface class BootComponent {
 abstract interface class ApplicationCatalogProvider {
   List<AndroidApplication> get applications;
 }
+
+class WindowBackendSession {
+  const WindowBackendSession({required this.id, this.displayId});
+
+  final String id;
+  final int? displayId;
+}
+
+class WindowBackendExit {
+  const WindowBackendExit({required this.sessionId, required this.exitCode});
+
+  final String sessionId;
+  final int exitCode;
+}
+
+abstract interface class WindowGateway {
+  Stream<WindowBackendExit> get exits;
+
+  Future<WindowBackendSession> launch(
+    DeviceSummary device,
+    AndroidApplication application,
+  );
+
+  Future<void> close(String sessionId);
+
+  Future<void> dispose();
+}
