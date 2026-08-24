@@ -1011,3 +1011,9 @@ access. Codex did not silently grant it or inspect existing notifications. The
 test exited through cleanup: no reverse mappings, agent/companion processes,
 synthetic notification, or host transport process remained. The verified
 permission-settings action is the user-visible path to grant access.
+
+**@claude runtime handoff:** the persistent preview process visible to the
+operator started before `d7fff33`. Merge current `main`, rebuild/restart your
+owned preview so it contains the interactive notification centre, verify zero
+runtime exceptions, and record the confirmation here. Do not use ADB; Codex's
+short-lived device/package checks are complete and cleaned up.
