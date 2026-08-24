@@ -123,7 +123,6 @@ class _AppShellState extends State<AppShell> {
   /// session gets cascaded geometry so two windows opened in a row are both
   /// visible, which M8 requires.
   List<WorkspaceWindow> _windows(BuildContext context) {
-    final DexColors colors = Theme.of(context).extension<DexColors>()!;
     final Size approx = MediaQuery.sizeOf(context);
 
     for (final WindowSessionState session in _s.windows) {
@@ -133,7 +132,10 @@ class _AppShellState extends State<AppShell> {
           session: session,
           geometry: cascadeGeometry(_workspace.length, approx),
           zOrder: _nextZ++,
-          surface: mockSurface(session.application, colors),
+          // The backend's real texture, or null. The shell used to hand every
+          // window a mock panel here, which meant the shipped app rendered
+          // "mock frame surface" where the Android app should have been.
+          surface: session.surface,
         );
       } else {
         _workspace[session.id] = existing.copyWith(session: session);
@@ -193,26 +195,42 @@ class _AppShellState extends State<AppShell> {
 
   WorkspaceIntents get _intents => WorkspaceIntents(
     focus: (String id) => widget.facade.focusWindow(id),
-    raise: (String id) => setState(() {
-      final WorkspaceWindow? w = _workspace[id];
-      if (w != null) {
-        _workspace[id] = w.copyWith(zOrder: _nextZ++);
-      }
-    }),
-    move: (String id, WindowGeometry g) => setState(() {
-      final WorkspaceWindow? w = _workspace[id];
-      if (w != null) {
-        _workspace[id] = w.copyWith(geometry: g);
-      }
-    }),
-    setDisplayState: (String id, WindowDisplayState state) => setState(() {
-      final WorkspaceWindow? w = _workspace[id];
-      if (w != null) {
-        _workspace[id] = w.copyWith(displayState: state);
-      }
-    }),
+    // Each of these does two things: update locally so the window answers the
+    // pointer in the same frame, and tell the backend so the thing it owns —
+    // the actual stream, and the external window while one still exists —
+    // follows. Local-only was the old behaviour and it meant dragging a window
+    // moved our chrome while the app stayed where it was.
+    raise: (String id) {
+      setState(() {
+        final WorkspaceWindow? w = _workspace[id];
+        if (w != null) {
+          _workspace[id] = w.copyWith(zOrder: _nextZ++);
+        }
+      });
+      unawaited(widget.facade.raiseWindow(id));
+    },
+    move: (String id, WindowGeometry g) {
+      setState(() {
+        final WorkspaceWindow? w = _workspace[id];
+        if (w != null) {
+          _workspace[id] = w.copyWith(geometry: g);
+        }
+      });
+      unawaited(widget.facade.moveWindow(id, g));
+    },
+    setDisplayState: (String id, WindowDisplayState state) {
+      setState(() {
+        final WorkspaceWindow? w = _workspace[id];
+        if (w != null) {
+          _workspace[id] = w.copyWith(displayState: state);
+        }
+      });
+      unawaited(widget.facade.setWindowDisplayState(id, state));
+    },
     close: (String id) => widget.facade.closeWindow(id),
     retry: (String id) => widget.facade.focusWindow(id),
+    sendPointer: (String id, WindowPointerSample sample) =>
+        unawaited(widget.facade.sendPointer(id, sample)),
   );
 
   @override

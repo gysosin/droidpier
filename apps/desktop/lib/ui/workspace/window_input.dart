@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
+import 'package:open_dex_api/open_dex_api.dart';
 
 /// How input reaches the Android app inside a window.
 ///
@@ -82,4 +83,41 @@ class ForwardInputToBackend implements WindowInput {
       },
     );
   }
+}
+
+
+/// Converts a Flutter pointer event into the backend's wire sample.
+///
+/// Kept out of the widget so it can be tested directly: getting the phase or
+/// the coordinate space wrong puts every touch in the wrong place on the
+/// phone, and that is not something a widget test would catch by eye.
+WindowPointerSample? windowPointerSample(
+  PointerEvent event,
+  Offset surfacePosition,
+) {
+  final WindowPointerPhase? phase = switch (event) {
+    PointerDownEvent() => WindowPointerPhase.down,
+    PointerMoveEvent() => WindowPointerPhase.move,
+    PointerUpEvent() => WindowPointerPhase.up,
+    PointerCancelEvent() => WindowPointerPhase.cancel,
+    PointerScrollEvent() => WindowPointerPhase.scroll,
+    // Hover and every other event the backend has no phase for is dropped
+    // rather than guessed at.
+    _ => null,
+  };
+  if (phase == null) return null;
+
+  final Offset scroll = event is PointerScrollEvent
+      ? event.scrollDelta
+      : Offset.zero;
+
+  return WindowPointerSample(
+    phase: phase,
+    x: surfacePosition.dx,
+    y: surfacePosition.dy,
+    pointerId: event.pointer,
+    buttons: event.buttons,
+    scrollDeltaX: scroll.dx,
+    scrollDeltaY: scroll.dy,
+  );
 }

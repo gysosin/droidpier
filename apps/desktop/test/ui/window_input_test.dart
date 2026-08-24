@@ -1,4 +1,6 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:open_dex_api/open_dex_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_android_dex/ui/workspace/window_input.dart';
 
@@ -8,6 +10,8 @@ import 'package:open_android_dex/ui/workspace/window_input.dart';
 /// Both strategies are exercised so whichever answer comes back is already
 /// covered, rather than the wrong one being discovered late.
 void main() {
+  group('pointer mapping', _mappingTests);
+
   testWidgets('the surface strategy passes the child straight through', (
     WidgetTester tester,
   ) async {
@@ -94,5 +98,47 @@ void main() {
     await tester.pump();
 
     expect(seen, isEmpty, reason: 'input belongs to the focused window only');
+  });
+}
+
+/// The pointer mapping is separated out because a wrong phase or a wrong
+/// coordinate space puts every touch in the wrong place on the phone, and no
+/// widget test would catch that by eye.
+void _mappingTests() {
+  test('each pointer phase maps to the backend phase', () {
+    const Offset at = Offset(120, 340);
+    WindowPointerSample? map(PointerEvent e) => windowPointerSample(e, at);
+
+    expect(map(const PointerDownEvent())?.phase, WindowPointerPhase.down);
+    expect(map(const PointerMoveEvent())?.phase, WindowPointerPhase.move);
+    expect(map(const PointerUpEvent())?.phase, WindowPointerPhase.up);
+    expect(map(const PointerCancelEvent())?.phase, WindowPointerPhase.cancel);
+    expect(map(const PointerScrollEvent())?.phase, WindowPointerPhase.scroll);
+  });
+
+  test('a hover is dropped rather than guessed at', () {
+    expect(
+      windowPointerSample(const PointerHoverEvent(), Offset.zero),
+      isNull,
+      reason: 'the backend has no phase for hover',
+    );
+  });
+
+  test('the sample carries surface coordinates, not widget ones', () {
+    final WindowPointerSample? s = windowPointerSample(
+      const PointerDownEvent(position: Offset(10, 10), pointer: 7),
+      const Offset(540, 960),
+    );
+    expect(s!.x, 540);
+    expect(s.y, 960);
+    expect(s.pointerId, 7);
+  });
+
+  test('scroll deltas survive the conversion', () {
+    final WindowPointerSample? s = windowPointerSample(
+      const PointerScrollEvent(scrollDelta: Offset(0, -53)),
+      Offset.zero,
+    );
+    expect(s!.scrollDeltaY, -53);
   });
 }

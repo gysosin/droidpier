@@ -19,7 +19,6 @@ class AppWindow extends StatelessWidget {
     required this.window,
     required this.intents,
     required this.workspaceSize,
-    this.input = const SurfaceConsumesInput(),
     this.onDragTo,
     this.onDragEnd,
     super.key,
@@ -28,13 +27,6 @@ class AppWindow extends StatelessWidget {
   final WorkspaceWindow window;
   final WorkspaceIntents intents;
   final Size workspaceSize;
-
-  /// How input reaches the Android app in this window.
-  ///
-  /// Defaults to the surface consuming its own input. Swap for
-  /// [ForwardInputToBackend] once the backend says it wants raw events — the
-  /// frame does not change either way, which is the point of the seam.
-  final WindowInput input;
 
   /// Reports the pointer during a title-bar drag, in workspace coordinates, so
   /// the workspace can preview a snap. The window itself deliberately does not
@@ -46,6 +38,7 @@ class AppWindow extends StatelessWidget {
   Widget build(BuildContext context) {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
     final DexGlass glass = DexGlass.of(context);
+    final WindowInput input = _inputFor(window, intents);
     final bool failed = window.session.status == WindowSessionStatus.failed;
 
     return Semantics(
@@ -313,21 +306,7 @@ class _Body extends StatelessWidget {
       case WindowSessionStatus.closed:
         return const SizedBox.shrink();
       case WindowSessionStatus.streaming:
-        final WindowSurface? surface = window.surface;
-        if (surface == null) {
-          return _Skeleton(colors: c, label: 'Waiting for frames…');
-        }
-        return ColoredBox(
-          color: const Color(0xFF000000),
-          child: FittedBox(
-            fit: BoxFit.contain,
-            child: SizedBox(
-              width: surface.pixelSize.width,
-              height: surface.pixelSize.height,
-              child: Builder(builder: surface.builder),
-            ),
-          ),
-        );
+        return _Surface(window: window, colors: c);
     }
     // Unreachable: the switch above is exhaustive over WindowSessionStatus.
     // ignore: dead_code
@@ -365,19 +344,13 @@ class _Dimmed extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final WindowSurface? surface = window.surface;
+    final bool hasFrames =
+        window.surface != null || window.previewBuilder != null;
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        if (surface != null)
-          FittedBox(
-            fit: BoxFit.contain,
-            child: SizedBox(
-              width: surface.pixelSize.width,
-              height: surface.pixelSize.height,
-              child: Builder(builder: surface.builder),
-            ),
-          )
+        if (hasFrames)
+          _Surface(window: window, colors: colors)
         else
           ColoredBox(color: colors.raised),
         ColoredBox(color: colors.bg.withValues(alpha: 0.62)),
@@ -397,15 +370,18 @@ class _Notice extends StatelessWidget {
     required this.colors,
     required this.title,
     required this.detail,
-    required this.action,
-    required this.onAction,
+    this.action,
+    this.onAction,
   });
 
   final DexColors colors;
   final String title;
   final String detail;
-  final String action;
-  final VoidCallback onAction;
+
+  /// Optional: some notices explain a state the person cannot act on, and a
+  /// button that does nothing is worse than no button.
+  final String? action;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -425,12 +401,99 @@ class _Notice extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: t.bodyMedium?.copyWith(color: colors.muted),
               ),
-              const SizedBox(height: DexSpace.md),
-              OutlinedButton(onPressed: onAction, child: Text(action)),
+              if (action != null) ...<Widget>[
+                const SizedBox(height: DexSpace.md),
+                OutlinedButton(onPressed: onAction, child: Text(action!)),
+              ],
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// The Android app's own pixels, inside our window.
+///
+/// This is the whole point of the product: until the backend produced a
+/// texture, launching an app opened an external scrcpy window that floated
+/// outside the desk and belonged to no one. [WindowSurface.textureId] is the
+/// handle the host registers for that window's video, and Flutter's [Texture]
+/// composites it into our tree like any other widget.
+class _Surface extends StatelessWidget {
+  const _Surface({required this.window, required this.colors});
+
+  final WorkspaceWindow window;
+  final DexColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final WindowSurface? surface = window.surface;
+    final WidgetBuilder? preview = window.previewBuilder;
+
+    if (surface == null && preview == null) {
+      // Streaming, but the host has not registered a texture for this window.
+      // Today that means the app really is running — in its own external
+      // window — and the embedded view is not available yet. Say so, rather
+      // than showing a blank rectangle the person has to interpret.
+      return _Notice(
+        colors: colors,
+        title: '${window.session.application.label} is running',
+        detail:
+            'Its screen is still opening in a separate window. Showing it '
+            'inside this one needs the video surface the desktop backend is '
+            'still wiring up.',
+      );
+    }
+
+    final Size pixels = surface != null
+        ? Size(
+            surface.pixelSize.width.toDouble(),
+            surface.pixelSize.height.toDouble(),
+          )
+        : const Size(1080, 1920);
+
+    return ColoredBox(
+      // Letterbox in black: a phone is taller than its window, and tinting the
+      // bars would make the app look like it has a coloured border.
+      color: const Color(0xFF000000),
+      child: FittedBox(
+        fit: BoxFit.contain,
+        child: SizedBox(
+          width: pixels.width,
+          height: pixels.height,
+          child: surface != null
+              ? Texture(textureId: surface.textureId)
+              : Builder(builder: preview!),
+        ),
+      ),
+    );
+  }
+}
+
+/// Picks how this window's input is handled.
+///
+/// With a live surface and a backend that accepts pointers, events are
+/// forwarded in surface pixels. Without either, the surface consumes its own
+/// input — which is also the correct behaviour for a placeholder, since there
+/// is nothing on the other end to send to.
+WindowInput _inputFor(WorkspaceWindow window, WorkspaceIntents intents) {
+  final WindowSurface? surface = window.surface;
+  final void Function(String, WindowPointerSample)? send = intents.sendPointer;
+  if (surface == null || send == null) {
+    return const SurfaceConsumesInput();
+  }
+  return ForwardInputToBackend(
+    surfacePixelSize: Size(
+      surface.pixelSize.width.toDouble(),
+      surface.pixelSize.height.toDouble(),
+    ),
+    onPointer: (PointerEvent event, Offset surfacePosition) {
+      final WindowPointerSample? sample = windowPointerSample(
+        event,
+        surfacePosition,
+      );
+      if (sample != null) send(window.id, sample);
+    },
+  );
 }

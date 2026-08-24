@@ -1,33 +1,27 @@
 import 'package:flutter/widgets.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
-/// Window state the workspace needs and `open_dex_api` does not carry yet.
+/// Workspace view models.
 ///
-/// These mirror the request filed in `docs/PROJECT_SPEC.md` under "M8 CONTRACT
-/// REQUEST". They live here **only** until the backend publishes the real
-/// types; when it does, delete this file and change the imports. Nothing else
-/// should depend on these being local.
+/// `WindowGeometry`, `WindowDisplayState` and `WindowSurface` are now published
+/// by `open_dex_api` and come straight from the backend — the local copies that
+/// stood in for them while the M8 contract was open are gone. What remains here
+/// is genuinely UI-side: the compositor's view of a window, the intents it
+/// sends, and where a dragged window snaps.
 ///
-/// The UI never mutates them. It sends intent through [WorkspaceIntents] and
-/// renders whatever comes back, so there is one source of truth even mid-drag.
-@immutable
-class WindowGeometry {
-  const WindowGeometry({
-    required this.x,
-    required this.y,
-    required this.width,
-    required this.height,
-  });
+/// The UI never mutates window state. It sends intent through
+/// [WorkspaceIntents] and renders whatever comes back, so there is one source
+/// of truth even mid-drag.
 
-  final double x;
-  final double y;
-  final double width;
-  final double height;
+/// Geometry helpers the UI needs and the wire format has no reason to carry.
+extension WorkspaceGeometry on WindowGeometry {
+  Rect get rect => Rect.fromLTWH(x, y, width, height);
 
   /// Below this an Android app is unusable and the frame chrome dominates.
-  static const Size minimum = Size(240, 180);
-
-  Rect get rect => Rect.fromLTWH(x, y, width, height);
+  static const Size minimum = Size(
+    WindowGeometry.minimumWidth,
+    WindowGeometry.minimumHeight,
+  );
 
   WindowGeometry copyWith({
     double? x,
@@ -52,34 +46,6 @@ class WindowGeometry {
       y: y.clamp(0, workspace.height - titleBar),
     );
   }
-
-  @override
-  bool operator ==(Object other) =>
-      other is WindowGeometry &&
-      other.x == x &&
-      other.y == y &&
-      other.width == width &&
-      other.height == height;
-
-  @override
-  int get hashCode => Object.hash(x, y, width, height);
-}
-
-enum WindowDisplayState { normal, minimised, maximised }
-
-/// An opaque handle to the frames a window is producing.
-///
-/// A Flutter `Texture` is the obvious Linux implementation, but the workspace
-/// deliberately does not assume that: [builder] lets the backend hand back
-/// whatever renders, and lets tests hand back a painted placeholder.
-@immutable
-class WindowSurface {
-  const WindowSurface({required this.builder, required this.pixelSize});
-
-  final WidgetBuilder builder;
-
-  /// The real frame size, for aspect-ratio and scaling decisions.
-  final Size pixelSize;
 }
 
 /// One composited window.
@@ -91,6 +57,7 @@ class WorkspaceWindow {
     required this.zOrder,
     this.displayState = WindowDisplayState.normal,
     this.surface,
+    this.previewBuilder,
     this.framesPerSecond,
   });
 
@@ -103,10 +70,15 @@ class WorkspaceWindow {
 
   final WindowDisplayState displayState;
 
-  /// Null while the backend has not produced frames yet. The frame renders a
-  /// skeleton in that case, never an empty rectangle — an empty rectangle
-  /// reads as a broken app.
+  /// The backend's video texture for this window. Null while it has not
+  /// produced frames yet; the frame renders a skeleton in that case, never an
+  /// empty rectangle — an empty rectangle reads as a broken app.
   final WindowSurface? surface;
+
+  /// Paints in place of [surface]. Tests and goldens only: a texture id has
+  /// nothing behind it outside a running host, so a widget test that wanted to
+  /// assert on a streaming window could not render one.
+  final WidgetBuilder? previewBuilder;
 
   /// Delivered frames per second for this window, when the backend reports it.
   final double? framesPerSecond;
@@ -121,6 +93,7 @@ class WorkspaceWindow {
     int? zOrder,
     WindowDisplayState? displayState,
     WindowSurface? surface,
+    WidgetBuilder? previewBuilder,
     double? framesPerSecond,
   }) {
     return WorkspaceWindow(
@@ -129,6 +102,7 @@ class WorkspaceWindow {
       zOrder: zOrder ?? this.zOrder,
       displayState: displayState ?? this.displayState,
       surface: surface ?? this.surface,
+      previewBuilder: previewBuilder ?? this.previewBuilder,
       framesPerSecond: framesPerSecond ?? this.framesPerSecond,
     );
   }
@@ -146,6 +120,7 @@ class WorkspaceIntents {
     required this.setDisplayState,
     required this.close,
     required this.retry,
+    this.sendPointer,
   });
 
   final ValueChanged<String> focus;
@@ -154,6 +129,10 @@ class WorkspaceIntents {
   final void Function(String id, WindowDisplayState state) setDisplayState;
   final ValueChanged<String> close;
   final ValueChanged<String> retry;
+
+  /// Raw pointer input for the embedded surface, in surface pixels. Null while
+  /// no backend is wired, in which case the surface consumes its own input.
+  final void Function(String id, WindowPointerSample sample)? sendPointer;
 }
 
 /// Where a window lands when dragged to an edge.

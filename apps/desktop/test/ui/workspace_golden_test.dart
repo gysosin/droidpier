@@ -78,7 +78,9 @@ void main() {
       ),
       geometry: g,
       zOrder: z,
-      surface: withSurface ? mockSurface(app(label), DexColors.dark) : null,
+      previewBuilder: withSurface
+          ? mockSurface(app(label), DexColors.dark)
+          : null,
       framesPerSecond: withSurface ? 60 : null,
     );
 

@@ -216,11 +216,11 @@ class _Positioned extends StatelessWidget {
     void resize({double dx = 0, double dy = 0, double dw = 0, double dh = 0}) {
       final WindowGeometry g = window.geometry;
       final double width = (g.width + dw).clamp(
-        WindowGeometry.minimum.width,
+        WorkspaceGeometry.minimum.width,
         double.infinity,
       );
       final double height = (g.height + dh).clamp(
-        WindowGeometry.minimum.height,
+        WorkspaceGeometry.minimum.height,
         double.infinity,
       );
       // Only move the origin by as much as the size actually changed, or a
@@ -318,11 +318,11 @@ class _Positioned extends StatelessWidget {
 WindowGeometry cascadeGeometry(int index, Size workspace) {
   const double step = 34;
   final double width = (workspace.width * 0.52).clamp(
-    WindowGeometry.minimum.width,
+    WorkspaceGeometry.minimum.width,
     900,
   );
   final double height = (workspace.height * 0.62).clamp(
-    WindowGeometry.minimum.height,
+    WorkspaceGeometry.minimum.height,
     720,
   );
   final double offset = step * (index % 6);
@@ -334,40 +334,39 @@ WindowGeometry cascadeGeometry(int index, Size workspace) {
   ).clampedTo(workspace);
 }
 
-/// A stand-in for real frames until the backend publishes a surface.
+/// A stand-in for real frames, for tests and goldens.
 ///
-/// Deliberately obvious — a labelled panel, not a fake screenshot — so nobody
-/// mistakes a mock for a working stream while reviewing.
-WindowSurface mockSurface(AndroidApplication app, DexColors colors) {
-  return WindowSurface(
-    pixelSize: const Size(1080, 1920),
-    builder: (BuildContext context) => ColoredBox(
-      color: colors.raised,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              app.label,
-              style: TextStyle(
-                fontFamily: DexType.display,
-                fontFamilyFallback: DexType.displayFallback,
-                fontSize: 96,
-                color: colors.muted,
-              ),
+/// A real window now carries a `WindowSurface` with a texture id, and a texture
+/// id paints nothing outside a running host — so widget tests still need
+/// something that renders. Deliberately obvious — a labelled panel, not a fake
+/// screenshot — so nobody mistakes a mock for a working stream while reviewing.
+WidgetBuilder mockSurface(AndroidApplication app, DexColors colors) {
+  return (BuildContext context) => ColoredBox(
+    color: colors.raised,
+    child: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            app.label,
+            style: TextStyle(
+              fontFamily: DexType.display,
+              fontFamilyFallback: DexType.displayFallback,
+              fontSize: 96,
+              color: colors.muted,
             ),
-            const SizedBox(height: DexSpace.lg),
-            Text(
-              'mock frame surface',
-              style: TextStyle(
-                fontFamily: DexType.data,
-                fontFamilyFallback: DexType.dataFallback,
-                fontSize: 48,
-                color: colors.muted.withValues(alpha: 0.6),
-              ),
+          ),
+          const SizedBox(height: DexSpace.lg),
+          Text(
+            'mock frame surface',
+            style: TextStyle(
+              fontFamily: DexType.data,
+              fontFamilyFallback: DexType.dataFallback,
+              fontSize: 48,
+              color: colors.muted.withValues(alpha: 0.6),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     ),
   );

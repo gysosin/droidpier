@@ -184,9 +184,20 @@ void main() {
     WidgetTester tester,
   ) async {
     await pump(tester, <WorkspaceWindow>[win('Maps', z: 1)]);
-    // Surface is null here: it must say it is waiting rather than render an
-    // empty rectangle, which reads as a broken app.
-    expect(find.text('Waiting for frames…'), findsOneWidget);
+    // Surface is null here. The window must explain that the app is running
+    // and its screen is elsewhere, rather than render an empty rectangle —
+    // an empty rectangle reads as a broken app.
+    expect(find.text('Maps is running'), findsOneWidget);
+    expect(
+      find.textContaining('separate window'),
+      findsOneWidget,
+      reason: 'the person needs to know where their app actually is',
+    );
+    expect(
+      find.byType(OutlinedButton),
+      findsNothing,
+      reason: 'there is nothing for them to do here, so offer no button',
+    );
   });
 
   testWidgets('a failed window explains itself and offers a retry', (
@@ -306,8 +317,16 @@ void main() {
     expect(a.rect == b.rect, isFalse, reason: 'both must be visible');
   });
 
-  test('a mock surface is obviously a mock', () {
-    final WindowSurface s = mockSurface(app('Maps'), DexColors.dark);
-    expect(s.pixelSize.width, greaterThan(0));
+  testWidgets('a mock surface is obviously a mock', (WidgetTester t) async {
+    // It is a builder now, not a value with a size, so the only honest
+    // assertion is what it renders — and what it must render is a label that
+    // stops anyone mistaking it for a live stream.
+    await t.pumpWidget(
+      MaterialApp(
+        theme: DexTheme.dark(),
+        home: Builder(builder: mockSurface(app('Maps'), DexColors.dark)),
+      ),
+    );
+    expect(find.text('mock frame surface'), findsOneWidget);
   });
 }
