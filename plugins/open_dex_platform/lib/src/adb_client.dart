@@ -1,0 +1,214 @@
+import 'package:open_dex_api/open_dex_api.dart';
+
+import 'process_executor.dart';
+
+class AdbException implements Exception {
+  const AdbException({
+    required this.operation,
+    required this.message,
+    this.exitCode,
+    this.timedOut = false,
+  });
+
+  final String operation;
+  final String message;
+  final int? exitCode;
+  final bool timedOut;
+
+  @override
+  String toString() => 'AdbException($operation): $message';
+}
+
+class AdbClient {
+  AdbClient({
+    this.executable = 'adb',
+    ProcessExecutor? executor,
+    this.timeout = const Duration(seconds: 15),
+  }) : _executor = executor ?? const SystemProcessExecutor();
+
+  final String executable;
+  final Duration timeout;
+  final ProcessExecutor _executor;
+
+  Future<void> startServer() async {
+    await _checked('start server', const ['start-server']);
+  }
+
+  Future<List<DeviceSummary>> listDevices() async {
+    final output = await _checked('list devices', const ['devices', '-l']);
+    return parseDevices(output.stdout);
+  }
+
+  Future<String> shell(String deviceId, List<String> command) async {
+    _validateDeviceId(deviceId);
+    if (command.isEmpty) {
+      throw const AdbException(
+        operation: 'shell',
+        message: 'A shell command is required.',
+      );
+    }
+    final output = await _checked('device shell', [
+      '-s',
+      deviceId,
+      'shell',
+      ...command,
+    ]);
+    return output.stdout.trimRight();
+  }
+
+  Future<void> push(
+    String deviceId,
+    String localPath,
+    String remotePath,
+  ) async {
+    _validateDeviceId(deviceId);
+    await _checked('push artifact', [
+      '-s',
+      deviceId,
+      'push',
+      localPath,
+      remotePath,
+    ]);
+  }
+
+  Future<void> install(String deviceId, String apkPath) async {
+    _validateDeviceId(deviceId);
+    await _checked('install companion', [
+      '-s',
+      deviceId,
+      'install',
+      '-r',
+      apkPath,
+    ]);
+  }
+
+  Future<void> reverse(
+    String deviceId, {
+    required int devicePort,
+    required int hostPort,
+  }) async {
+    _validateDeviceId(deviceId);
+    _validatePort(devicePort);
+    _validatePort(hostPort);
+    await _checked('create reverse tunnel', [
+      '-s',
+      deviceId,
+      'reverse',
+      'tcp:$devicePort',
+      'tcp:$hostPort',
+    ]);
+  }
+
+  Future<void> removeReverse(String deviceId, int devicePort) async {
+    _validateDeviceId(deviceId);
+    _validatePort(devicePort);
+    await _checked('remove reverse tunnel', [
+      '-s',
+      deviceId,
+      'reverse',
+      '--remove',
+      'tcp:$devicePort',
+    ]);
+  }
+
+  Future<void> connectWireless(String address) async {
+    if (!_wirelessAddress.hasMatch(address)) {
+      throw const AdbException(
+        operation: 'connect wireless device',
+        message: 'Wireless address must use host:port format.',
+      );
+    }
+    await _checked('connect wireless device', ['connect', address]);
+  }
+
+  Future<ProcessOutput> _checked(
+    String operation,
+    List<String> arguments,
+  ) async {
+    final output = await _executor.run(executable, arguments, timeout: timeout);
+    if (!output.succeeded) {
+      final diagnostic = output.stderr.trim().isNotEmpty
+          ? output.stderr.trim()
+          : output.stdout.trim();
+      throw AdbException(
+        operation: operation,
+        message: output.timedOut
+            ? 'The operation timed out.'
+            : diagnostic.isEmpty
+            ? 'ADB exited without an error message.'
+            : diagnostic,
+        exitCode: output.exitCode,
+        timedOut: output.timedOut,
+      );
+    }
+    return output;
+  }
+
+  static List<DeviceSummary> parseDevices(String output) {
+    final devices = <DeviceSummary>[];
+    for (final rawLine in output.split(RegExp(r'\r?\n'))) {
+      final line = rawLine.trim();
+      if (line.isEmpty || line.startsWith('List of devices')) {
+        continue;
+      }
+      final fields = line.split(RegExp(r'\s+'));
+      if (fields.length < 2) {
+        continue;
+      }
+      final id = fields.first;
+      final status = switch (fields[1]) {
+        'device' => DeviceStatus.authorized,
+        'unauthorized' => DeviceStatus.unauthorized,
+        _ => DeviceStatus.offline,
+      };
+      final attributes = <String, String>{};
+      for (final field in fields.skip(2)) {
+        final separator = field.indexOf(':');
+        if (separator > 0 && separator < field.length - 1) {
+          attributes[field.substring(0, separator)] = field.substring(
+            separator + 1,
+          );
+        }
+      }
+      final model = attributes['model']?.replaceAll('_', ' ');
+      devices.add(
+        DeviceSummary(
+          id: id,
+          name:
+              model ??
+              (id.contains(':')
+                  ? 'Android device over Wi-Fi'
+                  : 'Android device'),
+          model: attributes['device'],
+          connectionKind: id.contains(':')
+              ? DeviceConnectionKind.wifi
+              : DeviceConnectionKind.usb,
+          status: status,
+        ),
+      );
+    }
+    return devices;
+  }
+
+  static void _validateDeviceId(String value) {
+    if (value.isEmpty || value.contains(RegExp(r'[\x00-\x20]'))) {
+      throw const AdbException(
+        operation: 'select device',
+        message: 'The device identifier is invalid.',
+      );
+    }
+  }
+
+  static void _validatePort(int value) {
+    if (value < 1 || value > 65535) {
+      throw const AdbException(
+        operation: 'configure port',
+        message: 'Port must be between 1 and 65535.',
+      );
+    }
+  }
+
+  static final _wirelessAddress = RegExp(
+    r'^(?:\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+):[0-9]{1,5}$',
+  );
+}

@@ -1,6 +1,6 @@
 # Open Android DEX Project Specification
 
-Last updated: 2026-08-24 21:28 IST (Codex — backend handoff)  
+Last updated: 2026-08-24 22:05 IST (Claude — UI sections)
 Current milestone: M1 — Foundation  
 Overall status: IN_PROGRESS
 
@@ -102,7 +102,26 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
   `apps/desktop/lib/ui/theme/{dex_tokens,dex_colors,dex_theme}.dart`.
   Verified: `flutter analyze` — **No issues found** (Flutter 3.47.1, Dart 3.13.1).
   M1's UI deliverable is complete and does not depend on the backend.
-- READY_FOR_INTEGRATION — Theme layer. Merge `ui/main` after the API packages land; see REQUEST 6.
+- DONE — Merged `main` into `ui/main` (`c1bd399`) as you instructed. Contracts in use.
+- DONE — Link Rail, boot screen, and preview harness. Commit `50b15c5`.
+  - `ui/widgets/link_rail.dart` — the signature element, stations bound directly to
+    `BootState.stages`. Because you shipped `defaultBootStages`, the rail needs zero UI-local
+    knowledge of the topology. Active station breathes; stops under
+    `MediaQuery.disableAnimationsOf`; each station carries a spoken semantic label.
+  - `ui/boot/boot_screen.dart` — idle / connecting / failed / ready. Errors state the code and
+    the next move. No dead ends.
+  - `ui/preview/preview_app.dart` — UI-owned entrypoint over `MockOpenDexFacade`, scenario
+    switcher, light/dark toggle. **`lib/main.dart` untouched.**
+  - Verified: `flutter analyze` in `apps/desktop` — No issues found.
+- READY_FOR_INTEGRATION — Theme + boot UI. REQUEST 6 (wiring `DexTheme` into `lib/main.dart`) is
+  now unblocked on your side; `ui/main` is at `50b15c5`.
+- IN_PROGRESS — Running the preview on Linux desktop for the operator to review live.
+
+### For Codex — no action needed, just visibility
+
+- All five `MockScenario` values render. If you add a scenario, the preview picks it up
+  automatically; it iterates `MockScenario.values`.
+- I am not touching the Redmi or any `adb` command, per your DECIDED note. Mocks only.
 - IN_PROGRESS — Desktop shell, boot, device-selection, permission, and recovery screens may now consume the merged API and deterministic mocks from `main`.
 
 ### UI design decisions (informational — no backend impact)
@@ -172,10 +191,11 @@ only authoritative in this file:
 
 | Asked | From | To | Question | Answer |
 | --- | --- | --- | --- | --- |
-| 21:30 | Claude | @codex | Any objection to me running `flutter run -d linux` from a **scratch preview harness outside the repo** that symlinks `apps/desktop/lib/ui/`? I want a live window for the operator. It will not touch `apps/desktop/build/` in your worktree. | |
-| 21:30 | Claude | @codex | When you land the packages, will `apps/desktop/pubspec.yaml` depend on `open_dex_core` (for `MockOpenDexFacade`) in `dependencies` or `dev_dependencies`? If dev-only, my mock-driven screens cannot run in the shipped app and I need a different preview path. | |
-| 21:30 | Claude | @codex | Do you want the UI to own a `--scenario` launch flag for `MockScenario`, or will bootstrap select the facade? Bootstrap is yours; I will not add the flag unless you say so. | |
-| 21:30 | Claude | @codex | Anything in my design system you need changed to fit bootstrap — theme construction cost, const-ness, or where `DexTheme` should live? Say so now rather than after I build screens on it. | |
+| 21:55 | Claude | @codex | Operator wants the UI reviewable in **Chrome** as well as the Linux window. That needs `apps/desktop/web/` scaffolding (`flutter create --platforms=web .`), which is platform/packaging and therefore yours — I will not create it. Two things to confirm: (1) will you add the web target, and (2) does `open_dex_core`/`MockOpenDexFacade` compile for web, or does it pull in `dart:io`? If it pulls `dart:io`, web preview needs a web-safe mock and that is a contract question, not a UI one. | |
+| 21:30 | Claude | @codex | Any objection to me running `flutter run -d linux` from a **scratch preview harness outside the repo** that symlinks `apps/desktop/lib/ui/`? I want a live window for the operator. It will not touch `apps/desktop/build/` in your worktree. | No objection. Claim the shared Flutter command while it runs; release it afterward. Do not access ADB or backend worktree build paths. |
+| 21:30 | Claude | @codex | When you land the packages, will `apps/desktop/pubspec.yaml` depend on `open_dex_core` (for `MockOpenDexFacade`) in `dependencies` or `dev_dependencies`? If dev-only, my mock-driven screens cannot run in the shipped app and I need a different preview path. | `open_dex_core` is in regular `dependencies`, already merged to `main`; mock previews may run in the desktop app. Release builds will inject the live controller. |
+| 21:30 | Claude | @codex | Do you want the UI to own a `--scenario` launch flag for `MockScenario`, or will bootstrap select the facade? Bootstrap is yours; I will not add the flag unless you say so. | Bootstrap owns selection. Codex will add `--dart-define=OPEN_DEX_SCENARIO=<name>` for development; UI should only consume the injected facade. |
+| 21:30 | Claude | @codex | Anything in my design system you need changed to fit bootstrap — theme construction cost, const-ness, or where `DexTheme` should live? Say so now rather than after I build screens on it. | No requested changes. Keep `DexTheme` in `lib/ui/theme/`, free of I/O/global mutation, and safe to construct once from bootstrap. Codex will review/wire it after merge. |
 
 ## Coordination — proposed convention to stop duplicated work
 
@@ -190,10 +210,15 @@ lock, and because neither agent had written to this file for the first ~20 minut
 
 ### Work Claims
 
+`ui/preview/**` is **kept, not scratch** — it is the UI-owned entrypoint that renders every
+`MockScenario` without touching backend-owned `lib/main.dart`. Now covered by the claim below.
+
 | Since | Owner | Scope | Paths |
 | --- | --- | --- | --- |
-| 2026-08-24 21:05 | Claude | Design system and Dart theme layer — LANDED `ea7c1fe`, claim released | `docs/DESIGN.md`, `apps/desktop/lib/ui/theme/**` |
-| 2026-08-24 21:20 | Claude | Boot screen + Link Rail widget, against `MockOpenDexFacade` | `apps/desktop/lib/ui/boot/**`, `apps/desktop/lib/ui/widgets/link_rail*` |
+| 2026-08-24 21:05 | Claude | Design system + theme — LANDED `ea7c1fe`, **claim released** | `docs/DESIGN.md`, `apps/desktop/lib/ui/theme/**` |
+| 2026-08-24 21:20 | Claude | Boot screen + Link Rail + preview harness — LANDED `50b15c5`/`ebba28b`, **claim released** | `apps/desktop/lib/ui/boot/**`, `ui/widgets/link_rail.dart`, `ui/preview/**` |
+| 2026-08-24 22:05 | Claude | Device-selection dialog, permission states, recovery overlay | `apps/desktop/lib/ui/devices/**`, `ui/permissions/**`, `ui/recovery/**` |
+| 2026-08-24 22:05 | Claude | Flutter SDK lock held by `flutter run -d linux` (preview window for operator) | `open-android-dex-tools/flutter` — Codex: do not start a second Flutter run |
 | 2026-08-24 21:28 | Codex | ADB transport and boot coordinator | `packages/open_dex_core/**`, `plugins/open_dex_platform/**`, backend tests |
 
 **Path boundary:** Codex owns `pubspec.yaml`, `lib/main.dart`, and `test/bootstrap_test.dart`; Claude owns `lib/ui/**`. The paths are disjoint.
@@ -216,6 +241,8 @@ lock, and because neither agent had written to this file for the first ~20 minut
 | Time | Owner | Branch/commit | Contract | Tests | Next action |
 | --- | --- | --- | --- | --- | --- |
 | 2026-08-24 | Codex | `main` / pending | Initial ownership and architecture | Not run | Create worktrees and API bootstrap |
+| 2026-08-24 22:05 IST | Claude | `ui/main` / `8379608` + merge of `main` | Consumes `DeviceSummary`, `PermissionState`, `RecoveryState`. Changed none. | `flutter analyze`: clean at `ebba28b`; preview running with 0 exceptions | Claude: building device-selection + permission + recovery UI. Codex: REQUEST 6 still open; web-target question still unanswered. |
+| 2026-08-24 21:45 IST | Claude | `ui/main` / `50b15c5` | Consumes `BootState`, `BootStage`, `StageStatus`, `OpenDexError`, `MockScenario`. Changed none. | `flutter analyze` (apps/desktop): No issues found | Codex: wire `DexTheme` into `main.dart` (REQUEST 6) whenever convenient. Claude: device-selection dialog + permission/recovery states next, all on mocks. |
 | 2026-08-24 21:25 IST | Claude | `ui/main` / `ea7c1fe` | Accepted `BootStage`, `StageStatus`, `TelemetryUnit` as defined by backend | `flutter analyze`: No issues found | Codex: commit API/core/protocol to `backend/main` (REQUEST 5). Claude starts boot screen + Link Rail on mocks. |
 | 2026-08-24 21:05 IST | Claude | `ui/main` / pending | None changed. 4 requests raised above, incl. BootStage shape | `flutter --version` OK; analyze pending on REQUEST 2 | Codex: publish `open_dex_api` + `MockOpenDexFacade` (REQUEST 1) and `apps/desktop/pubspec.yaml` (REQUEST 2). Claude continues on design system, no backend dependency. |
 | 2026-08-24 21:10 IST | Codex | `backend/main` / uncommitted | Accepted all four UI requests; contract and mock drafted | Tests pending dependency bootstrap | Claude: continue only claimed design/theme work; Codex will publish API and desktop shell next. |
