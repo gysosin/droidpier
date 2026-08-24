@@ -69,238 +69,248 @@ Widget _harness(Widget child, ThemeData theme) => MaterialApp(
 void main() {
   setUpAll(_loadFonts);
 
-  testWidgets('app drawer with the live trace, dark', (
-    WidgetTester tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(1100, 780));
-    const List<String> labels = <String>[
-      'Camera',
-      'Chrome',
-      'Files',
-      'Gallery',
-      'Gmail',
-      'Maps',
-      'Messages',
-      'Phone',
-      'Settings',
-      'Spotify',
-      'WhatsApp',
-      'YouTube',
-    ];
-    await tester.pumpWidget(
-      _harness(
-        Column(
-          children: <Widget>[
-            Expanded(
-              child: AppDrawer(
-                status: LoadStatus.ready,
-                applications: <AndroidApplication>[
-                  for (final String l in labels)
-                    AndroidApplication(
-                      packageName: 'com.example.${l.toLowerCase()}',
-                      label: l,
+  // Dual-mode is part of the design bar, not an afterthought: every surface is
+  // rendered in both themes so a contrast or hierarchy failure in light mode
+  // shows up here rather than in front of a user.
+  for (final (String mode, ThemeData theme) in <(String, ThemeData)>[
+    ('dark', DexTheme.dark()),
+    ('light', DexTheme.light()),
+  ]) {
+    testWidgets('app drawer with the live trace, $mode', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1100, 780));
+      const List<String> labels = <String>[
+        'Camera',
+        'Chrome',
+        'Files',
+        'Gallery',
+        'Gmail',
+        'Maps',
+        'Messages',
+        'Phone',
+        'Settings',
+        'Spotify',
+        'WhatsApp',
+        'YouTube',
+      ];
+      await tester.pumpWidget(
+        _harness(
+          Column(
+            children: <Widget>[
+              Expanded(
+                child: AppDrawer(
+                  status: LoadStatus.ready,
+                  applications: <AndroidApplication>[
+                    for (final String l in labels)
+                      AndroidApplication(
+                        packageName: 'com.example.${l.toLowerCase()}',
+                        label: l,
+                      ),
+                    const AndroidApplication(
+                      packageName: 'com.android.systemui',
+                      label: 'System UI',
+                      isSystemApp: true,
                     ),
-                  const AndroidApplication(
-                    packageName: 'com.android.systemui',
-                    label: 'System UI',
-                    isSystemApp: true,
+                  ],
+                  onLaunch: (_) {},
+                  onRefresh: () {},
+                ),
+              ),
+              const LinkRailTrace(
+                telemetry: DeviceTelemetry(
+                  linkLatency: TelemetryMeasurement(
+                    value: 24,
+                    unit: TelemetryUnit.milliseconds,
                   ),
-                ],
-                onLaunch: (_) {},
-                onRefresh: () {},
-              ),
-            ),
-            const LinkRailTrace(
-              telemetry: DeviceTelemetry(
-                linkLatency: TelemetryMeasurement(
-                  value: 24,
-                  unit: TelemetryUnit.milliseconds,
+                  throughput: TelemetryMeasurement(
+                    value: 1887436,
+                    unit: TelemetryUnit.bytesPerSecond,
+                  ),
+                  framesPerSecond: TelemetryMeasurement(
+                    value: 60,
+                    unit: TelemetryUnit.framesPerSecond,
+                  ),
                 ),
-                throughput: TelemetryMeasurement(
-                  value: 1887436,
-                  unit: TelemetryUnit.bytesPerSecond,
-                ),
-                framesPerSecond: TelemetryMeasurement(
-                  value: 60,
-                  unit: TelemetryUnit.framesPerSecond,
-                ),
-              ),
-            ),
-          ],
-        ),
-        DexTheme.dark(),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 600));
-    await expectLater(
-      find.byType(AppDrawer),
-      matchesGoldenFile('goldens/apps_dark.png'),
-    );
-  });
-
-  testWidgets('taskbar, mixed session states, dark', (
-    WidgetTester tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(1100, 200));
-    AndroidApplication app(String l) => AndroidApplication(
-      packageName: 'com.example.${l.toLowerCase()}',
-      label: l,
-    );
-    await tester.pumpWidget(
-      _harness(
-        Column(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: <Widget>[
-            Taskbar(
-              windows: <WindowSessionState>[
-                WindowSessionState(
-                  id: '1',
-                  application: app('Maps'),
-                  status: WindowSessionStatus.streaming,
-                  isFocused: true,
-                ),
-                WindowSessionState(
-                  id: '2',
-                  application: app('Spotify'),
-                  status: WindowSessionStatus.starting,
-                ),
-                WindowSessionState(
-                  id: '3',
-                  application: app('WhatsApp'),
-                  status: WindowSessionStatus.reconnecting,
-                ),
-                WindowSessionState(
-                  id: '4',
-                  application: app('Camera'),
-                  status: WindowSessionStatus.failed,
-                ),
-              ],
-              onFocus: (_) {},
-              onClose: (_) {},
-              onOpenDrawer: () {},
-            ),
-            const LinkRailTrace(
-              telemetry: DeviceTelemetry(
-                linkLatency: TelemetryMeasurement(
-                  value: 24,
-                  unit: TelemetryUnit.milliseconds,
-                ),
-                framesPerSecond: TelemetryMeasurement(
-                  value: 60,
-                  unit: TelemetryUnit.framesPerSecond,
-                ),
-              ),
-            ),
-          ],
-        ),
-        DexTheme.dark(),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 600));
-    await expectLater(
-      find.byType(Taskbar),
-      matchesGoldenFile('goldens/taskbar_dark.png'),
-    );
-  });
-
-  testWidgets('permissions, mixed grants, dark', (WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(1000, 860));
-    await tester.pumpWidget(
-      _harness(
-        PermissionPanel(
-          permissions: const PermissionState(
-            status: LoadStatus.ready,
-            grants: <String, PermissionGrant>{
-              'notifications': PermissionGrant.granted,
-              'media': PermissionGrant.denied,
-              'audio': PermissionGrant.requiresSettings,
-              'clipboard': PermissionGrant.granted,
-              'calls': PermissionGrant.unavailable,
-            },
-          ),
-          onGrant: (_) {},
-          onOpenSettings: (_) {},
-        ),
-        DexTheme.dark(),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 600));
-    await expectLater(
-      find.byType(PermissionPanel),
-      matchesGoldenFile('goldens/permissions_dark.png'),
-    );
-  });
-
-  testWidgets('devices, mixed states, dark', (WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(900, 700));
-    await tester.pumpWidget(
-      _harness(
-        Center(
-          child: DeviceSelectionDialog(
-            status: LoadStatus.ready,
-            devices: const <DeviceSummary>[
-              DeviceSummary(
-                id: 'f086a7b',
-                name: 'Redmi Note 7 Pro',
-                connectionKind: DeviceConnectionKind.usb,
-                status: DeviceStatus.authorized,
-                androidVersion: '13',
-              ),
-              DeviceSummary(
-                id: '192.168.1.42:5555',
-                name: 'Pixel 7a',
-                connectionKind: DeviceConnectionKind.wifi,
-                status: DeviceStatus.unauthorized,
-                androidVersion: '14',
-              ),
-              DeviceSummary(
-                id: 'RFCT80ZZZZZ',
-                name: 'Galaxy S21',
-                connectionKind: DeviceConnectionKind.usb,
-                status: DeviceStatus.offline,
               ),
             ],
-            selectedId: 'f086a7b',
-            onSelect: (_) {},
-            onRefresh: () {},
-            onConnect: () {},
           ),
+          theme,
         ),
-        DexTheme.dark(),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 600));
-    await expectLater(
-      find.byType(DeviceSelectionDialog),
-      matchesGoldenFile('goldens/devices_dark.png'),
-    );
-  });
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await expectLater(
+        find.byType(AppDrawer),
+        matchesGoldenFile('goldens/apps_$mode.png'),
+      );
+    });
 
-  testWidgets('recovery, failed, dark', (WidgetTester tester) async {
-    await tester.binding.setSurfaceSize(const Size(900, 620));
-    await tester.pumpWidget(
-      _harness(
-        RecoveryOverlay(
-          recovery: const RecoveryState(
-            phase: RecoveryPhase.failed,
-            attempt: 3,
-            message: 'The phone stopped answering',
-            error: OpenDexError(
-              code: OpenDexErrorCode.connectionFailed,
-              message: 'The cable was unplugged or the phone went to sleep.',
-              retryable: true,
+    testWidgets('taskbar, mixed session states, $mode', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1100, 200));
+      AndroidApplication app(String l) => AndroidApplication(
+        packageName: 'com.example.${l.toLowerCase()}',
+        label: l,
+      );
+      await tester.pumpWidget(
+        _harness(
+          Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: <Widget>[
+              Taskbar(
+                windows: <WindowSessionState>[
+                  WindowSessionState(
+                    id: '1',
+                    application: app('Maps'),
+                    status: WindowSessionStatus.streaming,
+                    isFocused: true,
+                  ),
+                  WindowSessionState(
+                    id: '2',
+                    application: app('Spotify'),
+                    status: WindowSessionStatus.starting,
+                  ),
+                  WindowSessionState(
+                    id: '3',
+                    application: app('WhatsApp'),
+                    status: WindowSessionStatus.reconnecting,
+                  ),
+                  WindowSessionState(
+                    id: '4',
+                    application: app('Camera'),
+                    status: WindowSessionStatus.failed,
+                  ),
+                ],
+                onFocus: (_) {},
+                onClose: (_) {},
+                onOpenDrawer: () {},
+              ),
+              const LinkRailTrace(
+                telemetry: DeviceTelemetry(
+                  linkLatency: TelemetryMeasurement(
+                    value: 24,
+                    unit: TelemetryUnit.milliseconds,
+                  ),
+                  framesPerSecond: TelemetryMeasurement(
+                    value: 60,
+                    unit: TelemetryUnit.framesPerSecond,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          theme,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await expectLater(
+        find.byType(Taskbar),
+        matchesGoldenFile('goldens/taskbar_$mode.png'),
+      );
+    });
+
+    testWidgets('permissions, mixed grants, $mode', (
+      WidgetTester tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 860));
+      await tester.pumpWidget(
+        _harness(
+          PermissionPanel(
+            permissions: const PermissionState(
+              status: LoadStatus.ready,
+              grants: <String, PermissionGrant>{
+                'notifications': PermissionGrant.granted,
+                'media': PermissionGrant.denied,
+                'audio': PermissionGrant.requiresSettings,
+                'clipboard': PermissionGrant.granted,
+                'calls': PermissionGrant.unavailable,
+              },
+            ),
+            onGrant: (_) {},
+            onOpenSettings: (_) {},
+          ),
+          theme,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await expectLater(
+        find.byType(PermissionPanel),
+        matchesGoldenFile('goldens/permissions_$mode.png'),
+      );
+    });
+
+    testWidgets('devices, mixed states, $mode', (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 700));
+      await tester.pumpWidget(
+        _harness(
+          Center(
+            child: DeviceSelectionDialog(
+              status: LoadStatus.ready,
+              devices: const <DeviceSummary>[
+                DeviceSummary(
+                  id: 'f086a7b',
+                  name: 'Redmi Note 7 Pro',
+                  connectionKind: DeviceConnectionKind.usb,
+                  status: DeviceStatus.authorized,
+                  androidVersion: '13',
+                ),
+                DeviceSummary(
+                  id: '192.168.1.42:5555',
+                  name: 'Pixel 7a',
+                  connectionKind: DeviceConnectionKind.wifi,
+                  status: DeviceStatus.unauthorized,
+                  androidVersion: '14',
+                ),
+                DeviceSummary(
+                  id: 'RFCT80ZZZZZ',
+                  name: 'Galaxy S21',
+                  connectionKind: DeviceConnectionKind.usb,
+                  status: DeviceStatus.offline,
+                ),
+              ],
+              selectedId: 'f086a7b',
+              onSelect: (_) {},
+              onRefresh: () {},
+              onConnect: () {},
             ),
           ),
-          onReconnect: () {},
-          onDisconnect: () {},
+          theme,
         ),
-        DexTheme.dark(),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 600));
-    await expectLater(
-      find.byType(RecoveryOverlay),
-      matchesGoldenFile('goldens/recovery_failed_dark.png'),
-    );
-  });
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await expectLater(
+        find.byType(DeviceSelectionDialog),
+        matchesGoldenFile('goldens/devices_$mode.png'),
+      );
+    });
+
+    testWidgets('recovery, failed, $mode', (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 620));
+      await tester.pumpWidget(
+        _harness(
+          RecoveryOverlay(
+            recovery: const RecoveryState(
+              phase: RecoveryPhase.failed,
+              attempt: 3,
+              message: 'The phone stopped answering',
+              error: OpenDexError(
+                code: OpenDexErrorCode.connectionFailed,
+                message: 'The cable was unplugged or the phone went to sleep.',
+                retryable: true,
+              ),
+            ),
+            onReconnect: () {},
+            onDisconnect: () {},
+          ),
+          theme,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await expectLater(
+        find.byType(RecoveryOverlay),
+        matchesGoldenFile('goldens/recovery_failed_$mode.png'),
+      );
+    });
+  }
 }
