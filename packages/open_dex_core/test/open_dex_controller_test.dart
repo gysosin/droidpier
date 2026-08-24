@@ -421,6 +421,27 @@ void main() {
     expect(controller.snapshot.telemetry.wifiEnabled, isFalse);
   });
 
+  test('opens a permission settings screen through its gateway', () async {
+    final permissions = FakePermissionGateway();
+    final controller = OpenDexController(
+      deviceGateway: FakeDeviceGateway(),
+      components: [
+        FakeBootComponent('agent'),
+        FakeBootComponent('companion'),
+        FakeCatalogComponent(),
+      ],
+      permissionGateway: permissions,
+    );
+    addTearDown(controller.dispose);
+    await controller.discoverDevices();
+    await controller.connectSelectedDevice();
+
+    final result = await controller.openPermissionSettings('notifications');
+
+    expect(result.isSuccess, isTrue);
+    expect(permissions.opened, ['notifications']);
+  });
+
   test('writes clipboard text and toggles sync through its gateway', () async {
     final clipboard = FakeClipboardGateway();
     final controller = OpenDexController(
@@ -620,6 +641,13 @@ class FakeDeviceCommandGateway implements DeviceCommandGateway {
 
   @override
   Future<void> setVolume(String stream, int value) async {}
+}
+
+class FakePermissionGateway implements PermissionGateway {
+  final opened = <String>[];
+
+  @override
+  Future<void> openSettings(String capability) async => opened.add(capability);
 }
 
 class FakeClipboardGateway implements ClipboardGateway {

@@ -72,13 +72,16 @@ Future<void> main(List<String> arguments) async {
       DeviceControl.rotationLock,
       rotation.trim() == '0',
     );
+    await commands.openSettings('notifications');
+    await adb.shell(device.id, const ['input', 'keyevent', 'BACK']);
     stdout.writeln(
       'device=${device.name} agent=${agent.capabilities.toList()..sort()} '
       'companion=${companion.capabilities.toList()..sort()} '
       'applications=${catalog.applications.length} '
       'battery=${companion.currentUpdate.telemetry?.batteryPercentage} '
       'notificationPermission=${companion.currentUpdate.permissions?.grants['notifications']?.name} '
-      'volumeRoundTrip=${volume ?? 'unavailable'} rotationRoundTrip=true',
+      'volumeRoundTrip=${volume ?? 'unavailable'} rotationRoundTrip=true '
+      'permissionSettingsRoundTrip=true',
     );
   } finally {
     await catalog.stop(device);

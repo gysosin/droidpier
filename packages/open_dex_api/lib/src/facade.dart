@@ -45,6 +45,8 @@ abstract interface class OpenDexFacade {
 
   Future<VoidResult> setDeviceControl(DeviceControl control, bool enabled);
 
+  Future<VoidResult> openPermissionSettings(String capability);
+
   Future<VoidResult> reconnect();
 
   Future<VoidResult> pairWirelessDevice({

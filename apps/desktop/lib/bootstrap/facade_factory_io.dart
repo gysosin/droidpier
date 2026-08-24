@@ -33,6 +33,7 @@ OpenDexFacade createFacade() {
     ),
   );
   final clipboard = AgentClipboardBootComponent(agent: agent);
+  final commands = AgentCommandGateway(agent);
   return OpenDexController(
     deviceGateway: AdbDeviceGateway(adb),
     components: [
@@ -48,7 +49,8 @@ OpenDexFacade createFacade() {
       adb: adb,
       textureHost: const LinuxTextureHost(),
     ),
-    deviceCommandGateway: AgentCommandGateway(agent),
+    deviceCommandGateway: commands,
+    permissionGateway: commands,
     clipboardGateway: clipboard,
   );
 }

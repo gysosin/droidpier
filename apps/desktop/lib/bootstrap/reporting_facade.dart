@@ -99,6 +99,10 @@ class ReportingOpenDexFacade implements OpenDexFacade {
       _report(delegate.setDeviceControl(control, enabled));
 
   @override
+  Future<VoidResult> openPermissionSettings(String capability) =>
+      _report(delegate.openPermissionSettings(capability));
+
+  @override
   Future<VoidResult> reconnect() => _report(delegate.reconnect());
 
   @override

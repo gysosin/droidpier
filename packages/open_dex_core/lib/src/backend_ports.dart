@@ -125,6 +125,10 @@ abstract interface class DeviceCommandGateway {
   Future<void> setDeviceControl(DeviceControl control, bool enabled);
 }
 
+abstract interface class PermissionGateway {
+  Future<void> openSettings(String capability);
+}
+
 abstract interface class ClipboardGateway {
   ClipboardState get clipboard;
 

@@ -46,4 +46,16 @@ public class AgentCommandTest {
             () -> AgentCommand.deviceControl("airplaneMode", true)
         );
     }
+
+    @Test
+    public void permissionSettingsAreAllowlisted() {
+        assertEquals(
+            "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS",
+            AgentCommand.openPermissionSettings("notifications").command().get(3)
+        );
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> AgentCommand.openPermissionSettings("unknown")
+        );
+    }
 }
