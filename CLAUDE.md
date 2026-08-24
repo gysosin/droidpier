@@ -91,6 +91,62 @@ rather than hand-rolling controllers:
 Animate `transform` and `opacity` only. Never animate layout properties. Motion shows state
 changing; it never decorates.
 
+## Verification — what a green suite does not tell you
+
+Eight real defects were found here in one session while 82 tests passed. None of
+them was visible to the suite. Read this before trusting one.
+
+**Look at the pixels.** `flutter analyze` and a green suite prove the code
+compiles and behaves; they say nothing about what is on screen. Found only by
+looking at a rendered image: a blank boot screen, an invisible control centre, a
+desk area rendering at opacity 0, and a tofu box where a `→` should have been.
+
+- `matchesGoldenFile` + `--update-goldens` **accepts whatever it renders**. It
+  once baselined an entirely blank screen as correct. Never regenerate without
+  opening the images.
+- A passing golden proves *nothing changed*, not that anything is right.
+- `find.text(...)` finding a widget proves presence, not visibility. Assert the
+  `Opacity` reached 1 if an entrance animation could still be running.
+
+**Pump twice, not once.** `Entrance` staggers with `Future.delayed`, which
+resolves *during* a pump, so its controller only advances on the frame after. A
+single `pump()` leaves the screen transparent. And `pumpAndSettle` never returns
+while the Link Rail is on screen — its trace repeats forever by design.
+
+**Load fonts, or deliberately do not.** Goldens load the bundled faces, which
+hid a clock that overflowed by 14 px under the taller fallback. The test that
+did *not* load fonts is the one that caught it.
+
+**Test the composed shell, not just its parts.** Twenty-nine responsive cases
+missed a clock overflow because each measured one surface with the whole window
+to itself. Sweeping `AppShell` at the same sizes found two more overflows
+immediately.
+
+**Walk the doors.** Two whole screens were orphaned by refactors — rendered in
+the tree with nothing able to open them — and the phone list became a dead end
+with no close button. Tests stayed green throughout, because a screen nobody can
+reach is a screen nobody tests reaching. `shell_keyboard_test.dart` now walks
+every entry path; keep it walking.
+
+**A control that does nothing is worse than no control.** Permission buttons
+were wired to `(_) {}` because the facade has no command for them. Prefer
+guidance text over a button that lies.
+
+## Working in this environment
+
+- **`pkill -f <pattern>` matches the calling shell's own command line** and
+  kills the caller. It cost three supervisors before it was spotted. Match on
+  `/proc/<pid>/cmdline` argv[0], or use `ps -C <name>`.
+- The harness blocks foreground `sleep`, including inside a heredoc being
+  written. Put delays in a Python script, or use a background task.
+- The app on screen should be the **release build**, launched with
+  `start_new_session=True`. `flutter run` shares the toolchain with
+  `flutter test`, so every test run kills the window with "Lost connection to
+  device". Rebuild and restart after UI changes.
+- **Assert on every scripted edit.** Three `python`-driven patches silently
+  matched nothing and wrote no change; analyze stayed clean because nothing was
+  wrong, merely absent. `assert old in s` before every replace.
+
 ## UI design bar — apply on EVERY UI task, not once
 
 The operator judges UI harshly and has rejected work as "old" and "not a good UI." A token system
