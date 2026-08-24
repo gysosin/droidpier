@@ -76,7 +76,6 @@ class _OpenDexApplicationState extends State<OpenDexApplication> {
             body: AppShell(
               snapshot: snapshot,
               facade: _facade,
-              now: DateTime.now(),
             ),
           );
         },
