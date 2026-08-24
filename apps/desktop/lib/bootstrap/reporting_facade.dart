@@ -55,6 +55,30 @@ class ReportingOpenDexFacade implements OpenDexFacade {
       _report(delegate.focusWindow(sessionId));
 
   @override
+  Future<VoidResult> moveWindow(String sessionId, WindowGeometry geometry) =>
+      _report(delegate.moveWindow(sessionId, geometry));
+
+  @override
+  Future<VoidResult> setWindowDisplayState(
+    String sessionId,
+    WindowDisplayState state,
+  ) => _report(delegate.setWindowDisplayState(sessionId, state));
+
+  @override
+  Future<VoidResult> raiseWindow(String sessionId) =>
+      _report(delegate.raiseWindow(sessionId));
+
+  @override
+  Future<VoidResult> sendPointer(
+    String sessionId,
+    WindowPointerSample sample,
+  ) => _report(delegate.sendPointer(sessionId, sample));
+
+  @override
+  Future<VoidResult> sendKey(String sessionId, WindowKeySample sample) =>
+      _report(delegate.sendKey(sessionId, sample));
+
+  @override
   Future<VoidResult> setClipboardText(String text) =>
       _report(delegate.setClipboardText(text));
 

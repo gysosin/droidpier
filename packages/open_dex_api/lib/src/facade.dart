@@ -22,6 +22,19 @@ abstract interface class OpenDexFacade {
 
   Future<VoidResult> focusWindow(String sessionId);
 
+  Future<VoidResult> moveWindow(String sessionId, WindowGeometry geometry);
+
+  Future<VoidResult> setWindowDisplayState(
+    String sessionId,
+    WindowDisplayState state,
+  );
+
+  Future<VoidResult> raiseWindow(String sessionId);
+
+  Future<VoidResult> sendPointer(String sessionId, WindowPointerSample sample);
+
+  Future<VoidResult> sendKey(String sessionId, WindowKeySample sample);
+
   Future<VoidResult> setClipboardText(String text);
 
   Future<VoidResult> setClipboardSync(bool enabled);

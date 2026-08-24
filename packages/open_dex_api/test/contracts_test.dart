@@ -30,4 +30,26 @@ void main() {
     expect(result.isSuccess, isFalse);
     expect(result.error.retryable, isTrue);
   });
+
+  test('window sessions expose compositor and input coordinates', () {
+    const session = WindowSessionState(
+      id: 'window-1',
+      application: AndroidApplication(
+        packageName: 'com.example.demo',
+        label: 'Demo',
+      ),
+      status: WindowSessionStatus.streaming,
+      surface: WindowSurface(
+        textureId: 42,
+        pixelSize: WindowPixelSize(width: 1280, height: 720),
+      ),
+      framesPerSecond: 59.8,
+    );
+
+    expect(session.geometry.width, 640);
+    expect(session.displayState, WindowDisplayState.normal);
+    expect(session.surface?.textureId, 42);
+    expect(session.surfaceSize?.height, 720);
+    expect(session.framesPerSecond, 59.8);
+  });
 }

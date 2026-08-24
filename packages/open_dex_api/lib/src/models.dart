@@ -105,6 +105,81 @@ enum WindowSessionStatus {
   closed,
 }
 
+class WindowGeometry {
+  const WindowGeometry({
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+  });
+
+  static const double minimumWidth = 240;
+  static const double minimumHeight = 180;
+
+  final double x;
+  final double y;
+  final double width;
+  final double height;
+}
+
+enum WindowDisplayState { normal, minimised, maximised }
+
+class WindowPixelSize {
+  const WindowPixelSize({required this.width, required this.height});
+
+  final int width;
+  final int height;
+}
+
+/// Opaque handle for a native video texture owned by the desktop host.
+class WindowSurface {
+  const WindowSurface({required this.textureId, required this.pixelSize});
+
+  final int textureId;
+  final WindowPixelSize pixelSize;
+}
+
+enum WindowPointerPhase { down, move, up, cancel, scroll }
+
+/// Pointer coordinates are native surface pixels, not Flutter logical pixels.
+class WindowPointerSample {
+  const WindowPointerSample({
+    required this.phase,
+    required this.x,
+    required this.y,
+    required this.pointerId,
+    this.buttons = 0,
+    this.scrollDeltaX = 0,
+    this.scrollDeltaY = 0,
+  });
+
+  final WindowPointerPhase phase;
+  final double x;
+  final double y;
+  final int pointerId;
+  final int buttons;
+  final double scrollDeltaX;
+  final double scrollDeltaY;
+}
+
+enum WindowKeyPhase { down, up }
+
+class WindowKeySample {
+  const WindowKeySample({
+    required this.phase,
+    required this.physicalKeyId,
+    required this.logicalKeyId,
+    this.character,
+    this.repeat = false,
+  });
+
+  final WindowKeyPhase phase;
+  final int physicalKeyId;
+  final int logicalKeyId;
+  final String? character;
+  final bool repeat;
+}
+
 class WindowSessionState {
   const WindowSessionState({
     required this.id,
@@ -112,6 +187,11 @@ class WindowSessionState {
     required this.status,
     this.displayId,
     this.isFocused = false,
+    this.geometry = const WindowGeometry(x: 64, y: 64, width: 640, height: 480),
+    this.displayState = WindowDisplayState.normal,
+    this.zOrder = 0,
+    this.surface,
+    this.framesPerSecond,
     this.error,
   });
 
@@ -120,7 +200,14 @@ class WindowSessionState {
   final WindowSessionStatus status;
   final int? displayId;
   final bool isFocused;
+  final WindowGeometry geometry;
+  final WindowDisplayState displayState;
+  final int zOrder;
+  final WindowSurface? surface;
+  final double? framesPerSecond;
   final OpenDexError? error;
+
+  WindowPixelSize? get surfaceSize => surface?.pixelSize;
 }
 
 class DeviceTelemetry {
@@ -252,6 +339,8 @@ class RecoveryState {
   final OpenDexError? error;
 }
 
+enum AgentConnectionStatus { unavailable, starting, connected, reconnecting }
+
 class OpenDexSnapshot {
   const OpenDexSnapshot({
     this.boot = const BootState(),
@@ -268,6 +357,7 @@ class OpenDexSnapshot {
     this.media = const MediaState(),
     this.permissions = const PermissionState(),
     this.recovery = const RecoveryState(),
+    this.agentStatus = AgentConnectionStatus.unavailable,
   });
 
   final BootState boot;
@@ -284,6 +374,7 @@ class OpenDexSnapshot {
   final MediaState media;
   final PermissionState permissions;
   final RecoveryState recovery;
+  final AgentConnectionStatus agentStatus;
 
   OpenDexSnapshot copyWith({
     BootState? boot,
@@ -300,6 +391,7 @@ class OpenDexSnapshot {
     MediaState? media,
     PermissionState? permissions,
     RecoveryState? recovery,
+    AgentConnectionStatus? agentStatus,
   }) => OpenDexSnapshot(
     boot: boot ?? this.boot,
     deviceStatus: deviceStatus ?? this.deviceStatus,
@@ -317,6 +409,7 @@ class OpenDexSnapshot {
     media: media ?? this.media,
     permissions: permissions ?? this.permissions,
     recovery: recovery ?? this.recovery,
+    agentStatus: agentStatus ?? this.agentStatus,
   );
 }
 
