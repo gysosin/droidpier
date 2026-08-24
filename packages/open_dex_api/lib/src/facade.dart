@@ -47,6 +47,12 @@ abstract interface class OpenDexFacade {
 
   Future<VoidResult> openPermissionSettings(String capability);
 
+  Future<VoidResult> dismissNotification(String notificationId);
+
+  Future<VoidResult> activateNotification(String notificationId);
+
+  Future<VoidResult> dismissAllNotifications();
+
   Future<VoidResult> reconnect();
 
   Future<VoidResult> pairWirelessDevice({

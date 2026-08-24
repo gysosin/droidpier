@@ -51,6 +51,7 @@ OpenDexFacade createFacade() {
     ),
     deviceCommandGateway: commands,
     permissionGateway: commands,
+    notificationGateway: companion,
     clipboardGateway: clipboard,
   );
 }

@@ -55,6 +55,7 @@ internal class CompanionSocket(
                         .put("battery")
                         .put("device-state")
                         .put("notifications")
+                        .put("notification-actions")
                         .put("permissions")
                         .put("volume-state"),
                 ),
@@ -68,7 +69,36 @@ internal class CompanionSocket(
         when (message.optString("type")) {
             "ping" -> send("pong", JSONObject().put("replyTo", message.optString("id")))
             "telemetry.request" -> onConnected()
+            "notification.dismiss" -> replyNotificationCommand(message) {
+                val key = message.optJSONObject("data")?.optString("key").orEmpty()
+                if (key.isEmpty()) NotificationCommandResult(false, "not-found")
+                else NotificationCommandBridge.dismiss(key)
+            }
+            "notification.activate" -> replyNotificationCommand(message) {
+                val data = message.optJSONObject("data")
+                val key = data?.optString("key").orEmpty()
+                val displayId = data?.takeIf { it.has("displayId") }?.optInt("displayId")
+                if (key.isEmpty()) NotificationCommandResult(false, "not-found")
+                else NotificationCommandBridge.activate(key, displayId)
+            }
+            "notification.dismissAll" -> replyNotificationCommand(message) {
+                NotificationCommandBridge.dismissAll()
+            }
         }
+    }
+
+    private fun replyNotificationCommand(
+        message: JSONObject,
+        command: () -> NotificationCommandResult,
+    ) {
+        val result = command()
+        send(
+            "notification.command.result",
+            JSONObject()
+                .put("replyTo", message.optString("id"))
+                .put("success", result.success)
+                .apply { result.error?.let { put("error", it) } },
+        )
     }
 
     override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {

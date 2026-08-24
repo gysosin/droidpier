@@ -68,6 +68,7 @@ class CompanionService : Service() {
                 enabledListeners.contains(packageName),
             ),
         )
+        NotificationCommandBridge.publishActive()
     }
 
     private fun sendDeviceState() {

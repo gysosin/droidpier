@@ -129,6 +129,14 @@ abstract interface class PermissionGateway {
   Future<void> openSettings(String capability);
 }
 
+abstract interface class NotificationGateway {
+  Future<void> dismiss(String notificationId);
+
+  Future<void> activate(String notificationId, {int? displayId});
+
+  Future<void> dismissAll();
+}
+
 abstract interface class ClipboardGateway {
   ClipboardState get clipboard;
 

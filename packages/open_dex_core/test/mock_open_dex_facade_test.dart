@@ -41,4 +41,21 @@ void main() {
       StageStatus.failed,
     );
   });
+
+  test('notification actions keep mock previews interactive', () async {
+    final facade = MockOpenDexFacade();
+    addTearDown(facade.dispose);
+
+    expect(
+      (await facade.activateNotification('demo-notification')).isSuccess,
+      isTrue,
+    );
+    expect(
+      (await facade.dismissNotification('demo-notification')).isSuccess,
+      isTrue,
+    );
+    expect(facade.snapshot.notificationStatus, LoadStatus.empty);
+    expect(facade.snapshot.notifications, isEmpty);
+    expect((await facade.dismissAllNotifications()).isSuccess, isTrue);
+  });
 }
