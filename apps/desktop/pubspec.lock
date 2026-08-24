@@ -137,6 +137,20 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  open_dex_platform:
+    dependency: "direct main"
+    description:
+      path: "../../plugins/open_dex_platform"
+      relative: true
+    source: path
+    version: "0.1.0"
+  open_dex_protocol:
+    dependency: "direct main"
+    description:
+      path: "../../packages/open_dex_protocol"
+      relative: true
+    source: path
+    version: "0.1.0"
   path:
     dependency: transitive
     description:

@@ -9,7 +9,7 @@ void main() {
     final facade = MockOpenDexFacade(scenario: MockScenario.disconnected);
 
     await tester.pumpWidget(OpenDexApplication(facade: facade));
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('OPEN ANDROID DEX'), findsOneWidget);
     expect(find.text('Connect phone'), findsOneWidget);
