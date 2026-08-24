@@ -22,10 +22,7 @@ void main() {
 
   setUp(toggles.clear);
 
-  Future<void> pump(
-    WidgetTester tester,
-    DeviceConnectionKind? kind,
-  ) async {
+  Future<void> pump(WidgetTester tester, DeviceConnectionKind? kind) async {
     await tester.binding.setSurfaceSize(const Size(600, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(

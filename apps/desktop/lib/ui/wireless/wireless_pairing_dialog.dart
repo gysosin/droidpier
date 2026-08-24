@@ -274,7 +274,8 @@ class _WirelessPairingDialogState extends State<WirelessPairingDialog> {
                 Entrance(
                   order: 1,
                   child: Text(
-                    'On the phone: Developer options → Wireless debugging. '
+                    'On the phone, open Developer options, then Wireless '
+                    'debugging. '
                     'Keep that screen open — its numbers change when it closes.',
                     style: t.bodyMedium?.copyWith(color: c.muted),
                   ),

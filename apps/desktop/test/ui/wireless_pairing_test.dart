@@ -54,10 +54,8 @@ void main() {
     }
   }
 
-  Finder field(String label) => find.ancestor(
-    of: find.text(label),
-    matching: find.byType(Column),
-  ).first;
+  Finder field(String label) =>
+      find.ancestor(of: find.text(label), matching: find.byType(Column)).first;
 
   Future<void> enter(WidgetTester tester, String label, String value) async {
     final Finder target = find.descendant(
@@ -120,14 +118,18 @@ void main() {
     await pumpDialog(tester);
 
     // Nothing is submittable until all three values are present.
-    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-        isNull);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
 
     await enter(tester, 'Phone address', '192.168.1.42');
     await enter(tester, 'Pairing port', '37105');
     await enter(tester, 'Pairing code', '123456');
-    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-        isNotNull);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNotNull,
+    );
 
     await tester.tap(find.widgetWithText(FilledButton, 'Pair'));
     await settle(tester);
@@ -181,8 +183,9 @@ void main() {
     expect(find.textContaining('481920'), findsNothing);
   });
 
-  testWidgets('rejects a code that is not six digits and a port out of range',
-      (WidgetTester tester) async {
+  testWidgets('rejects a code that is not six digits and a port out of range', (
+    WidgetTester tester,
+  ) async {
     await pumpDialog(tester);
 
     await enter(tester, 'Phone address', '192.168.1.42');
@@ -191,16 +194,23 @@ void main() {
 
     // A five-digit limit and digits-only formatting are applied by the field
     // itself; the range and length rules gate the button.
-    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-        isNull);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
 
     await enter(tester, 'Pairing port', '37105');
-    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-        isNull, reason: 'four digits is not a pairing code');
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+      reason: 'four digits is not a pairing code',
+    );
 
     await enter(tester, 'Pairing code', '123456');
-    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-        isNotNull);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNotNull,
+    );
     expect(pairCalls, isEmpty);
   });
 
@@ -220,8 +230,10 @@ void main() {
     expect(find.textContaining('new code each time'), findsOneWidget);
     // The code was cleared on submit, so the button waits for a fresh one
     // rather than silently retrying the expired code.
-    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-        isNull);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
 
     await enter(tester, 'Pairing code', '654321');
     await tester.tap(find.widgetWithText(FilledButton, 'Pair'));
