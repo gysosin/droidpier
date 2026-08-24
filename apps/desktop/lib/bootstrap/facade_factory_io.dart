@@ -41,6 +41,7 @@ OpenDexFacade createFacade() {
       serverPath: '$scrcpyDirectory/scrcpy-server',
       adbExecutable: adb.executable,
     ),
+    deviceCommandGateway: AgentCommandGateway(agent),
   );
 }
 
