@@ -5,6 +5,7 @@ import 'bootstrap/facade_factory.dart';
 import 'ui/apps/app_drawer.dart';
 import 'ui/boot/boot_screen.dart';
 import 'ui/devices/device_selection_dialog.dart';
+import 'ui/panel/side_panel.dart';
 import 'ui/theme/dex_theme.dart';
 import 'ui/workspace/taskbar.dart';
 
@@ -79,6 +80,23 @@ class _OpenDexApplicationState extends State<OpenDexApplication> {
     }
   }
 
+  Future<void> _sendMediaAction(MediaAction action) =>
+      _runVoidCommand(() => widget.facade.sendMediaAction(action));
+
+  Future<void> _setDeviceControl(DeviceControl control, bool enabled) =>
+      _runVoidCommand(() => widget.facade.setDeviceControl(control, enabled));
+
+  Future<void> _setClipboardSync(bool enabled) =>
+      _runVoidCommand(() => widget.facade.setClipboardSync(enabled));
+
+  Future<void> _runVoidCommand(Future<VoidResult> Function() command) async {
+    final result = await command();
+    if (!mounted) return;
+    if (result case CommandFailure<void>(:final error)) {
+      _showError(error);
+    }
+  }
+
   void _showError(OpenDexError error) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -101,21 +119,34 @@ class _OpenDexApplicationState extends State<OpenDexApplication> {
       );
     }
     if (snapshot.boot.isReady) {
-      return Column(
+      return Row(
         children: [
           Expanded(
-            child: AppDrawer(
-              status: snapshot.applicationStatus,
-              applications: snapshot.applications,
-              onLaunch: _launch,
-              onRefresh: widget.facade.retryBoot,
+            child: Column(
+              children: [
+                Expanded(
+                  child: AppDrawer(
+                    status: snapshot.applicationStatus,
+                    applications: snapshot.applications,
+                    onLaunch: _launch,
+                    onRefresh: widget.facade.retryBoot,
+                  ),
+                ),
+                Taskbar(
+                  windows: snapshot.windows,
+                  onFocus: _focusWindow,
+                  onClose: _closeWindow,
+                  onOpenDrawer: () {},
+                ),
+              ],
             ),
           ),
-          Taskbar(
-            windows: snapshot.windows,
-            onFocus: _focusWindow,
-            onClose: _closeWindow,
-            onOpenDrawer: () {},
+          SidePanel(
+            snapshot: snapshot,
+            now: DateTime.now(),
+            onMediaAction: _sendMediaAction,
+            onToggleControl: _setDeviceControl,
+            onToggleClipboardSync: _setClipboardSync,
           ),
         ],
       );
