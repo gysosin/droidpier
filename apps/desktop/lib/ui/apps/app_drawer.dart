@@ -320,7 +320,7 @@ class _AppTile extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                _Icon(app: app, colors: colors),
+                _Icon(app: app, shownName: shown, colors: colors),
                 const SizedBox(height: DexSpace.sm),
                 Text(
                   placeholder ? displayNameFor(app.packageName) : app.label,
@@ -349,9 +349,19 @@ class _AppTile extends StatelessWidget {
 }
 
 class _Icon extends StatelessWidget {
-  const _Icon({required this.app, required this.colors});
+  const _Icon({
+    required this.app,
+    required this.shownName,
+    required this.colors,
+  });
 
   final AndroidApplication app;
+
+  /// The name actually displayed, which the lettered fallback must match.
+  /// Taking the letter from the raw label gave every app "C", because every
+  /// label was a `com.…` package name.
+  final String shownName;
+
   final DexColors colors;
 
   @override
@@ -367,25 +377,26 @@ class _Icon extends StatelessWidget {
           height: size,
           filterQuality: FilterQuality.medium,
           // A bad PNG must not take the whole grid down with it.
-          errorBuilder: (_, _, _) => _LetterTile(app: app, colors: colors),
+          errorBuilder: (_, _, _) =>
+              _LetterTile(name: shownName, colors: colors),
         ),
       );
     }
-    return _LetterTile(app: app, colors: colors);
+    return _LetterTile(name: shownName, colors: colors);
   }
 }
 
 class _LetterTile extends StatelessWidget {
-  const _LetterTile({required this.app, required this.colors});
+  const _LetterTile({required this.name, required this.colors});
 
-  final AndroidApplication app;
+  final String name;
   final DexColors colors;
 
   @override
   Widget build(BuildContext context) {
-    final String letter = app.label.trim().isEmpty
+    final String letter = name.trim().isEmpty
         ? '?'
-        : app.label.trim()[0].toUpperCase();
+        : name.trim()[0].toUpperCase();
     return Container(
       width: 40,
       height: 40,
