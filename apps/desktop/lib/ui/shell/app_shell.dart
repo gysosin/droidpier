@@ -7,12 +7,14 @@ import 'package:open_dex_api/open_dex_api.dart';
 import '../apps/app_drawer.dart';
 import '../boot/boot_screen.dart';
 import '../desk/desk.dart';
+import '../theme/dex_colors.dart';
 import '../devices/device_selection_dialog.dart';
 import '../permissions/permission_panel.dart';
 import '../recovery/recovery_overlay.dart';
-import '../theme/dex_colors.dart';
 import '../theme/dex_tokens.dart';
 import '../widgets/link_rail.dart';
+import '../workspace/window_model.dart';
+import '../workspace/workspace.dart';
 import '../wireless/wireless_pairing_dialog.dart';
 
 /// The whole product, composed.
@@ -57,6 +59,15 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  /// Workspace state the contract does not carry yet.
+  ///
+  /// Held here only until the M8 contract request in `docs/PROJECT_SPEC.md`
+  /// lands. When it does this map disappears and the values come from the
+  /// snapshot — the widgets below already read it as if it were remote, so the
+  /// swap is mechanical.
+  final Map<String, WorkspaceWindow> _workspace = <String, WorkspaceWindow>{};
+  int _nextZ = 1;
+
   bool _drawerOpen = false;
   bool _permissionsOpen = false;
   bool _deviceDialogOpen = false;
@@ -90,6 +101,58 @@ class _AppShellState extends State<AppShell> {
 
   /// The time the desk should display.
   DateTime get _now => widget.now ?? _tick;
+
+  /// Reconciles the local workspace with the sessions the backend reports.
+  ///
+  /// Sessions are the backend's; geometry and z-order are ours for now. A new
+  /// session gets cascaded geometry so two windows opened in a row are both
+  /// visible, which M8 requires.
+  List<WorkspaceWindow> _windows(BuildContext context) {
+    final DexColors colors = Theme.of(context).extension<DexColors>()!;
+    final Size approx = MediaQuery.sizeOf(context);
+
+    for (final WindowSessionState session in _s.windows) {
+      final WorkspaceWindow? existing = _workspace[session.id];
+      if (existing == null) {
+        _workspace[session.id] = WorkspaceWindow(
+          session: session,
+          geometry: cascadeGeometry(_workspace.length, approx),
+          zOrder: _nextZ++,
+          surface: mockSurface(session.application, colors),
+        );
+      } else {
+        _workspace[session.id] = existing.copyWith(session: session);
+      }
+    }
+    _workspace.removeWhere(
+      (String id, _) => !_s.windows.any((WindowSessionState w) => w.id == id),
+    );
+    return _workspace.values.toList();
+  }
+
+  WorkspaceIntents get _intents => WorkspaceIntents(
+    focus: (String id) => widget.facade.focusWindow(id),
+    raise: (String id) => setState(() {
+      final WorkspaceWindow? w = _workspace[id];
+      if (w != null) {
+        _workspace[id] = w.copyWith(zOrder: _nextZ++);
+      }
+    }),
+    move: (String id, WindowGeometry g) => setState(() {
+      final WorkspaceWindow? w = _workspace[id];
+      if (w != null) {
+        _workspace[id] = w.copyWith(geometry: g);
+      }
+    }),
+    setDisplayState: (String id, WindowDisplayState state) => setState(() {
+      final WorkspaceWindow? w = _workspace[id];
+      if (w != null) {
+        _workspace[id] = w.copyWith(displayState: state);
+      }
+    }),
+    close: (String id) => widget.facade.closeWindow(id),
+    retry: (String id) => widget.facade.focusWindow(id),
+  );
 
   @override
   void dispose() {
@@ -198,21 +261,25 @@ class _AppShellState extends State<AppShell> {
     return Column(
       children: <Widget>[
         Expanded(
-          child: Desk(
-            snapshot: _s,
-            now: _now,
-            onOpenLauncher: _toggleDrawer,
-            onMediaAction: widget.facade.sendMediaAction,
-            onFocusWindow: widget.facade.focusWindow,
-            onCloseWindow: widget.facade.closeWindow,
-            onToggleControl: widget.facade.setDeviceControl,
-            onToggleClipboardSync: widget.facade.setClipboardSync,
-            onSetVolume: widget.facade.setVolume,
-            onManagePhones: () => setState(() => _deviceDialogOpen = true),
-            onOpenPermissions: () => setState(() {
-              _permissionsOpen = true;
-              _drawerOpen = false;
-            }),
+          child: Workspace(
+            windows: _windows(context),
+            intents: _intents,
+            emptyChild: Desk(
+              snapshot: _s,
+              now: _now,
+              onOpenLauncher: _toggleDrawer,
+              onMediaAction: widget.facade.sendMediaAction,
+              onFocusWindow: widget.facade.focusWindow,
+              onCloseWindow: widget.facade.closeWindow,
+              onToggleControl: widget.facade.setDeviceControl,
+              onToggleClipboardSync: widget.facade.setClipboardSync,
+              onSetVolume: widget.facade.setVolume,
+              onManagePhones: () => setState(() => _deviceDialogOpen = true),
+              onOpenPermissions: () => setState(() {
+                _permissionsOpen = true;
+                _drawerOpen = false;
+              }),
+            ),
           ),
         ),
         LinkRailTrace(telemetry: _s.telemetry, live: !_recovering),
