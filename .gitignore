@@ -11,6 +11,7 @@
 .packages
 build/
 coverage/
+apps/desktop/test/**/failures/
 
 # Android
 .gradle/
