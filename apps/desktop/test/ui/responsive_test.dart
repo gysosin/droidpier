@@ -5,7 +5,7 @@ import 'package:open_android_dex/ui/apps/app_drawer.dart';
 import 'package:open_android_dex/ui/boot/boot_screen.dart';
 import 'package:open_dex_core/open_dex_core.dart';
 import 'package:open_android_dex/ui/desk/desk.dart';
-import 'package:open_android_dex/ui/desk/dock.dart';
+import 'package:open_android_dex/ui/desk/taskbar_bar.dart';
 import 'package:open_android_dex/ui/workspace/window_model.dart';
 import 'package:open_android_dex/ui/shell/app_shell.dart';
 import 'package:open_android_dex/ui/theme/dex_theme.dart';
@@ -148,15 +148,16 @@ void main() {
       expect(find.text('CLOCK'), findsOneWidget);
     });
 
-    testWidgets('dock lays out at $at', (WidgetTester tester) async {
+    testWidgets('taskbar lays out at $at', (WidgetTester tester) async {
       await _pumpAt(
         tester,
         size,
         Column(
           mainAxisAlignment: MainAxisAlignment.end,
           children: <Widget>[
-            Dock(
+            TaskbarBar(
               minimised: const <String>{},
+              trailing: const SizedBox.shrink(),
               windows: <WorkspaceWindow>[
                 for (final String l in <String>['Maps', 'Spotify', 'Camera'])
                   WorkspaceWindow(

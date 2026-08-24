@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 import 'package:open_android_dex/ui/apps/app_drawer.dart';
 import 'package:open_android_dex/ui/desk/control_center.dart';
-import 'package:open_android_dex/ui/desk/dock.dart';
+import 'package:open_android_dex/ui/desk/taskbar_bar.dart';
 import 'package:open_android_dex/ui/workspace/window_model.dart';
 import 'package:open_android_dex/ui/devices/device_selection_dialog.dart';
 import 'package:open_android_dex/ui/permissions/permission_panel.dart';
@@ -256,7 +256,7 @@ void main() {
       zOrder: 1,
     );
 
-    Widget dock({Set<String> minimised = const <String>{}}) => Dock(
+    Widget dock({Set<String> minimised = const <String>{}}) => TaskbarBar(
       minimised: minimised,
       windows: <WindowSessionState>[
         WindowSessionState(
@@ -274,6 +274,7 @@ void main() {
       onOpenLauncher: () {},
       onFocus: (_) {},
       onClose: (_) {},
+      trailing: const SizedBox.shrink(),
     );
 
     Widget controlCenter({
