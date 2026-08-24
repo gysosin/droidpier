@@ -34,13 +34,20 @@ it is the curated one.
 
 ## What the reference has that this UI does not yet
 
-An earlier version of this list included a "Start menu". That was a misreading:
-the panel is the Browser window's own start page, an Android app being streamed,
-not chrome this project builds.
+Two items have been removed from this list after checking the artboards rather
+than trusting their labels:
+
+- A **"Start menu"** — the panel is the Browser window's own start page, an
+  Android app being streamed, not chrome this project builds.
+- A **lock screen** with the "display detected" hand-off — it is drawn inside a
+  phone frame, complete with LTE and 5G indicators. It is the Android
+  companion's screen, which is `android/companion` and Codex's, not this app's.
+
+What remains is either backend-dependent or belongs elsewhere. The desktop UI is
+substantially complete against this reference.
 
 Recorded honestly so the gap is visible rather than quietly ignored:
 
-- Lock screen with "display detected" hand-off before the desk appears
 - Notification centre as a surface, not only a desk widget
 - Quick settings: brightness, resolution, wallpaper, appearance, keep-screen-on
 - Drag and drop between phone and desk ("drop to import")
