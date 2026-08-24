@@ -73,6 +73,32 @@ Future<void> main(List<String> arguments) async {
         .firstWhere((message) => message.type == 'pong')
         .timeout(const Duration(seconds: 5));
     stdout.writeln('roundTrip=${pong.type} replyTo=${pong.data['replyTo']}');
+    server.send(
+      ProtocolEnvelope(
+        id: 'smoke-apps',
+        type: 'apps.list',
+        timestamp: DateTime.now().toUtc(),
+      ),
+    );
+    final catalog = await server.messages
+        .firstWhere((message) => message.type == 'apps.result')
+        .timeout(const Duration(seconds: 15));
+    final applications = ApplicationCatalogBootComponent.parseApplications(
+      catalog.data['applications'],
+    );
+    final resolvedLabels = applications
+        .where((application) => application.label != application.packageName)
+        .length;
+    final icons = applications
+        .where((application) => application.iconPng?.isNotEmpty ?? false)
+        .length;
+    stdout.writeln(
+      'applications=${applications.length} '
+      'resolvedLabels=$resolvedLabels icons=$icons',
+    );
+    if (applications.isEmpty || resolvedLabels == 0 || icons == 0) {
+      throw StateError('Android application metadata was not resolved');
+    }
     process.kill();
     await process.exitCode.timeout(const Duration(seconds: 3));
     final diagnostic = (await stderrLog).trim();
