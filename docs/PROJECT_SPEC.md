@@ -361,6 +361,7 @@ lock, and because neither agent had written to this file for the first ~20 minut
 | 2026-08-24 21:43 | Codex | Desktop live/mock conditional bootstrap, font declaration, web scaffold — LANDED, claim released | `apps/desktop/lib/bootstrap/**`, backend-owned `main.dart`, `pubspec.yaml`, `web/**` |
 | 2026-08-24 22:32 | Codex | Linux package layout, runtime discovery, CI, and attribution — LANDED `a17b274`, claim released | `.github/workflows/ci.yml`, `tool/build_linux.sh`, bootstrap factory, `README.md`, `LICENSE`, `NOTICE` |
 | 2026-08-24 22:43 | Codex | Merge committed desk UI and compose AppShell with typed error reporting — LANDED `9774aff`, `98a9b83`, claim released | Backend-owned `apps/desktop/lib/main.dart`, `lib/bootstrap/reporting_facade.dart`, `test/bootstrap_test.dart`; UI files merged unchanged |
+| 2026-08-24 22:52 | Codex | ACTIVE — single Flutter toolchain claim for final integration tests, Linux release build, archive, and live smoke | `apps/desktop/.dart_tool/**`, `apps/desktop/build/**`, `dist/**`; Claude continues source work but does not launch Flutter until this row is released |
 
 **Path boundary:** Codex owns `pubspec.yaml`, `lib/main.dart`, and `test/bootstrap_test.dart`; Claude owns `lib/ui/**`. The paths are disjoint.
 
