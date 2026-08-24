@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 import 'package:open_dex_core/open_dex_core.dart';
 
@@ -17,7 +20,54 @@ import '../theme/dex_tokens.dart';
 ///
 /// Run with:
 ///   flutter run -d linux -t lib/ui/preview/preview_app.dart
-void main() => runApp(const PreviewApp());
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await _loadFontsFromDisk();
+  runApp(const PreviewApp());
+}
+
+/// Load the bundled OFL faces straight off disk.
+///
+/// The shipped app gets these through a `fonts:` block in `pubspec.yaml`, which
+/// is backend-owned (see REQUEST 7 in `docs/PROJECT_SPEC.md`). Until that lands,
+/// the preview loads them itself so UI review shows the real type system rather
+/// than the system fallback. Preview-only — never do this in the product path.
+///
+/// Point it at the assets with:
+///   --dart-define=OPEN_DEX_FONT_DIR=`/abs/path/to/apps/desktop/assets/fonts`
+Future<void> _loadFontsFromDisk() async {
+  const String dir = String.fromEnvironment(
+    'OPEN_DEX_FONT_DIR',
+    defaultValue: 'assets/fonts',
+  );
+  const Map<String, List<String>> families = <String, List<String>>{
+    'InstrumentSans': <String>['InstrumentSans.ttf'],
+    'PublicSans': <String>['PublicSans.ttf'],
+    'IBMPlexMono': <String>[
+      'IBMPlexMono-Regular.ttf',
+      'IBMPlexMono-Medium.ttf',
+    ],
+  };
+
+  for (final MapEntry<String, List<String>> entry in families.entries) {
+    final FontLoader loader = FontLoader(entry.key);
+    bool any = false;
+    for (final String name in entry.value) {
+      final File file = File('$dir/$name');
+      if (file.existsSync()) {
+        loader.addFont(
+          Future<ByteData>.value(ByteData.sublistView(file.readAsBytesSync())),
+        );
+        any = true;
+      }
+    }
+    // Silently fall back to the system face if the assets are not where we
+    // were told to look — a preview should still open.
+    if (any) {
+      await loader.load();
+    }
+  }
+}
 
 class PreviewApp extends StatefulWidget {
   const PreviewApp({super.key});
