@@ -50,33 +50,41 @@ class ClockWidget extends StatelessWidget {
     return DeskCard(
       label: 'Clock',
       recessive: recessive,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          SwapText(
-            '$h:$m',
-            style: TextStyle(
-              fontFamily: DexType.display,
-              fontFamilyFallback: DexType.displayFallback,
-              fontSize: 42,
-              fontWeight: FontWeight.w600,
-              height: 1,
-              letterSpacing: -1.5,
-              color: c.text,
+      // Scaled down rather than fixed: the fallback face is taller than the
+      // bundled one, and a widget that overflows when a font fails to load is a
+      // widget that overflows on somebody's machine.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            SwapText(
+              '$h:$m',
+              style: TextStyle(
+                fontFamily: DexType.display,
+                fontFamilyFallback: DexType.displayFallback,
+                fontSize: 42,
+                fontWeight: FontWeight.w600,
+                height: 1,
+                letterSpacing: -1.5,
+                color: c.text,
+              ),
             ),
-          ),
-          const SizedBox(height: DexSpace.sm),
-          Text(
-            _days[now.weekday - 1],
-            style: Theme.of(context).textTheme.labelLarge
-                ?.copyWith(color: c.text),
-          ),
-          Text(
-            '${_months[now.month - 1]} ${now.day}',
-            style: Theme.of(context).textTheme.labelSmall,
-          ),
-        ],
+            const SizedBox(height: DexSpace.sm),
+            Text(
+              _days[now.weekday - 1],
+              style: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(color: c.text),
+            ),
+            Text(
+              '${_months[now.month - 1]} ${now.day}',
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+          ],
+        ),
       ),
     );
   }

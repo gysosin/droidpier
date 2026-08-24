@@ -61,6 +61,55 @@ class _AppShellState extends State<AppShell> {
       _s.recovery.phase != RecoveryPhase.recovered;
 
   @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    super.dispose();
+  }
+
+  /// App-global accelerators.
+  ///
+  /// Deliberately not `Shortcuts`/`CallbackShortcuts`. Those require the focus
+  /// to sit inside their subtree, and the route's ModalScope — an *ancestor*
+  /// of this widget — holds primary focus, so key events bubble upward away
+  /// from anything the shell could register. A keyboard handler is
+  /// focus-independent, which is what an app-wide accelerator needs to be.
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent) {
+      return false;
+    }
+    final bool control = HardwareKeyboard.instance.isControlPressed;
+    if (control && event.logicalKey == LogicalKeyboardKey.space) {
+      _toggleDrawer();
+      return true;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      if (_drawerOpen || _permissionsOpen) {
+        setState(() {
+          _drawerOpen = false;
+          _permissionsOpen = false;
+        });
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void _toggleDrawer() {
+    setState(() {
+      _drawerOpen = !_drawerOpen;
+      if (_drawerOpen) {
+        _permissionsOpen = false;
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     // One Material at the root of the product.
     //
@@ -114,7 +163,7 @@ class _AppShellState extends State<AppShell> {
           child: Desk(
             snapshot: _s,
             now: widget.now,
-            onOpenLauncher: () => setState(() => _drawerOpen = true),
+            onOpenLauncher: _toggleDrawer,
             onMediaAction: widget.facade.sendMediaAction,
             onFocusWindow: widget.facade.focusWindow,
             onCloseWindow: widget.facade.closeWindow,
