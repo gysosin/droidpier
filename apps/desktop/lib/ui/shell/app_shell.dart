@@ -239,11 +239,7 @@ class _AppShellState extends State<AppShell> {
     if (_permissionsOpen) {
       return _Overlay(
         onDismiss: () => setState(() => _permissionsOpen = false),
-        child: PermissionPanel(
-          permissions: _s.permissions,
-          onGrant: (_) {},
-          onOpenSettings: (_) {},
-        ),
+        child: PermissionPanel(permissions: _s.permissions),
       );
     }
     return null;

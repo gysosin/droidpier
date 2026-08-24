@@ -6,6 +6,7 @@ import 'package:open_android_dex/ui/apps/app_drawer.dart';
 import 'package:open_android_dex/ui/desk/control_center.dart';
 import 'package:open_android_dex/ui/desk/dock.dart';
 import 'package:open_android_dex/ui/devices/device_selection_dialog.dart';
+import 'package:open_android_dex/ui/permissions/permission_panel.dart';
 import 'package:open_android_dex/ui/theme/dex_theme.dart';
 
 /// Accessibility and keyboard behaviour.
@@ -214,6 +215,36 @@ void main() {
         tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNotNull,
       );
+    });
+  });
+
+  group('permissions without a backend command', () {
+    testWidgets('offers guidance rather than a button that does nothing', (
+      WidgetTester tester,
+    ) async {
+      // The product path: OpenDexFacade has no permission command yet, so the
+      // shell passes no handlers. A control that does nothing when pressed is
+      // worse than no control.
+      await tester.pumpWidget(
+        _wrap(
+          const PermissionPanel(
+            permissions: PermissionState(
+              status: LoadStatus.ready,
+              grants: <String, PermissionGrant>{
+                'media': PermissionGrant.denied,
+                'audio': PermissionGrant.requiresSettings,
+              },
+            ),
+          ),
+          DexTheme.dark(),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Turn on'), findsNothing);
+      expect(find.text('Open on phone'), findsNothing);
+      expect(find.text('Turn on from the phone'), findsOneWidget);
+      expect(find.text('Allow on the phone'), findsOneWidget);
     });
   });
 
