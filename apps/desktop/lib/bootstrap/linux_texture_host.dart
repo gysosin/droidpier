@@ -1,0 +1,22 @@
+import 'package:open_dex_api/open_dex_api.dart';
+import 'package:open_dex_core/open_dex_core.dart';
+import 'package:open_dex_texture/open_dex_texture.dart';
+
+class LinuxTextureHost implements WindowTextureHost {
+  const LinuxTextureHost({this.texture = const OpenDexTexture()});
+
+  final OpenDexTexture texture;
+
+  @override
+  Future<int> createRawRgbaTexture({
+    required String fifoPath,
+    required WindowPixelSize pixelSize,
+  }) => texture.create(
+    fifoPath: fifoPath,
+    width: pixelSize.width,
+    height: pixelSize.height,
+  );
+
+  @override
+  Future<void> closeTexture(int textureId) => texture.close(textureId);
+}

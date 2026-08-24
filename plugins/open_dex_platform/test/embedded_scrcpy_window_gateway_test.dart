@@ -1,0 +1,188 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:open_dex_api/open_dex_api.dart';
+import 'package:open_dex_core/open_dex_core.dart';
+import 'package:open_dex_platform/open_dex_platform.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test(
+    'launches headless scrcpy into an RGBA texture and routes input',
+    () async {
+      final runtime = await Directory.systemTemp.createTemp(
+        'open-dex-embedded-test-',
+      );
+      addTearDown(() async => runtime.delete(recursive: true));
+      final scrcpy = File('${runtime.path}/scrcpy')..createSync();
+      final server = File('${runtime.path}/scrcpy-server')..createSync();
+      final ffmpeg = File('${runtime.path}/ffmpeg')..createSync();
+      final executor = FakeExecutor();
+      final launcher = FakeLauncher();
+      final textures = FakeTextureHost();
+      final gateway = EmbeddedScrcpyWindowGateway(
+        executable: scrcpy.path,
+        serverPath: server.path,
+        ffmpegExecutable: ffmpeg.path,
+        adb: AdbClient(executable: 'adb', executor: executor),
+        textureHost: textures,
+        processExecutor: executor,
+        processLauncher: launcher,
+      );
+      addTearDown(gateway.dispose);
+
+      final session = await gateway.launch(
+        const DeviceSummary(
+          id: 'device-1',
+          name: 'Phone',
+          connectionKind: DeviceConnectionKind.usb,
+          status: DeviceStatus.authorized,
+        ),
+        const AndroidApplication(
+          packageName: 'com.android.settings',
+          label: 'Settings',
+        ),
+      );
+
+      expect(session.displayId, 28);
+      expect(session.surface?.textureId, 77);
+      expect(session.surface?.pixelSize.width, 1280);
+      expect(launcher.starts, hasLength(2));
+      expect(
+        launcher.starts.first.arguments,
+        containsAll(['rawvideo', 'rgba']),
+      );
+      expect(
+        launcher.starts.last.arguments,
+        containsAll(['--no-window', '--max-fps=60']),
+      );
+
+      await gateway.sendPointer(
+        session.id,
+        const WindowPointerSample(
+          phase: WindowPointerPhase.down,
+          x: 320,
+          y: 180,
+          pointerId: 1,
+        ),
+      );
+      expect(
+        executor.calls.last.arguments,
+        containsAllInOrder([
+          '-s',
+          'device-1',
+          'shell',
+          'input',
+          '-d',
+          '28',
+          'motionevent',
+          'DOWN',
+          '320',
+          '180',
+        ]),
+      );
+
+      await gateway.close(session.id);
+      expect(textures.closed, [77]);
+      expect(
+        launcher.processes,
+        everyElement(predicate<FakeProcess>((p) => p.killed)),
+      );
+    },
+  );
+}
+
+class FakeTextureHost implements WindowTextureHost {
+  final closed = <int>[];
+
+  @override
+  Future<int> createRawRgbaTexture({
+    required String fifoPath,
+    required WindowPixelSize pixelSize,
+  }) async => 77;
+
+  @override
+  Future<void> closeTexture(int textureId) async => closed.add(textureId);
+}
+
+class ProcessCall {
+  const ProcessCall(this.executable, this.arguments);
+
+  final String executable;
+  final List<String> arguments;
+}
+
+class FakeExecutor implements ProcessExecutor {
+  final calls = <ProcessCall>[];
+
+  @override
+  Future<ProcessOutput> run(
+    String executable,
+    List<String> arguments, {
+    Duration timeout = const Duration(seconds: 15),
+    String? input,
+  }) async {
+    calls.add(ProcessCall(executable, arguments));
+    return const ProcessOutput(exitCode: 0, stdout: '', stderr: '');
+  }
+}
+
+class ProcessStart {
+  const ProcessStart(this.executable, this.arguments);
+
+  final String executable;
+  final List<String> arguments;
+}
+
+class FakeLauncher implements ManagedProcessLauncher {
+  final starts = <ProcessStart>[];
+  final processes = <FakeProcess>[];
+
+  @override
+  Future<ManagedProcess> start(
+    String executable,
+    List<String> arguments, {
+    Map<String, String> environment = const {},
+    String? workingDirectory,
+    bool captureOutput = false,
+    bool lineBufferedOutput = false,
+  }) async {
+    starts.add(ProcessStart(executable, arguments));
+    final process = FakeProcess();
+    processes.add(process);
+    if (starts.length == 2) {
+      scheduleMicrotask(
+        () => process.stderrController.add(
+          utf8.encode('[server] INFO: New display: 1280x720/240 (id=28)\n'),
+        ),
+      );
+    }
+    return process;
+  }
+}
+
+class FakeProcess implements ManagedProcess {
+  final stdoutController = StreamController<List<int>>();
+  final stderrController = StreamController<List<int>>();
+  final exit = Completer<int>();
+  bool killed = false;
+
+  @override
+  Future<int> get exitCode => exit.future;
+
+  @override
+  Stream<List<int>> get stdout => stdoutController.stream;
+
+  @override
+  Stream<List<int>> get stderr => stderrController.stream;
+
+  @override
+  bool kill() {
+    killed = true;
+    if (!exit.isCompleted) exit.complete(0);
+    unawaited(stdoutController.close());
+    unawaited(stderrController.close());
+    return true;
+  }
+}

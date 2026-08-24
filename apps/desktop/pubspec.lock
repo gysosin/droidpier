@@ -151,6 +151,13 @@ packages:
       relative: true
     source: path
     version: "0.1.0"
+  open_dex_texture:
+    dependency: "direct main"
+    description:
+      path: "../../plugins/open_dex_texture"
+      relative: true
+    source: path
+    version: "0.1.0"
   path:
     dependency: transitive
     description:

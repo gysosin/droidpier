@@ -17,6 +17,8 @@ dependencies:
     path: ../../plugins/open_dex_platform
   open_dex_protocol:
     path: ../../packages/open_dex_protocol
+  open_dex_texture:
+    path: ../../plugins/open_dex_texture
 
 dev_dependencies:
   flutter_test:

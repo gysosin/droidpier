@@ -87,6 +87,15 @@ class WindowBackendTelemetry {
   final double framesPerSecond;
 }
 
+abstract interface class WindowTextureHost {
+  Future<int> createRawRgbaTexture({
+    required String fifoPath,
+    required WindowPixelSize pixelSize,
+  });
+
+  Future<void> closeTexture(int textureId);
+}
+
 abstract interface class WindowGateway {
   Stream<WindowBackendExit> get exits;
 

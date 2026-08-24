@@ -5,6 +5,7 @@ import 'package:open_dex_core/open_dex_core.dart';
 import 'package:open_dex_platform/open_dex_platform.dart';
 import 'package:open_dex_protocol/open_dex_protocol.dart';
 
+import 'linux_texture_host.dart';
 import 'runtime_resources.dart';
 
 OpenDexFacade createFacade() {
@@ -40,10 +41,12 @@ OpenDexFacade createFacade() {
       ApplicationCatalogBootComponent(agent: agent),
       clipboard,
     ],
-    windowGateway: ScrcpyWindowGateway(
+    windowGateway: EmbeddedScrcpyWindowGateway(
       executable: '$scrcpyDirectory/${_runtimeExecutableName('scrcpy')}',
       serverPath: '$scrcpyDirectory/scrcpy-server',
-      adbExecutable: adb.executable,
+      ffmpegExecutable: _ffmpegExecutable(),
+      adb: adb,
+      textureHost: const LinuxTextureHost(),
     ),
     deviceCommandGateway: AgentCommandGateway(agent),
     clipboardGateway: clipboard,
@@ -124,6 +127,21 @@ String _scrcpyDirectory() {
     directory = parent;
   }
   return Directory('scrcpy-v4.1').absolute.path;
+}
+
+String _ffmpegExecutable() {
+  final override = Platform.environment['OPEN_DEX_FFMPEG'];
+  if (override != null && override.trim().isNotEmpty) {
+    return File(override).absolute.path;
+  }
+  final packaged = findRuntimeFile(
+    'resources/ffmpeg/${_runtimeExecutableName('ffmpeg')}',
+  );
+  if (packaged != null) return packaged.path;
+  for (final path in const ['/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg']) {
+    if (File(path).existsSync()) return path;
+  }
+  return File('ffmpeg').absolute.path;
 }
 
 String _runtimeExecutableName(String baseName) =>

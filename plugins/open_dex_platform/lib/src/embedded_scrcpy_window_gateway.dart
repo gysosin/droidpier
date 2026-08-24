@@ -1,0 +1,426 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:open_dex_api/open_dex_api.dart';
+import 'package:open_dex_core/open_dex_core.dart';
+
+import 'adb_client.dart';
+import 'managed_process.dart';
+import 'process_executor.dart';
+
+/// Streams a headless scrcpy recording into a Flutter Linux RGBA texture.
+class EmbeddedScrcpyWindowGateway implements WindowGateway {
+  EmbeddedScrcpyWindowGateway({
+    required this.executable,
+    required this.serverPath,
+    required this.ffmpegExecutable,
+    required this.adb,
+    required this.textureHost,
+    this.processLauncher = const SystemManagedProcessLauncher(),
+    this.processExecutor = const SystemProcessExecutor(),
+    this.startTimeout = const Duration(seconds: 15),
+    this.pixelSize = const WindowPixelSize(width: 1280, height: 720),
+  });
+
+  final String executable;
+  final String serverPath;
+  final String ffmpegExecutable;
+  final AdbClient adb;
+  final WindowTextureHost textureHost;
+  final ManagedProcessLauncher processLauncher;
+  final ProcessExecutor processExecutor;
+  final Duration startTimeout;
+  final WindowPixelSize pixelSize;
+  final StreamController<WindowBackendExit> _exits =
+      StreamController<WindowBackendExit>.broadcast(sync: true);
+  final StreamController<WindowBackendTelemetry> _telemetry =
+      StreamController<WindowBackendTelemetry>.broadcast(sync: true);
+  final Map<String, _EmbeddedSession> _sessions = {};
+  var _sequence = 0;
+
+  @override
+  Stream<WindowBackendExit> get exits => _exits.stream;
+
+  @override
+  Stream<WindowBackendTelemetry> get telemetry => _telemetry.stream;
+
+  @override
+  Future<WindowBackendSession> launch(
+    DeviceSummary device,
+    AndroidApplication application,
+  ) async {
+    _validateRuntime(device, application);
+    final sessionId =
+        'embedded-${DateTime.now().toUtc().microsecondsSinceEpoch.toRadixString(36)}-${++_sequence}';
+    final directory = await Directory.systemTemp.createTemp('open-dex-window-');
+    final encodedFifo = '${directory.path}/video.mkv';
+    final rawFifo = '${directory.path}/frames.rgba';
+    int? textureId;
+    ManagedProcess? decoder;
+    ManagedProcess? scrcpy;
+    final subscriptions = <StreamSubscription<String>>[];
+    try {
+      await _createFifo(encodedFifo);
+      await _createFifo(rawFifo);
+      textureId = await textureHost.createRawRgbaTexture(
+        fifoPath: rawFifo,
+        pixelSize: pixelSize,
+      );
+      decoder = await processLauncher.start(ffmpegExecutable, [
+        '-hide_banner',
+        '-nostdin',
+          '-loglevel',
+          'error',
+          '-y',
+          '-i',
+        encodedFifo,
+        '-an',
+        '-f',
+        'rawvideo',
+        '-pix_fmt',
+        'rgba',
+        rawFifo,
+      ], captureOutput: true);
+      final displayId = Completer<int>();
+      scrcpy = await processLauncher.start(
+        executable,
+        [
+          '--serial=${device.id}',
+          '--new-display=${pixelSize.width}x${pixelSize.height}/240',
+          '--max-fps=60',
+          '--video-codec=h264',
+          '--video-bit-rate=12M',
+          '--no-window',
+          '--no-audio',
+          '--record=$encodedFifo',
+          '--record-format=mkv',
+          '--print-fps',
+          '--start-app=+${application.packageName}',
+          '--no-terminal-title',
+        ],
+        environment: {'ADB': adb.executable, 'SCRCPY_SERVER_PATH': serverPath},
+        workingDirectory: File(executable).parent.path,
+        captureOutput: true,
+        lineBufferedOutput: true,
+      );
+      subscriptions.addAll([
+        _listen(sessionId, scrcpy.stdout, displayId),
+        _listen(sessionId, scrcpy.stderr, displayId),
+      ]);
+      final session = _EmbeddedSession(
+        id: sessionId,
+        device: device,
+        directory: directory,
+        textureId: textureId,
+        decoder: decoder,
+        scrcpy: scrcpy,
+        subscriptions: subscriptions,
+      );
+      _sessions[sessionId] = session;
+      unawaited(
+        scrcpy.exitCode.then((code) => _handleUnexpectedExit(sessionId, code)),
+      );
+      unawaited(
+        decoder.exitCode.then((code) => _handleUnexpectedExit(sessionId, code)),
+      );
+      session.displayId = await displayId.future.timeout(startTimeout);
+      return WindowBackendSession(
+        id: sessionId,
+        displayId: session.displayId,
+        surface: WindowSurface(textureId: textureId, pixelSize: pixelSize),
+      );
+    } on Object catch (error) {
+      final tracked = _sessions.remove(sessionId);
+      if (tracked != null) {
+        await _disposeSession(tracked);
+      } else {
+        for (final subscription in subscriptions) {
+          await subscription.cancel();
+        }
+        await _stopProcess(scrcpy);
+        await _stopProcess(decoder);
+        if (textureId != null) {
+          await _bestEffort(() => textureHost.closeTexture(textureId!));
+        }
+        await _deleteSessionDirectory(directory);
+      }
+      if (error is BackendFailure) rethrow;
+      throw _failure('The embedded Android window could not start.', error);
+    }
+  }
+
+  @override
+  Future<void> close(String sessionId) async {
+    final session = _sessions.remove(sessionId);
+    if (session != null) await _disposeSession(session);
+  }
+
+  @override
+  Future<void> sendPointer(String sessionId, WindowPointerSample sample) async {
+    final session = _sessions[sessionId];
+    final displayId = session?.displayId;
+    if (session == null || displayId == null) throw _closed();
+    final x = sample.x.round().clamp(0, pixelSize.width - 1);
+    final y = sample.y.round().clamp(0, pixelSize.height - 1);
+    final command = switch (sample.phase) {
+      WindowPointerPhase.down => [
+        'input',
+        '-d',
+        '$displayId',
+        'motionevent',
+        'DOWN',
+        '$x',
+        '$y',
+      ],
+      WindowPointerPhase.move => [
+        'input',
+        '-d',
+        '$displayId',
+        'motionevent',
+        'MOVE',
+        '$x',
+        '$y',
+      ],
+      WindowPointerPhase.up => [
+        'input',
+        '-d',
+        '$displayId',
+        'motionevent',
+        'UP',
+        '$x',
+        '$y',
+      ],
+      WindowPointerPhase.cancel => [
+        'input',
+        '-d',
+        '$displayId',
+        'motionevent',
+        'CANCEL',
+        '$x',
+        '$y',
+      ],
+      WindowPointerPhase.scroll => [
+        'input',
+        'mouse',
+        '-d',
+        '$displayId',
+        'roll',
+        '${sample.scrollDeltaX}',
+        '${sample.scrollDeltaY}',
+      ],
+    };
+    try {
+      await adb.shell(session.device.id, command);
+    } on Object catch (error) {
+      throw _failure(
+        'Pointer input could not reach the Android window.',
+        error,
+      );
+    }
+  }
+
+  @override
+  Future<void> sendKey(String sessionId, WindowKeySample sample) async {
+    final session = _sessions[sessionId];
+    final displayId = session?.displayId;
+    if (session == null || displayId == null) throw _closed();
+    if (sample.phase == WindowKeyPhase.up) return;
+    final character = sample.character;
+    final keyCode = _androidKeyCode(sample.physicalKeyId);
+    final command = character != null && character.isNotEmpty
+        ? [
+            'input',
+            'keyboard',
+            '-d',
+            '$displayId',
+            'text',
+            _inputText(character),
+          ]
+        : keyCode != null
+        ? ['input', 'keyboard', '-d', '$displayId', 'keyevent', '$keyCode']
+        : null;
+    if (command == null) {
+      throw _failure('That keyboard key is not supported yet.');
+    }
+    try {
+      await adb.shell(session.device.id, command);
+    } on Object catch (error) {
+      throw _failure(
+        'Keyboard input could not reach the Android window.',
+        error,
+      );
+    }
+  }
+
+  @override
+  Future<void> dispose() async {
+    for (final sessionId in [..._sessions.keys]) {
+      await close(sessionId);
+    }
+    await _exits.close();
+    await _telemetry.close();
+  }
+
+  StreamSubscription<String> _listen(
+    String sessionId,
+    Stream<List<int>> output,
+    Completer<int> displayId,
+  ) => output.transform(utf8.decoder).transform(const LineSplitter()).listen((
+    line,
+  ) {
+    final displayMatch = _displayLine.firstMatch(line);
+    final parsedDisplay = displayMatch == null
+        ? null
+        : int.tryParse(displayMatch.group(1)!);
+    if (parsedDisplay != null && !displayId.isCompleted) {
+      displayId.complete(parsedDisplay);
+    }
+    final fpsMatch = _fpsLine.firstMatch(line);
+    final fps = fpsMatch == null ? null : double.tryParse(fpsMatch.group(1)!);
+    if (fps != null && fps >= 0 && fps <= 60 && !_telemetry.isClosed) {
+      _telemetry.add(
+        WindowBackendTelemetry(sessionId: sessionId, framesPerSecond: fps),
+      );
+    }
+  });
+
+  Future<void> _createFifo(String path) async {
+    final output = await processExecutor.run('/usr/bin/mkfifo', [
+      path,
+    ], timeout: const Duration(seconds: 3));
+    if (!output.succeeded) {
+      throw _failure('The Linux frame pipe could not be created.');
+    }
+  }
+
+  Future<void> _handleUnexpectedExit(String sessionId, int exitCode) async {
+    final session = _sessions.remove(sessionId);
+    if (session == null) return;
+    await _disposeSession(session);
+    if (!_exits.isClosed) {
+      _exits.add(WindowBackendExit(sessionId: sessionId, exitCode: exitCode));
+    }
+  }
+
+  Future<void> _disposeSession(_EmbeddedSession session) async {
+    for (final subscription in session.subscriptions) {
+      await subscription.cancel();
+    }
+    await _stopProcess(session.scrcpy);
+    await _stopProcess(session.decoder);
+    await _bestEffort(() => textureHost.closeTexture(session.textureId));
+    await _deleteSessionDirectory(session.directory);
+  }
+
+  static Future<void> _stopProcess(ManagedProcess? process) async {
+    if (process == null) return;
+    process.kill();
+    try {
+      await process.exitCode.timeout(const Duration(seconds: 3));
+    } on TimeoutException {
+      // The process no longer owns a tracked session; OS cleanup is sufficient.
+    }
+  }
+
+  static Future<void> _deleteSessionDirectory(Directory directory) async {
+    final tempRoot = Directory.systemTemp.absolute.path;
+    final path = directory.absolute.path;
+    if (!path.startsWith(
+      '$tempRoot${Platform.pathSeparator}open-dex-window-',
+    )) {
+      return;
+    }
+    if (await directory.exists()) await directory.delete(recursive: true);
+  }
+
+  void _validateRuntime(DeviceSummary device, AndroidApplication application) {
+    if (!Platform.isLinux) {
+      throw _failure(
+        'Embedded Android windows are currently available on Linux only.',
+      );
+    }
+    if (!File(executable).existsSync() ||
+        !File(serverPath).existsSync() ||
+        !File(ffmpegExecutable).existsSync() ||
+        !File('/usr/bin/mkfifo').existsSync()) {
+      throw _failure('The embedded video runtime is incomplete.');
+    }
+    if (!_packageName.hasMatch(application.packageName)) {
+      throw _failure('The Android application identifier is invalid.');
+    }
+    if (device.id.isEmpty || device.id.contains(RegExp(r'[\x00-\x20]'))) {
+      throw _failure('The Android device identifier is invalid.');
+    }
+  }
+
+  static int? _androidKeyCode(int physicalKeyId) {
+    final usage = physicalKeyId & 0xffff;
+    if (usage >= 0x04 && usage <= 0x1d) return 29 + usage - 0x04;
+    if (usage >= 0x1e && usage <= 0x26) return 8 + usage - 0x1e;
+    if (usage == 0x27) return 7;
+    return const {
+      0x28: 66,
+      0x29: 111,
+      0x2a: 67,
+      0x2b: 61,
+      0x2c: 62,
+      0x4c: 112,
+      0x4f: 22,
+      0x50: 21,
+      0x51: 20,
+      0x52: 19,
+    }[usage];
+  }
+
+  static String _inputText(String value) => value.replaceAll(' ', '%s');
+
+  static final _packageName = RegExp(
+    r'^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$',
+  );
+  static final _displayLine = RegExp(r'New display: .*\(id=(\d+)\)');
+  static final _fpsLine = RegExp(r'(?:^|\s)(\d+(?:\.\d+)?) fps\s*$');
+
+  static BackendFailure _closed() =>
+      _failure('That embedded Android window has closed.');
+
+  static BackendFailure _failure(String message, [Object? cause]) =>
+      BackendFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.capabilityUnavailable,
+          message: message,
+          retryable: true,
+          capability: 'embedded-application-streaming',
+          technicalDetails: cause?.toString(),
+        ),
+      );
+}
+
+class _EmbeddedSession {
+  _EmbeddedSession({
+    required this.id,
+    required this.device,
+    required this.directory,
+    required this.textureId,
+    required this.decoder,
+    required this.scrcpy,
+    required this.subscriptions,
+  });
+
+  final String id;
+  final DeviceSummary device;
+  final Directory directory;
+  final int textureId;
+  final ManagedProcess decoder;
+  final ManagedProcess scrcpy;
+  final List<StreamSubscription<String>> subscriptions;
+  int? displayId;
+}
+
+Future<void> _bestEffort(Future<void> Function() operation) async {
+  try {
+    await operation();
+  } on Object {
+    // Cleanup continues when one native resource already exited.
+  }
+}
