@@ -411,6 +411,20 @@ class OpenDexController implements OpenDexFacade {
     if (gateway == null) return _unsupported('volume');
     try {
       await gateway.setVolume(stream, value);
+      final current = _snapshot.telemetry.volume[stream];
+      if (current != null) {
+        _emit(
+          _snapshot.copyWith(
+            telemetry: _copyTelemetry(
+              _snapshot.telemetry,
+              volume: {
+                ..._snapshot.telemetry.volume,
+                stream: VolumeLevel(current: value, maximum: current.maximum),
+              },
+            ),
+          ),
+        );
+      }
       return const CommandSuccess(null);
     } on BackendFailure catch (failure) {
       return CommandFailure(failure.error);
@@ -455,6 +469,23 @@ class OpenDexController implements OpenDexFacade {
     if (gateway == null) return _unsupported('device-controls');
     try {
       await gateway.setDeviceControl(control, enabled);
+      final telemetry = _snapshot.telemetry;
+      _emit(
+        _snapshot.copyWith(
+          telemetry: _copyTelemetry(
+            telemetry,
+            wifiEnabled: control == DeviceControl.wifi
+                ? enabled
+                : telemetry.wifiEnabled,
+            bluetoothEnabled: control == DeviceControl.bluetooth
+                ? enabled
+                : telemetry.bluetoothEnabled,
+            rotationLocked: control == DeviceControl.rotationLock
+                ? enabled
+                : telemetry.rotationLocked,
+          ),
+        ),
+      );
       return const CommandSuccess(null);
     } on BackendFailure catch (failure) {
       return CommandFailure(failure.error);
@@ -862,6 +893,26 @@ class OpenDexController implements OpenDexFacade {
     linkLatency: source.linkLatency,
     throughput: source.throughput,
     framesPerSecond: framesPerSecond,
+  );
+
+  static DeviceTelemetry _copyTelemetry(
+    DeviceTelemetry source, {
+    bool? wifiEnabled,
+    bool? bluetoothEnabled,
+    bool? rotationLocked,
+    Map<String, VolumeLevel>? volume,
+  }) => DeviceTelemetry(
+    batteryPercentage: source.batteryPercentage,
+    charging: source.charging,
+    wifiEnabled: wifiEnabled ?? source.wifiEnabled,
+    bluetoothEnabled: bluetoothEnabled ?? source.bluetoothEnabled,
+    airplaneMode: source.airplaneMode,
+    rotationLocked: rotationLocked ?? source.rotationLocked,
+    torchEnabled: source.torchEnabled,
+    volume: volume ?? source.volume,
+    linkLatency: source.linkLatency,
+    throughput: source.throughput,
+    framesPerSecond: source.framesPerSecond,
   );
 
   void _updateBoot(

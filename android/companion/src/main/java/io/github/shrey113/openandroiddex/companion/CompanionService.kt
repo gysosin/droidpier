@@ -8,6 +8,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioManager
+import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
@@ -54,6 +56,7 @@ class CompanionService : Service() {
 
     private fun sendSnapshot() {
         sendBattery(registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
+        sendDeviceState()
         val enabledListeners = Settings.Secure.getString(
             contentResolver,
             "enabled_notification_listeners",
@@ -64,6 +67,47 @@ class CompanionService : Service() {
                 "notifications",
                 enabledListeners.contains(packageName),
             ),
+        )
+    }
+
+    private fun sendDeviceState() {
+        val audio = getSystemService(AudioManager::class.java)
+        val volumes = JSONObject()
+        listOf(
+            "voiceCall" to AudioManager.STREAM_VOICE_CALL,
+            "system" to AudioManager.STREAM_SYSTEM,
+            "ring" to AudioManager.STREAM_RING,
+            "music" to AudioManager.STREAM_MUSIC,
+            "alarm" to AudioManager.STREAM_ALARM,
+            "notification" to AudioManager.STREAM_NOTIFICATION,
+        ).forEach { (name, stream) ->
+            volumes.put(
+                name,
+                JSONObject()
+                    .put("current", audio.getStreamVolume(stream))
+                    .put("maximum", audio.getStreamMaxVolume(stream)),
+            )
+        }
+        CompanionEventBus.send(
+            "device.update",
+            JSONObject()
+                .put(
+                    "wifiEnabled",
+                    getSystemService(WifiManager::class.java).isWifiEnabled,
+                )
+                .put(
+                    "bluetoothEnabled",
+                    Settings.Global.getInt(contentResolver, "bluetooth_on", 0) == 1,
+                )
+                .put(
+                    "rotationLocked",
+                    Settings.System.getInt(
+                        contentResolver,
+                        Settings.System.ACCELEROMETER_ROTATION,
+                        1,
+                    ) == 0,
+                )
+                .put("volume", volumes),
         )
     }
 

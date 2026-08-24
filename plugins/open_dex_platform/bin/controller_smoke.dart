@@ -75,6 +75,10 @@ Future<void> main(List<String> arguments) async {
       'notificationPermission=${controller.snapshot.permissions.grants['notifications']?.name} '
       'notifications=${controller.snapshot.notifications.length} '
       'media=${controller.snapshot.media.status.name} '
+      'wifi=${controller.snapshot.telemetry.wifiEnabled} '
+      'bluetooth=${controller.snapshot.telemetry.bluetoothEnabled} '
+      'rotationLock=${controller.snapshot.telemetry.rotationLocked} '
+      'volumeStreams=${controller.snapshot.telemetry.volume.length} '
       'clipboardAdvertised=${agent.capabilities.contains('clipboard.get') && agent.capabilities.contains('clipboard.set')}',
     );
 
@@ -106,6 +110,30 @@ Future<void> main(List<String> arguments) async {
       'controls=same-state-ok clipboardSync=false personalClipboardRead=false',
     );
 
+    if (telemetry.wifiEnabled == true &&
+        controller.snapshot.selectedDevice?.connectionKind ==
+            DeviceConnectionKind.usb) {
+      final deviceId = controller.snapshot.selectedDevice!.id;
+      _requireSuccess(
+        await controller.setDeviceControl(DeviceControl.wifi, false),
+        'USB Wi-Fi off',
+      );
+      try {
+        if (!await _waitForWifi(adb, deviceId, enabled: false)) {
+          throw StateError('Android did not report Wi-Fi disabled over USB');
+        }
+      } finally {
+        _requireSuccess(
+          await controller.setDeviceControl(DeviceControl.wifi, true),
+          'USB Wi-Fi restore',
+        );
+      }
+      if (!await _waitForWifi(adb, deviceId, enabled: true)) {
+        throw StateError('Android did not report Wi-Fi restored over USB');
+      }
+      stdout.writeln('usbWifi=off-verified-on-restored');
+    }
+
     final reconnect = await controller.reconnect();
     if (reconnect case CommandFailure<void>(:final error)) {
       throw StateError(
@@ -131,6 +159,25 @@ Future<void> main(List<String> arguments) async {
   } finally {
     await controller.dispose();
   }
+}
+
+Future<bool> _waitForWifi(
+  AdbClient adb,
+  String deviceId, {
+  required bool enabled,
+}) async {
+  for (var attempt = 0; attempt < 10; attempt++) {
+    final status = (await adb.shell(deviceId, const [
+      'cmd',
+      'wifi',
+      'status',
+    ])).toLowerCase();
+    if (status.contains(enabled ? 'wifi is enabled' : 'wifi is disabled')) {
+      return true;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+  }
+  return false;
 }
 
 void _requireSuccess(VoidResult result, String operation) {
