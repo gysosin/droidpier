@@ -44,6 +44,11 @@ The archive is written to `dist/` and targets up to 60 FPS while reporting
 measured stream performance. Each archive includes `SHA256SUMS` for all staged
 binaries and resources.
 
+On Windows, use PowerShell with an official extracted win64 scrcpy runtime:
+`$env:SCRCPY_DIR='C:\path\to\scrcpy'; tool\build_windows.ps1`. The Windows
+script produces the same executable-relative resource layout and checksum
+manifest. Release signing is intentionally external; never commit signing keys.
+
 Tag builds and manual runs of the `Linux release artifact` workflow download
 that exact upstream scrcpy archive, verify its pinned SHA-256, and publish the
 self-contained tarball as a workflow artifact.
