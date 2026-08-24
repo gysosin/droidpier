@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 import 'package:open_android_dex/ui/apps/app_drawer.dart';
 import 'package:open_android_dex/ui/boot/boot_screen.dart';
+import 'package:open_android_dex/ui/desk/desk.dart';
 import 'package:open_android_dex/ui/panel/side_panel.dart';
 import 'package:open_android_dex/ui/theme/dex_theme.dart';
 import 'package:open_android_dex/ui/workspace/taskbar.dart';
@@ -106,6 +107,36 @@ void main() {
         ),
       );
       _expectNoOverflow(tester, size);
+    });
+
+    testWidgets('desk lays out at $at', (WidgetTester tester) async {
+      await _pumpAt(
+        tester,
+        size,
+        Desk(
+          snapshot: const OpenDexSnapshot(
+            media: MediaState(
+              status: LoadStatus.ready,
+              playback: PlaybackState.playing,
+              title: 'Windowlicker',
+              artist: 'Aphex Twin',
+            ),
+            telemetry: DeviceTelemetry(
+              batteryPercentage: 62,
+              charging: true,
+              wifiEnabled: true,
+            ),
+          ),
+          now: DateTime.utc(2026, 8, 24, 22),
+          onOpenLauncher: () {},
+          onMediaAction: (_) {},
+          onFocusWindow: (_) {},
+          onCloseWindow: (_) {},
+        ),
+      );
+      _expectNoOverflow(tester, size);
+      // The clock is the desk's anchor; it must survive every width.
+      expect(find.text('CLOCK'), findsOneWidget);
     });
 
     testWidgets('taskbar lays out at $at', (WidgetTester tester) async {
