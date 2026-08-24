@@ -41,7 +41,8 @@ Build and test the Android components with `cd android && ./gradlew agentJar
 :companion:assembleDebug test`. To create a self-contained Linux archive, set
 `SCRCPY_DIR` to an official extracted runtime and run `tool/build_linux.sh`.
 The archive is written to `dist/` and targets up to 60 FPS while reporting
-measured stream performance.
+measured stream performance. Each archive includes `SHA256SUMS` for all staged
+binaries and resources.
 
 ## Configuration and safety
 

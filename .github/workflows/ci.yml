@@ -45,6 +45,9 @@ jobs:
         run: ./gradlew agentJar :companion:assembleDebug test --no-daemon
         working-directory: android
 
+      - name: Validate release script
+        run: bash -n tool/build_linux.sh
+
       - name: Analyze, test, and build desktop app
         run: |
           flutter pub get

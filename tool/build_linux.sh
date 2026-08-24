@@ -38,6 +38,12 @@ cp -a "${scrcpy_dir}/." "${bundle_dir}/resources/scrcpy/"
 cp "${repository_dir}/apps/desktop/assets/fonts/OFL.txt" \
   "${bundle_dir}/resources/licenses/OFL-1.1.txt"
 cp "${repository_dir}/LICENSE" "${repository_dir}/NOTICE" "${bundle_dir}/"
+(
+  cd "${bundle_dir}"
+  find . -type f ! -name SHA256SUMS -print0 \
+    | sort -z \
+    | xargs -0 sha256sum >SHA256SUMS
+)
 
 mkdir -p "${dist_dir}"
 tar -C "${stage_dir}" -czf "${archive_path}" open-android-dex
