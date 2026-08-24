@@ -104,7 +104,8 @@ class _PreviewAppState extends State<PreviewApp> {
         return PermissionPanel(
           permissions: state.permissions,
           onGrant: (String id) => _select(MockScenario.permissionRequired),
-          onOpenSettings: (String id) => _select(MockScenario.ready),
+          onOpenSettings: (String id) =>
+              () => _select(MockScenario.ready),
         );
       case _Surface.recovery:
         return RecoveryOverlay(

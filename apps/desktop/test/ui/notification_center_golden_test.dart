@@ -11,7 +11,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 import 'package:open_android_dex/ui/theme/dex_theme.dart';
-import 'package:open_android_dex/ui/workspace/window_model.dart';
 
 Future<void> _loadFonts() async {
   final String root =
