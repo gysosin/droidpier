@@ -10,23 +10,42 @@ class OpenDexController implements OpenDexFacade {
     List<BootComponent> components = const [],
     WindowGateway? windowGateway,
     DeviceCommandGateway? deviceCommandGateway,
+    int reconnectAttempts = 3,
+    Duration reconnectDelay = const Duration(seconds: 1),
+    Future<void> Function(Duration) delay = _defaultDelay,
   }) : _deviceGateway = deviceGateway,
        _components = List.unmodifiable(components),
        _windowGateway = windowGateway,
-       _deviceCommandGateway = deviceCommandGateway {
+       _deviceCommandGateway = deviceCommandGateway,
+       _reconnectAttempts = reconnectAttempts,
+       _reconnectDelay = reconnectDelay,
+       _delay = delay {
+    if (reconnectAttempts < 1) {
+      throw ArgumentError.value(
+        reconnectAttempts,
+        'reconnectAttempts',
+        'must be at least 1',
+      );
+    }
     _windowExits = windowGateway?.exits.listen(_handleWindowExit);
+    _windowTelemetry = windowGateway?.telemetry.listen(_handleWindowTelemetry);
   }
 
   final DeviceGateway _deviceGateway;
   final List<BootComponent> _components;
   final WindowGateway? _windowGateway;
   final DeviceCommandGateway? _deviceCommandGateway;
+  final int _reconnectAttempts;
+  final Duration _reconnectDelay;
+  final Future<void> Function(Duration) _delay;
   StreamSubscription<WindowBackendExit>? _windowExits;
+  StreamSubscription<WindowBackendTelemetry>? _windowTelemetry;
   final List<StreamSubscription<BackendStateUpdate>> _backendSubscriptions = [];
   final StreamController<OpenDexSnapshot> _states =
-      StreamController<OpenDexSnapshot>.broadcast(sync: true);
+      StreamController<OpenDexSnapshot>.broadcast();
   OpenDexSnapshot _snapshot = const OpenDexSnapshot();
   bool _disposed = false;
+  Future<VoidResult>? _activeReconnect;
 
   @override
   OpenDexSnapshot get snapshot => _snapshot;
@@ -242,31 +261,9 @@ class OpenDexController implements OpenDexFacade {
 
   @override
   Future<VoidResult> disconnect() async {
-    await _clearBackendSubscriptions();
     final device = _snapshot.selectedDevice;
     if (device != null) {
-      final gateway = _windowGateway;
-      if (gateway != null) {
-        for (final window in [..._snapshot.windows]) {
-          try {
-            await gateway.close(window.id);
-          } on Object {
-            // Continue transport cleanup even if a native window already exited.
-          }
-        }
-      }
-      for (final component in _components.reversed) {
-        try {
-          await component.stop(device);
-        } on Object {
-          // Best-effort cleanup continues so one component cannot strand others.
-        }
-      }
-      try {
-        await _deviceGateway.disconnectDevice(device);
-      } on Object {
-        // A disconnected cable is already the intended end state.
-      }
+      await _stopRuntime(device);
     }
     _emit(
       _snapshot.copyWith(
@@ -330,12 +327,18 @@ class OpenDexController implements OpenDexFacade {
       return _unsupported('application-streaming');
     }
     try {
+      final closing = _snapshot.windows.singleWhere(
+        (window) => window.id == sessionId,
+      );
       await gateway.close(sessionId);
       _emit(
         _snapshot.copyWith(
           windows: _snapshot.windows
               .where((window) => window.id != sessionId)
               .toList(),
+          telemetry: closing.isFocused
+              ? _withoutFramesPerSecond(_snapshot.telemetry)
+              : _snapshot.telemetry,
         ),
       );
       return const CommandSuccess(null);
@@ -404,7 +407,159 @@ class OpenDexController implements OpenDexFacade {
   }
 
   @override
-  Future<VoidResult> reconnect() => connectSelectedDevice();
+  Future<VoidResult> reconnect() {
+    final active = _activeReconnect;
+    if (active != null) return active;
+    late final Future<VoidResult> operation;
+    operation = _performReconnect().whenComplete(() {
+      if (identical(_activeReconnect, operation)) _activeReconnect = null;
+    });
+    _activeReconnect = operation;
+    return operation;
+  }
+
+  Future<VoidResult> _performReconnect() async {
+    final previousDevice = _snapshot.selectedDevice;
+    if (previousDevice == null) {
+      const error = OpenDexError(
+        code: OpenDexErrorCode.connectionFailed,
+        message: 'Select an authorized Android device before reconnecting.',
+        retryable: true,
+      );
+      _emit(
+        _snapshot.copyWith(
+          recovery: const RecoveryState(
+            phase: RecoveryPhase.failed,
+            message: 'No Android device is selected.',
+            error: error,
+          ),
+        ),
+      );
+      return const CommandFailure(error);
+    }
+
+    _emit(
+      _snapshot.copyWith(
+        windows: [
+          for (final window in _snapshot.windows)
+            _copyWindow(window, status: WindowSessionStatus.reconnecting),
+        ],
+        recovery: const RecoveryState(
+          phase: RecoveryPhase.detecting,
+          message: 'Checking the Android connection…',
+        ),
+      ),
+    );
+    await _stopRuntime(previousDevice);
+    _emit(
+      _snapshot.copyWith(
+        windows: const [],
+        telemetry: _withoutFramesPerSecond(_snapshot.telemetry),
+      ),
+    );
+
+    OpenDexError lastError = const OpenDexError(
+      code: OpenDexErrorCode.deviceOffline,
+      message: 'The Android device is not available.',
+      retryable: true,
+    );
+    for (var attempt = 1; attempt <= _reconnectAttempts; attempt++) {
+      if (attempt > 1) await _delay(_reconnectDelay);
+      _emit(
+        _snapshot.copyWith(
+          recovery: RecoveryState(
+            phase: RecoveryPhase.reconnecting,
+            attempt: attempt,
+            message: 'Reconnecting to ${previousDevice.name}…',
+          ),
+        ),
+      );
+
+      try {
+        await _deviceGateway.start();
+        final devices = await _deviceGateway.discoverDevices();
+        final matches = devices.where(
+          (device) => device.id == previousDevice.id,
+        );
+        if (matches.isEmpty) {
+          lastError = const OpenDexError(
+            code: OpenDexErrorCode.deviceOffline,
+            message:
+                'Reconnect the Android device and keep USB debugging enabled.',
+            retryable: true,
+          );
+          _emit(
+            _snapshot.copyWith(
+              deviceStatus: devices.isEmpty
+                  ? LoadStatus.empty
+                  : LoadStatus.ready,
+              devices: devices,
+            ),
+          );
+          continue;
+        }
+        final device = matches.single;
+        if (device.status != DeviceStatus.authorized) {
+          lastError = const OpenDexError(
+            code: OpenDexErrorCode.deviceUnauthorized,
+            message: 'Authorize USB debugging on the Android device.',
+            retryable: true,
+          );
+          _emit(
+            _snapshot.copyWith(
+              deviceStatus: LoadStatus.ready,
+              devices: devices,
+              selectedDevice: device,
+            ),
+          );
+          continue;
+        }
+
+        _emit(
+          _snapshot.copyWith(
+            deviceStatus: LoadStatus.ready,
+            devices: devices,
+            selectedDevice: device,
+            recovery: RecoveryState(
+              phase: RecoveryPhase.restartingServices,
+              attempt: attempt,
+              message: 'Restarting Android services…',
+            ),
+          ),
+        );
+        final result = await connectSelectedDevice();
+        if (result case CommandSuccess<void>()) {
+          _emit(
+            _snapshot.copyWith(
+              recovery: RecoveryState(
+                phase: RecoveryPhase.recovered,
+                attempt: attempt,
+                message: 'Connection restored',
+              ),
+            ),
+          );
+          return const CommandSuccess(null);
+        }
+        lastError = (result as CommandFailure<void>).error;
+      } on BackendFailure catch (failure) {
+        lastError = failure.error;
+      } on Object catch (error) {
+        lastError = _unexpected(error);
+      }
+    }
+
+    _emit(
+      _snapshot.copyWith(
+        recovery: RecoveryState(
+          phase: RecoveryPhase.failed,
+          attempt: _reconnectAttempts,
+          message: 'Could not restore the Android connection.',
+          error: lastError,
+        ),
+      ),
+    );
+    return CommandFailure(lastError);
+  }
 
   @override
   Future<void> dispose() async {
@@ -412,6 +567,7 @@ class OpenDexController implements OpenDexFacade {
     _disposed = true;
     await disconnect();
     await _windowExits?.cancel();
+    await _windowTelemetry?.cancel();
     await _windowGateway?.dispose();
     await _states.close();
   }
@@ -421,18 +577,22 @@ class OpenDexController implements OpenDexFacade {
       (window) => window.id == exit.sessionId,
     );
     if (index < 0) return;
+    final old = _snapshot.windows[index];
+    final telemetry = old.isFocused
+        ? _withoutFramesPerSecond(_snapshot.telemetry)
+        : _snapshot.telemetry;
     if (exit.exitCode == 0) {
       _emit(
         _snapshot.copyWith(
           windows: _snapshot.windows
               .where((window) => window.id != exit.sessionId)
               .toList(),
+          telemetry: telemetry,
         ),
       );
       return;
     }
     final windows = [..._snapshot.windows];
-    final old = windows[index];
     windows[index] = _copyWindow(
       old,
       status: WindowSessionStatus.failed,
@@ -443,13 +603,48 @@ class OpenDexController implements OpenDexFacade {
         technicalDetails: 'scrcpy exit code ${exit.exitCode}',
       ),
     );
-    _emit(_snapshot.copyWith(windows: windows));
+    _emit(_snapshot.copyWith(windows: windows, telemetry: telemetry));
+  }
+
+  void _handleWindowTelemetry(WindowBackendTelemetry update) {
+    final matches = _snapshot.windows.where(
+      (window) => window.id == update.sessionId,
+    );
+    if (matches.isEmpty || !matches.single.isFocused) return;
+    final old = _snapshot.telemetry;
+    _emit(
+      _snapshot.copyWith(
+        telemetry: DeviceTelemetry(
+          batteryPercentage: old.batteryPercentage,
+          charging: old.charging,
+          wifiEnabled: old.wifiEnabled,
+          bluetoothEnabled: old.bluetoothEnabled,
+          airplaneMode: old.airplaneMode,
+          rotationLocked: old.rotationLocked,
+          torchEnabled: old.torchEnabled,
+          volume: old.volume,
+          linkLatency: old.linkLatency,
+          throughput: old.throughput,
+          framesPerSecond: TelemetryMeasurement(
+            value: update.framesPerSecond,
+            unit: TelemetryUnit.framesPerSecond,
+          ),
+        ),
+      ),
+    );
   }
 
   void _applyBackendUpdate(BackendStateUpdate update) {
+    final incomingTelemetry = update.telemetry;
     _emit(
       _snapshot.copyWith(
-        telemetry: update.telemetry,
+        telemetry: incomingTelemetry == null
+            ? null
+            : _withFramesPerSecond(
+                incomingTelemetry,
+                incomingTelemetry.framesPerSecond ??
+                    _snapshot.telemetry.framesPerSecond,
+              ),
         permissions: update.permissions,
         notificationStatus: update.notificationStatus,
         notifications: update.notifications,
@@ -464,6 +659,32 @@ class OpenDexController implements OpenDexFacade {
     _backendSubscriptions.clear();
   }
 
+  Future<void> _stopRuntime(DeviceSummary device) async {
+    await _clearBackendSubscriptions();
+    final gateway = _windowGateway;
+    if (gateway != null) {
+      for (final window in [..._snapshot.windows]) {
+        try {
+          await gateway.close(window.id);
+        } on Object {
+          // Continue cleanup if a native window already exited.
+        }
+      }
+    }
+    for (final component in _components.reversed) {
+      try {
+        await component.stop(device);
+      } on Object {
+        // Best-effort cleanup prevents one component stranding the others.
+      }
+    }
+    try {
+      await _deviceGateway.disconnectDevice(device);
+    } on Object {
+      // A disconnected cable is already the intended runtime state.
+    }
+  }
+
   static WindowSessionState _copyWindow(
     WindowSessionState source, {
     WindowSessionStatus? status,
@@ -476,6 +697,26 @@ class OpenDexController implements OpenDexFacade {
     displayId: source.displayId,
     isFocused: isFocused ?? source.isFocused,
     error: error ?? source.error,
+  );
+
+  static DeviceTelemetry _withoutFramesPerSecond(DeviceTelemetry source) =>
+      _withFramesPerSecond(source, null);
+
+  static DeviceTelemetry _withFramesPerSecond(
+    DeviceTelemetry source,
+    TelemetryMeasurement? framesPerSecond,
+  ) => DeviceTelemetry(
+    batteryPercentage: source.batteryPercentage,
+    charging: source.charging,
+    wifiEnabled: source.wifiEnabled,
+    bluetoothEnabled: source.bluetoothEnabled,
+    airplaneMode: source.airplaneMode,
+    rotationLocked: source.rotationLocked,
+    torchEnabled: source.torchEnabled,
+    volume: source.volume,
+    linkLatency: source.linkLatency,
+    throughput: source.throughput,
+    framesPerSecond: framesPerSecond,
   );
 
   void _updateBoot(
@@ -562,3 +803,5 @@ class OpenDexController implements OpenDexFacade {
     technicalDetails: error.toString(),
   );
 }
+
+Future<void> _defaultDelay(Duration duration) => Future<void>.delayed(duration);

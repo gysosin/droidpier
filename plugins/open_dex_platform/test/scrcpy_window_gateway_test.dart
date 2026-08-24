@@ -41,8 +41,15 @@ void main() {
       expect(launcher.arguments, contains('--start-app=+com.example.demo'));
       expect(launcher.arguments, contains('--new-display=1280x720/240'));
       expect(launcher.arguments, contains('--max-fps=60'));
+      expect(launcher.arguments, contains('--print-fps'));
+      expect(launcher.captureOutput, isTrue);
+      expect(launcher.lineBufferedOutput, isTrue);
       expect(launcher.environment['ADB'], '/tools/adb');
       expect(launcher.environment['SCRCPY_SERVER_PATH'], server.path);
+
+      final sample = gateway.telemetry.first;
+      launcher.process.addStdout('INFO: 59.8 fps\n');
+      expect((await sample).framesPerSecond, 59.8);
     },
   );
 
@@ -78,6 +85,9 @@ void main() {
 class _FakeLauncher implements ManagedProcessLauncher {
   List<String> arguments = const [];
   Map<String, String> environment = const {};
+  bool captureOutput = false;
+  bool lineBufferedOutput = false;
+  final process = _FakeProcess();
 
   @override
   Future<ManagedProcess> start(
@@ -85,22 +95,38 @@ class _FakeLauncher implements ManagedProcessLauncher {
     List<String> arguments, {
     Map<String, String> environment = const {},
     String? workingDirectory,
+    bool captureOutput = false,
+    bool lineBufferedOutput = false,
   }) async {
     this.arguments = arguments;
     this.environment = environment;
-    return _FakeProcess();
+    this.captureOutput = captureOutput;
+    this.lineBufferedOutput = lineBufferedOutput;
+    return process;
   }
 }
 
 class _FakeProcess implements ManagedProcess {
   final _exitCode = Completer<int>();
+  final _stdout = StreamController<List<int>>.broadcast();
+  final _stderr = StreamController<List<int>>.broadcast();
 
   @override
   Future<int> get exitCode => _exitCode.future;
 
   @override
+  Stream<List<int>> get stdout => _stdout.stream;
+
+  @override
+  Stream<List<int>> get stderr => _stderr.stream;
+
+  void addStdout(String value) => _stdout.add(value.codeUnits);
+
+  @override
   bool kill() {
     if (!_exitCode.isCompleted) _exitCode.complete(0);
+    _stdout.close();
+    _stderr.close();
     return true;
   }
 }

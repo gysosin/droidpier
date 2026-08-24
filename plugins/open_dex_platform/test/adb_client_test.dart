@@ -67,6 +67,17 @@ pending unauthorized usb:1-3 transport_id:2
     );
   });
 
+  test('allows extra time for companion APK installation', () async {
+    final executor = FakeProcessExecutor(
+      const ProcessOutput(exitCode: 0, stdout: 'Success\n', stderr: ''),
+    );
+    final client = AdbClient(executor: executor);
+
+    await client.install('serial-1', '/artifacts/companion.apk');
+
+    expect(executor.timeout, const Duration(seconds: 60));
+  });
+
   test('rejects invalid reverse ports before invoking ADB', () async {
     final executor = FakeProcessExecutor(
       const ProcessOutput(exitCode: 0, stdout: '', stderr: ''),
@@ -86,6 +97,7 @@ class FakeProcessExecutor implements ProcessExecutor {
 
   final ProcessOutput output;
   List<String>? arguments;
+  Duration? timeout;
   int invocations = 0;
 
   @override
@@ -96,6 +108,7 @@ class FakeProcessExecutor implements ProcessExecutor {
   }) async {
     invocations++;
     this.arguments = arguments;
+    this.timeout = timeout;
     return output;
   }
 }

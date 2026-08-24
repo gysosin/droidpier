@@ -24,10 +24,12 @@ class AdbClient {
     this.executable = 'adb',
     ProcessExecutor? executor,
     this.timeout = const Duration(seconds: 15),
+    this.installTimeout = const Duration(seconds: 60),
   }) : _executor = executor ?? const SystemProcessExecutor();
 
   final String executable;
   final Duration timeout;
+  final Duration installTimeout;
   final ProcessExecutor _executor;
 
   Future<void> startServer() async {
@@ -79,7 +81,7 @@ class AdbClient {
       'install',
       '-r',
       apkPath,
-    ]);
+    ], operationTimeout: installTimeout);
   }
 
   Future<void> reverse(
@@ -123,9 +125,14 @@ class AdbClient {
 
   Future<ProcessOutput> _checked(
     String operation,
-    List<String> arguments,
-  ) async {
-    final output = await _executor.run(executable, arguments, timeout: timeout);
+    List<String> arguments, {
+    Duration? operationTimeout,
+  }) async {
+    final output = await _executor.run(
+      executable,
+      arguments,
+      timeout: operationTimeout ?? timeout,
+    );
     if (!output.succeeded) {
       final diagnostic = output.stderr.trim().isNotEmpty
           ? output.stderr.trim()
