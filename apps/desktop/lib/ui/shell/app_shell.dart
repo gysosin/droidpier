@@ -14,6 +14,7 @@ import '../recovery/recovery_overlay.dart';
 import '../settings/desk_settings.dart';
 import '../theme/dex_tokens.dart';
 import '../widgets/link_rail.dart';
+import '../workspace/window_input.dart';
 import '../workspace/window_model.dart';
 import '../workspace/workspace.dart';
 import '../wireless/wireless_pairing_dialog.dart';
@@ -119,26 +120,54 @@ class _AppShellState extends State<AppShell> {
 
   /// Reconciles the local workspace with the sessions the backend reports.
   ///
-  /// Sessions are the backend's; geometry and z-order are ours for now. A new
-  /// session gets cascaded geometry so two windows opened in a row are both
-  /// visible, which M8 requires.
+  /// The backend owns window state now: `moveWindow`, `raiseWindow` and
+  /// `setWindowDisplayState` all update the session it publishes back. So every
+  /// field is taken from the session on each rebuild rather than kept locally.
+  ///
+  /// This used to copy geometry, z-order and surface **once**, at creation.
+  /// That was wrong in a way that mattered: a window's texture arrives some
+  /// milliseconds after the session does, so the shell captured `null` and
+  /// never looked again — the embedded stream would never have appeared no
+  /// matter how correct the backend was.
+  ///
+  /// The one exception is a window being dragged. Its geometry stays local
+  /// until the drag ends, so the frame tracks the pointer instead of waiting
+  /// for a round trip and stuttering against stale echoes.
   List<WorkspaceWindow> _windows(BuildContext context) {
     final Size approx = MediaQuery.sizeOf(context);
 
     for (final WindowSessionState session in _s.windows) {
       final WorkspaceWindow? existing = _workspace[session.id];
+      final bool dragging = _dragging == session.id;
+
       if (existing == null) {
+        // A brand-new window has whatever geometry the backend defaults to,
+        // which is the same for every window — so two opened in a row would
+        // land exactly on top of each other. Cascade it and tell the backend,
+        // which then echoes our position back as the authoritative one.
+        final WindowGeometry placed = _isUnplaced(session.geometry)
+            ? cascadeGeometry(_workspace.length, approx)
+            : session.geometry;
         _workspace[session.id] = WorkspaceWindow(
           session: session,
-          geometry: cascadeGeometry(_workspace.length, approx),
-          zOrder: _nextZ++,
-          // The backend's real texture, or null. The shell used to hand every
-          // window a mock panel here, which meant the shipped app rendered
-          // "mock frame surface" where the Android app should have been.
+          geometry: placed,
+          zOrder: session.zOrder,
+          displayState: session.displayState,
           surface: session.surface,
+          framesPerSecond: session.framesPerSecond,
         );
+        if (placed != session.geometry) {
+          unawaited(widget.facade.moveWindow(session.id, placed));
+        }
       } else {
-        _workspace[session.id] = existing.copyWith(session: session);
+        _workspace[session.id] = existing.copyWith(
+          session: session,
+          geometry: dragging ? existing.geometry : session.geometry,
+          zOrder: session.zOrder,
+          displayState: session.displayState,
+          surface: session.surface,
+          framesPerSecond: session.framesPerSecond,
+        );
       }
     }
     _workspace.removeWhere(
@@ -193,6 +222,15 @@ class _AppShellState extends State<AppShell> {
     widget.facade.focusWindow(id);
   }
 
+  /// The window currently being dragged, if any. While a drag is in flight the
+  /// backend's echo of that window's geometry is ignored.
+  String? _dragging;
+
+  /// Whether the backend has actually positioned this window, or is still
+  /// reporting the default it gives every new session.
+  static bool _isUnplaced(WindowGeometry g) =>
+      g.x == 64 && g.y == 64 && g.width == 640 && g.height == 480;
+
   WorkspaceIntents get _intents => WorkspaceIntents(
     focus: (String id) => widget.facade.focusWindow(id),
     // Each of these does two things: update locally so the window answers the
@@ -211,12 +249,18 @@ class _AppShellState extends State<AppShell> {
     },
     move: (String id, WindowGeometry g) {
       setState(() {
+        _dragging = id;
         final WorkspaceWindow? w = _workspace[id];
         if (w != null) {
           _workspace[id] = w.copyWith(geometry: g);
         }
       });
-      unawaited(widget.facade.moveWindow(id, g));
+      unawaited(
+        widget.facade.moveWindow(id, g).then((_) {
+          // Hand authority back only once the backend has taken the position.
+          if (mounted && _dragging == id) setState(() => _dragging = null);
+        }),
+      );
     },
     setDisplayState: (String id, WindowDisplayState state) {
       setState(() {
@@ -249,7 +293,9 @@ class _AppShellState extends State<AppShell> {
   /// focus-independent, which is what an app-wide accelerator needs to be.
   bool _onKey(KeyEvent event) {
     if (event is! KeyDownEvent) {
-      return false;
+      // Key *up* still has to reach a focused Android app, or it sees a key
+      // held down forever. Accelerators only ever fire on down.
+      return _forwardKeyToWindow(event);
     }
     final bool control = HardwareKeyboard.instance.isControlPressed;
     if (control && event.logicalKey == LogicalKeyboardKey.space) {
@@ -281,7 +327,47 @@ class _AppShellState extends State<AppShell> {
         return true;
       }
     }
-    return false;
+    // Nothing above claimed it, so it belongs to the app the person is
+    // actually typing into.
+    return _forwardKeyToWindow(event);
+  }
+
+  /// Sends a key to the focused Android window, if one should have it.
+  ///
+  /// Returns whether the event was consumed. The guards matter more than the
+  /// send does: forwarding indiscriminately would swallow every keystroke the
+  /// desk's own text fields need, so the search box in the drawer would stop
+  /// accepting letters the moment an app window existed.
+  bool _forwardKeyToWindow(KeyEvent event) {
+    // Any desk surface that is open owns the keyboard.
+    if (_drawerOpen ||
+        _settingsOpen ||
+        _permissionsOpen ||
+        _deviceDialogOpen ||
+        _wirelessOpen) {
+      return false;
+    }
+    // A focused text field anywhere in our own chrome owns it too.
+    final FocusNode? focus = FocusManager.instance.primaryFocus;
+    if (focus?.context?.widget is EditableText) return false;
+
+    final WorkspaceWindow? target = _workspace.values
+        .cast<WorkspaceWindow?>()
+        .firstWhere(
+          (WorkspaceWindow? w) =>
+              w != null &&
+              w.isFocused &&
+              !w.isMinimised &&
+              w.surface != null &&
+              w.session.status == WindowSessionStatus.streaming,
+          orElse: () => null,
+        );
+    if (target == null) return false;
+
+    final WindowKeySample? sample = windowKeySample(event);
+    if (sample == null) return false;
+    unawaited(widget.facade.sendKey(target.id, sample));
+    return true;
   }
 
   void _toggleDrawer() {

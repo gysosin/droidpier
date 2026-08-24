@@ -62,23 +62,31 @@ class PhoneMirror extends StatelessWidget {
             aspectRatio: 9 / 18.5,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(24),
-              child: DeskWallpaper(
-                child: Column(
-                  children: <Widget>[
-                    _StatusBar(
-                      telemetry: snapshot.telemetry,
-                      now: now,
-                      onClose: onClose,
-                    ),
-                    Expanded(
-                      child: _Screen(
-                        snapshot: snapshot,
+              // The phone's screen is always dark, whatever the desk's theme
+              // is. Two reasons, and they agree: we are mirroring a device
+              // whose wallpaper is not ours to restyle, and the light desk
+              // wallpaper is pale enough that the white status text on it was
+              // effectively invisible.
+              child: Theme(
+                data: DexTheme.dark(),
+                child: DeskWallpaper(
+                  child: Column(
+                    children: <Widget>[
+                      _StatusBar(
+                        telemetry: snapshot.telemetry,
                         now: now,
-                        onLaunch: onLaunch,
+                        onClose: onClose,
                       ),
-                    ),
-                    const _GesturePill(),
-                  ],
+                      Expanded(
+                        child: _Screen(
+                          snapshot: snapshot,
+                          now: now,
+                          onLaunch: onLaunch,
+                        ),
+                      ),
+                      const _GesturePill(),
+                    ],
+                  ),
                 ),
               ),
             ),

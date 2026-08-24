@@ -68,11 +68,7 @@ class DexGlass extends ThemeExtension<DexGlass> {
     stroke: Color(0x33FFFFFF),
     strokeStrong: Color(0x66FFFFFF),
     blur: 24,
-    wallpaper: <Color>[
-      Color(0xFF1E3A8A),
-      Color(0xFF1E40AF),
-      Color(0xFF7C3AED),
-    ],
+    wallpaper: <Color>[Color(0xFF1E3A8A), Color(0xFF1E40AF), Color(0xFF7C3AED)],
     bloom: Color(0x26FFFFFF),
     vignette: Color(0x4D000000),
   );
@@ -88,11 +84,7 @@ class DexGlass extends ThemeExtension<DexGlass> {
     stroke: Color(0x1F0F172A),
     strokeStrong: Color(0x520F172A),
     blur: 24,
-    wallpaper: <Color>[
-      Color(0xFFBFD4F5),
-      Color(0xFFC7D2FE),
-      Color(0xFFDCC9F7),
-    ],
+    wallpaper: <Color>[Color(0xFFBFD4F5), Color(0xFFC7D2FE), Color(0xFFDCC9F7)],
     bloom: Color(0x66FFFFFF),
     vignette: Color(0x140F172A),
   );

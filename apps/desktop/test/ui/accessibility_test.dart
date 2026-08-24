@@ -91,6 +91,8 @@ void expectMeetsPointerTargetSize(WidgetTester tester) {
 }
 
 void main() {
+  group('agent awareness', _agentAwarenessTests);
+
   group('app drawer keyboard behaviour', () {
     testWidgets('search holds focus when the drawer opens', (
       WidgetTester tester,
@@ -398,5 +400,51 @@ void main() {
         handle.dispose();
       });
     }
+  });
+}
+
+void _agentAwarenessTests() {
+  Widget host(AgentConnectionStatus status) => MaterialApp(
+    theme: DexTheme.dark(),
+    home: Scaffold(
+      body: ControlCenter(
+        telemetry: const DeviceTelemetry(
+          wifiEnabled: true,
+          bluetoothEnabled: true,
+        ),
+        clipboard: const ClipboardState(),
+        agentStatus: status,
+        onToggleControl: (_, _) {},
+        onToggleClipboardSync: (_) {},
+        onSetVolume: (_, _) {},
+      ),
+    ),
+  );
+
+  testWidgets('controls say why they are unavailable before they are pressed', (
+    WidgetTester tester,
+  ) async {
+    // The operator pressed Bluetooth and got "The Android command could not be
+    // completed" — a failure reported after the fact, with no cause. When the
+    // agent is down the person should be told first.
+    await tester.pumpWidget(host(AgentConnectionStatus.unavailable));
+    await tester.pump();
+    expect(find.textContaining('not connected'), findsOneWidget);
+  });
+
+  testWidgets('a connected agent leaves the controls alone', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(host(AgentConnectionStatus.connected));
+    await tester.pump();
+    expect(find.textContaining('not connected'), findsNothing);
+  });
+
+  testWidgets('reconnecting is distinguished from disconnected', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(host(AgentConnectionStatus.reconnecting));
+    await tester.pump();
+    expect(find.textContaining('Reconnecting'), findsOneWidget);
   });
 }

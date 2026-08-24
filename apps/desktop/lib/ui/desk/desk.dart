@@ -167,7 +167,14 @@ class _DeskState extends State<Desk> {
                 trailing: SystemTray(
                   now: now,
                   telemetry: snapshot.telemetry,
-                  linked: snapshot.recovery.phase == RecoveryPhase.idle,
+                  // The tray dot claimed "linked" whenever recovery was
+                  // idle, which is also true before the agent has ever
+                  // connected. It has to mean the phone can actually be
+                  // commanded, or it is telling people the opposite of the
+                  // truth right when they need it.
+                  linked:
+                      snapshot.recovery.phase == RecoveryPhase.idle &&
+                      snapshot.agentStatus == AgentConnectionStatus.connected,
                   onOpenControls: () =>
                       setState(() => _controlsOpen = !_controlsOpen),
                   phoneVisible: _mirrorOpen,
@@ -213,6 +220,7 @@ class _DeskState extends State<Desk> {
                 telemetry: snapshot.telemetry,
                 clipboard: snapshot.clipboard,
                 connectionKind: snapshot.selectedDevice?.connectionKind,
+                agentStatus: snapshot.agentStatus,
                 onToggleControl: widget.onToggleControl,
                 onToggleClipboardSync: widget.onToggleClipboardSync,
                 onSetVolume: widget.onSetVolume,

@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
@@ -85,7 +86,6 @@ class ForwardInputToBackend implements WindowInput {
   }
 }
 
-
 /// Converts a Flutter pointer event into the backend's wire sample.
 ///
 /// Kept out of the widget so it can be tested directly: getting the phase or
@@ -119,5 +119,27 @@ WindowPointerSample? windowPointerSample(
     buttons: event.buttons,
     scrollDeltaX: scroll.dx,
     scrollDeltaY: scroll.dy,
+  );
+}
+
+/// Converts a Flutter key event into the backend's wire sample.
+///
+/// Returns null for anything that is not a plain down or up — a repeat is a
+/// down with [WindowKeySample.repeat] set, and Flutter's synthesised events
+/// have no meaning on the far side.
+WindowKeySample? windowKeySample(KeyEvent event) {
+  final WindowKeyPhase? phase = switch (event) {
+    KeyDownEvent() || KeyRepeatEvent() => WindowKeyPhase.down,
+    KeyUpEvent() => WindowKeyPhase.up,
+    // Any future event type is dropped rather than guessed at.
+    _ => null,
+  };
+  if (phase == null) return null;
+  return WindowKeySample(
+    phase: phase,
+    physicalKeyId: event.physicalKey.usbHidUsage,
+    logicalKeyId: event.logicalKey.keyId,
+    character: event.character,
+    repeat: event is KeyRepeatEvent,
   );
 }
