@@ -47,7 +47,10 @@ class RecoveryOverlay extends StatelessWidget {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
     final TextTheme t = Theme.of(context).textTheme;
 
-    return ColoredBox(
+    // Material ancestor: this overlay is placed over arbitrary content and is
+    // not inside a Scaffold, so nothing else provides one. Without it, Text
+    // loses its default style and renders with the debug underline.
+    return Material(
       color: c.bg.withValues(alpha: 0.92),
       child: Center(
         child: ConstrainedBox(
@@ -75,19 +78,20 @@ class RecoveryOverlay extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: DexSpace.xs),
-                Text(_detail, style: t.bodyMedium?.copyWith(color: c.muted)),
-                if (recovery.attempt > 0) ...<Widget>[
+                // What happened, then what to do — in that order.
+                if (recovery.error != null) ...<Widget>[
+                  Text(
+                    recovery.error!.message,
+                    style: t.bodyMedium?.copyWith(color: c.muted),
+                  ),
                   const SizedBox(height: DexSpace.sm),
+                ],
+                Text(_detail, style: t.bodyMedium?.copyWith(color: c.text)),
+                if (recovery.attempt > 0) ...<Widget>[
+                  const SizedBox(height: DexSpace.md),
                   Text(
                     'attempt ${recovery.attempt}',
                     style: DexTheme.data(c, size: 11),
-                  ),
-                ],
-                if (recovery.error != null) ...<Widget>[
-                  const SizedBox(height: DexSpace.sm),
-                  Text(
-                    recovery.error!.message,
-                    style: t.bodyMedium?.copyWith(color: c.fault),
                   ),
                 ],
                 const SizedBox(height: DexSpace.lg),
