@@ -11,11 +11,16 @@ import java.net.InetAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
 public final class Main {
     private static final Pattern TOKEN = Pattern.compile("^[A-Za-z0-9_-]{32,128}$");
+    private static final Pattern COMPONENT = Pattern.compile(
+        "^\\s*([A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+)/[^\\s]+$"
+    );
 
     private Main() {}
 
@@ -41,6 +46,7 @@ public final class Main {
             send(output, "agent.hello", new JSONObject()
                 .put("sessionToken", configuration.token())
                 .put("capabilities", new JSONArray()
+                    .put("apps.list")
                     .put("app.launch")
                     .put("app.force_stop")));
             String line;
@@ -58,8 +64,21 @@ public final class Main {
             send(output, "pong", new JSONObject().put("replyTo", message.optString("id")));
             return;
         }
+        if ("apps.list".equals(type)) {
+            Process process = AgentCommand.processFor(type, null)
+                .redirectErrorStream(true)
+                .start();
+            JSONArray applications = readApplications(process);
+            int exitCode = process.waitFor();
+            send(output, "apps.result", new JSONObject()
+                .put("replyTo", message.optString("id"))
+                .put("success", exitCode == 0)
+                .put("applications", applications));
+            return;
+        }
         if ("app.launch".equals(type) || "app.force_stop".equals(type)) {
-            String packageName = message.optJSONObject("data").optString("packageName");
+            JSONObject data = message.optJSONObject("data");
+            String packageName = data == null ? null : data.optString("packageName");
             Process process = AgentCommand.processFor(type, packageName)
                 .redirectErrorStream(true)
                 .start();
@@ -68,6 +87,25 @@ public final class Main {
                 .put("replyTo", message.optString("id"))
                 .put("success", exitCode == 0));
         }
+    }
+
+    private static JSONArray readApplications(Process process) throws Exception {
+        Set<String> packages = new LinkedHashSet<>();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+            process.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                var match = COMPONENT.matcher(line);
+                if (match.matches()) packages.add(match.group(1));
+            }
+        }
+        JSONArray applications = new JSONArray();
+        for (String packageName : packages) {
+            applications.put(new JSONObject()
+                .put("packageName", packageName)
+                .put("label", packageName));
+        }
+        return applications;
     }
 
     private static void send(BufferedWriter output, String type, JSONObject data) throws Exception {

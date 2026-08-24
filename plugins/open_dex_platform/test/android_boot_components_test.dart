@@ -51,6 +51,20 @@ void main() {
       );
     },
   );
+
+  test('application catalog rejects malformed rows and sorts labels', () {
+    final applications = ApplicationCatalogBootComponent.parseApplications([
+      {'packageName': 'com.example.zed', 'label': 'Zed'},
+      {'packageName': 'com.example.alpha', 'label': 'Alpha'},
+      {'packageName': 'not a package', 'label': 'Unsafe'},
+      {'label': 'Missing package'},
+    ]);
+
+    expect(applications.map((application) => application.packageName), [
+      'com.example.alpha',
+      'com.example.zed',
+    ]);
+  });
 }
 
 class _UnusedExecutor implements ProcessExecutor {

@@ -35,14 +35,18 @@ Future<void> main(List<String> arguments) async {
     sessionToken: token,
     companionApkPath: arguments[1],
   );
+  final catalog = ApplicationCatalogBootComponent(agent: agent);
   try {
     await agent.start(device);
     await companion.start(device);
+    await catalog.start(device);
     stdout.writeln(
       'device=${device.name} agent=${agent.capabilities.toList()..sort()} '
-      'companion=${companion.capabilities.toList()..sort()}',
+      'companion=${companion.capabilities.toList()..sort()} '
+      'applications=${catalog.applications.length}',
     );
   } finally {
+    await catalog.stop(device);
     await companion.stop(device);
     await agent.stop(device);
   }

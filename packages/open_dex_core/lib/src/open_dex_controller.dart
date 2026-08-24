@@ -133,8 +133,23 @@ class OpenDexController implements OpenDexFacade {
           progress.clamp(0, .9),
           'Starting ${_stageLabel(stages, component.stageId)}…',
         );
+        if (component.stageId == 'applications') {
+          _emit(_snapshot.copyWith(applicationStatus: LoadStatus.loading));
+        }
         await component.start(prepared);
         startedComponents.add(component);
+        if (component is ApplicationCatalogProvider) {
+          final applications =
+              (component as ApplicationCatalogProvider).applications;
+          _emit(
+            _snapshot.copyWith(
+              applicationStatus: applications.isEmpty
+                  ? LoadStatus.empty
+                  : LoadStatus.ready,
+              applications: applications,
+            ),
+          );
+        }
         _setStage(stages, component.stageId, StageStatus.complete);
       }
 
@@ -221,6 +236,8 @@ class OpenDexController implements OpenDexFacade {
       _snapshot.copyWith(
         boot: const BootState(),
         selectedDevice: null,
+        applicationStatus: LoadStatus.idle,
+        applications: const [],
         windows: const [],
         recovery: const RecoveryState(),
       ),

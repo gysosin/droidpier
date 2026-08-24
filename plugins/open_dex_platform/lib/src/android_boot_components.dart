@@ -207,6 +207,96 @@ class CompanionBootComponent implements BootComponent {
   }
 }
 
+class ApplicationCatalogBootComponent
+    implements BootComponent, ApplicationCatalogProvider {
+  ApplicationCatalogBootComponent({
+    required this.agent,
+    this.responseTimeout = const Duration(seconds: 10),
+  });
+
+  final AgentBootComponent agent;
+  final Duration responseTimeout;
+  List<AndroidApplication> _applications = const [];
+
+  @override
+  String get stageId => 'applications';
+
+  @override
+  List<AndroidApplication> get applications => _applications;
+
+  @override
+  Future<void> start(DeviceSummary device) async {
+    final server = agent.server;
+    if (server == null || !server.isAuthenticated) {
+      throw _catalogFailure('The application catalog needs the Android agent.');
+    }
+    final requestId =
+        'apps-${DateTime.now().toUtc().microsecondsSinceEpoch.toRadixString(36)}';
+    final response = Completer<ProtocolEnvelope>();
+    final subscription = server.messages.listen((message) {
+      if (message.type == 'apps.result' &&
+          message.data['replyTo'] == requestId &&
+          !response.isCompleted) {
+        response.complete(message);
+      }
+    });
+    try {
+      server.send(
+        ProtocolEnvelope(
+          id: requestId,
+          type: 'apps.list',
+          timestamp: DateTime.now().toUtc(),
+        ),
+      );
+      final message = await response.future.timeout(responseTimeout);
+      if (message.data['success'] != true) {
+        throw const ProtocolException('Android package query failed.');
+      }
+      _applications = parseApplications(message.data['applications']);
+    } on Object catch (error) {
+      throw _catalogFailure(
+        error is TimeoutException
+            ? 'The Android application list did not arrive in time.'
+            : 'Open Android DEX could not load Android applications.',
+        error,
+      );
+    } finally {
+      await subscription.cancel();
+    }
+  }
+
+  @override
+  Future<void> stop(DeviceSummary device) async {
+    _applications = const [];
+  }
+
+  static List<AndroidApplication> parseApplications(Object? value) {
+    if (value is! Iterable) return const [];
+    final byPackage = <String, AndroidApplication>{};
+    for (final item in value) {
+      if (item is! Map) continue;
+      final packageName = item['packageName'];
+      final label = item['label'];
+      if (packageName is! String || !_packageName.hasMatch(packageName)) {
+        continue;
+      }
+      byPackage[packageName] = AndroidApplication(
+        packageName: packageName,
+        label: label is String && label.trim().isNotEmpty
+            ? label.trim()
+            : packageName,
+      );
+    }
+    final applications = byPackage.values.toList()
+      ..sort((left, right) => left.label.compareTo(right.label));
+    return List.unmodifiable(applications);
+  }
+
+  static final _packageName = RegExp(
+    r'^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$',
+  );
+}
+
 Set<String> _readCapabilities(ProtocolEnvelope hello) {
   final value = hello.data['capabilities'];
   if (value is! Iterable) return const {};
@@ -227,6 +317,18 @@ BackendFailure _failure(String message, [Object? cause]) => BackendFailure(
     technicalDetails: cause?.toString(),
   ),
 );
+
+BackendFailure _catalogFailure(String message, [Object? cause]) =>
+    BackendFailure(
+      OpenDexError(
+        code: cause is TimeoutException
+            ? OpenDexErrorCode.timeout
+            : OpenDexErrorCode.protocolError,
+        message: message,
+        retryable: true,
+        technicalDetails: cause?.toString(),
+      ),
+    );
 
 Future<void> _bestEffort(Future<Object?> Function() operation) async {
   try {
