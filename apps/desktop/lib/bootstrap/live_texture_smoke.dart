@@ -118,6 +118,31 @@ class _LiveTextureSmokeState extends State<_LiveTextureSmoke> {
         throw StateError('embedded input routing failed');
       }
       stdout.writeln('pointer_input=ok keyboard_input=ok');
+
+      final reconnected = await widget.facade.reconnect();
+      if (!reconnected.isSuccess ||
+          widget.facade.snapshot.windows.isNotEmpty ||
+          widget.facade.snapshot.recovery.phase != RecoveryPhase.recovered) {
+        throw StateError('embedded reconnect cleanup failed');
+      }
+      final relaunched = await widget.facade.launchApplication(
+        'com.android.settings',
+      );
+      if (!relaunched.isSuccess) {
+        throw StateError('post-reconnect application launch failed');
+      }
+      final restoredWindow = widget.facade.snapshot.windows.single;
+      final restoredSurface = restoredWindow.surface;
+      if (restoredSurface == null ||
+          await const OpenDexTexture().frameCount(restoredSurface.textureId) <
+              1) {
+        throw StateError('post-reconnect texture produced no frame');
+      }
+      final closed = await widget.facade.closeWindow(restoredWindow.id);
+      if (!closed.isSuccess || widget.facade.snapshot.windows.isNotEmpty) {
+        throw StateError('embedded window close failed');
+      }
+      stdout.writeln('reconnect=ok relaunch=ok close=ok');
       await widget.facade.dispose();
       stdout.writeln('facade_cleanup=ok');
       exit(0);

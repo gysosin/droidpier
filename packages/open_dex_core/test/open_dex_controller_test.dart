@@ -129,6 +129,7 @@ void main() {
       windows.addTelemetry(controller.snapshot.windows.single.id, 60);
       expect(controller.snapshot.telemetry.framesPerSecond?.value, 60);
       expect(controller.snapshot.windows.single.framesPerSecond, 60);
+      windows.onClose = (_) => expect(controller.snapshot.windows, isEmpty);
       await controller.closeWindow(controller.snapshot.windows.single.id);
       expect(controller.snapshot.windows, isEmpty);
       expect(controller.snapshot.telemetry.framesPerSecond, isNull);
@@ -522,6 +523,7 @@ class FakeWindowGateway implements WindowGateway {
   final closed = <String>[];
   final pointers = <(String, WindowPointerSample)>[];
   final keys = <(String, WindowKeySample)>[];
+  void Function(String sessionId)? onClose;
   int _sequence = 0;
 
   @override
@@ -556,7 +558,10 @@ class FakeWindowGateway implements WindowGateway {
   }
 
   @override
-  Future<void> close(String sessionId) async => closed.add(sessionId);
+  Future<void> close(String sessionId) async {
+    onClose?.call(sessionId);
+    closed.add(sessionId);
+  }
 
   @override
   Future<void> sendPointer(
