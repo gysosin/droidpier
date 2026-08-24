@@ -9,7 +9,7 @@ OpenDexFacade createFacade() {
   final scenario = _scenarioFromEnvironment();
   if (scenario != null) return MockOpenDexFacade(scenario: scenario);
 
-  final adb = AdbClient(executable: Platform.environment['ADB_PATH'] ?? 'adb');
+  final adb = AdbClient(executable: _adbExecutable());
   final token = SessionToken.generate();
   final agent = AgentBootComponent(
     adb: adb,
@@ -48,6 +48,18 @@ OpenDexFacade createFacade() {
   );
 }
 
+String _adbExecutable() {
+  final override = Platform.environment['ADB_PATH'];
+  if (override != null && override.trim().isNotEmpty) {
+    return File(override).absolute.path;
+  }
+
+  final packaged = File(
+    '${File(Platform.resolvedExecutable).parent.path}/resources/scrcpy/adb',
+  );
+  return packaged.existsSync() ? packaged.path : 'adb';
+}
+
 MockScenario? _scenarioFromEnvironment() {
   const name = String.fromEnvironment('OPEN_DEX_SCENARIO');
   if (name.isEmpty) return null;
@@ -66,6 +78,18 @@ String _artifactPath({
     return File(override).absolute.path;
   }
 
+  final packagedPath = switch (environmentKey) {
+    'OPEN_DEX_AGENT_JAR' => 'resources/android/open-dex-agent.jar',
+    'OPEN_DEX_COMPANION_APK' => 'resources/android/companion.apk',
+    _ => null,
+  };
+  if (packagedPath != null) {
+    final candidate = File(
+      '${File(Platform.resolvedExecutable).parent.path}/$packagedPath',
+    );
+    if (candidate.existsSync()) return candidate.path;
+  }
+
   var directory = Directory.current.absolute;
   for (var level = 0; level < 7; level++) {
     final candidate = File('${directory.path}/$repositoryPath');
@@ -81,6 +105,14 @@ String _scrcpyDirectory() {
   final override = Platform.environment['OPEN_DEX_SCRCPY_DIR'];
   if (override != null && override.trim().isNotEmpty) {
     return Directory(override).absolute.path;
+  }
+
+  final packaged = Directory(
+    '${File(Platform.resolvedExecutable).parent.path}/resources/scrcpy',
+  );
+  if (File('${packaged.path}/scrcpy').existsSync() &&
+      File('${packaged.path}/scrcpy-server').existsSync()) {
+    return packaged.path;
   }
 
   var directory = Directory.current.absolute;
