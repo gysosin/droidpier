@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_android_dex/ui/workspace/window_input.dart';
@@ -11,6 +12,7 @@ import 'package:open_android_dex/ui/workspace/window_input.dart';
 /// covered, rather than the wrong one being discovered late.
 void main() {
   group('pointer mapping', _mappingTests);
+  group('key mapping', _keyMappingTests);
 
   testWidgets('the surface strategy passes the child straight through', (
     WidgetTester tester,
@@ -140,5 +142,60 @@ void _mappingTests() {
       Offset.zero,
     );
     expect(s!.scrollDeltaY, -53);
+  });
+}
+
+/// Key mapping. The guards that decide *whether* to forward live in the shell
+/// and are covered in `shell_keyboard_test.dart`; this covers the conversion.
+void _keyMappingTests() {
+  test('down, repeat and up map to the backend phases', () {
+    expect(
+      windowKeySample(
+        const KeyDownEvent(
+          physicalKey: PhysicalKeyboardKey.keyA,
+          logicalKey: LogicalKeyboardKey.keyA,
+          timeStamp: Duration.zero,
+        ),
+      )?.phase,
+      WindowKeyPhase.down,
+    );
+    expect(
+      windowKeySample(
+        const KeyUpEvent(
+          physicalKey: PhysicalKeyboardKey.keyA,
+          logicalKey: LogicalKeyboardKey.keyA,
+          timeStamp: Duration.zero,
+        ),
+      )?.phase,
+      WindowKeyPhase.up,
+    );
+  });
+
+  test('a repeat is a down that says it is a repeat', () {
+    // Not a separate phase: the far side needs to know it is held, and a
+    // third phase would be a vocabulary the backend does not have.
+    final WindowKeySample? s = windowKeySample(
+      const KeyRepeatEvent(
+        physicalKey: PhysicalKeyboardKey.keyA,
+        logicalKey: LogicalKeyboardKey.keyA,
+        timeStamp: Duration.zero,
+      ),
+    );
+    expect(s!.phase, WindowKeyPhase.down);
+    expect(s.repeat, isTrue);
+  });
+
+  test('the typed character survives, not just the key id', () {
+    final WindowKeySample? s = windowKeySample(
+      const KeyDownEvent(
+        physicalKey: PhysicalKeyboardKey.keyA,
+        logicalKey: LogicalKeyboardKey.keyA,
+        character: 'a',
+        timeStamp: Duration.zero,
+      ),
+    );
+    expect(s!.character, 'a');
+    expect(s.logicalKeyId, LogicalKeyboardKey.keyA.keyId);
+    expect(s.physicalKeyId, PhysicalKeyboardKey.keyA.usbHidUsage);
   });
 }

@@ -33,6 +33,30 @@ void main() {
     }
   }
 
+  testWidgets('typing in the launcher search is not stolen by a window', (
+    WidgetTester tester,
+  ) async {
+    // Forwarding keys to the focused Android window is a global handler, so it
+    // sees every keystroke before our own fields do. If its guards are wrong
+    // the drawer's search box silently stops accepting letters the moment an
+    // app is open — which is exactly the kind of break that no one writes a
+    // test for until it ships.
+    await pumpShell(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    for (int i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+
+    final Finder search = find.byType(TextField);
+    expect(search, findsOneWidget, reason: 'the drawer should be open');
+    await tester.enterText(search, 'map');
+    await tester.pump();
+    expect(find.text('map'), findsOneWidget);
+  });
+
   testWidgets('Ctrl+Space opens and closes the launcher', (
     WidgetTester tester,
   ) async {
