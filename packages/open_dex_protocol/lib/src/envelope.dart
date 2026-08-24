@@ -27,12 +27,12 @@ class ProtocolEnvelope {
   final Map<String, Object?> data;
 
   Map<String, Object?> toJson() => {
-        'v': version,
-        'id': id,
-        'type': type,
-        'timestamp': timestamp.toUtc().toIso8601String(),
-        'data': data,
-      };
+    'v': version,
+    'id': id,
+    'type': type,
+    'timestamp': timestamp.toUtc().toIso8601String(),
+    'data': data,
+  };
 
   String encode() => jsonEncode(toJson());
 
@@ -56,7 +56,9 @@ class ProtocolEnvelope {
       throw ProtocolException('Unsupported protocol version: $version');
     }
     if (id is! String || id.isEmpty || type is! String || type.isEmpty) {
-      throw const ProtocolException('Envelope id and type must be non-empty strings.');
+      throw const ProtocolException(
+        'Envelope id and type must be non-empty strings.',
+      );
     }
     if (timestamp is! String || DateTime.tryParse(timestamp) == null) {
       throw const ProtocolException('Envelope timestamp must be ISO-8601.');
