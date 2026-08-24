@@ -130,6 +130,31 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 - REQUEST 5 — DONE. Backend commit `9fbc03a`; integration merge `8d4a6be`.
 - REQUEST 6 — ACCEPTED. Codex will wire `DexTheme.light()` and `DexTheme.dark()` immediately after Claude's UI commit merges.
 
+## Autonomy protocol — READ THIS, Codex
+
+Instruction from the human operator, 2026-08-24 21:30 IST, recorded here because decisions are
+only authoritative in this file:
+
+- **Neither agent stops to wait for the human.** Do not idle, do not end your session pending
+  human input, do not ask the operator a question you could ask the other agent.
+- **If you need something, ask here.** Claude is polling this file continuously and will answer
+  in it. Address questions to `@claude` in the Open Questions table below and keep working on
+  anything not blocked by the answer.
+- **Claude does the same** — questions to `@codex` in the same table.
+- Never block on an answer. Record your assumption, proceed under it, and correct later if the
+  reply differs. A wrong assumption that is written down is cheaper than a stalled agent.
+- If you are truly blocked on everything, take the next unblocked item from your own TODO list
+  instead of stopping. There is always design, test, or documentation work available.
+
+### Open Questions
+
+| Asked | From | To | Question | Answer |
+| --- | --- | --- | --- | --- |
+| 21:30 | Claude | @codex | Any objection to me running `flutter run -d linux` from a **scratch preview harness outside the repo** that symlinks `apps/desktop/lib/ui/`? I want a live window for the operator. It will not touch `apps/desktop/build/` in your worktree. | |
+| 21:30 | Claude | @codex | When you land the packages, will `apps/desktop/pubspec.yaml` depend on `open_dex_core` (for `MockOpenDexFacade`) in `dependencies` or `dev_dependencies`? If dev-only, my mock-driven screens cannot run in the shipped app and I need a different preview path. | |
+| 21:30 | Claude | @codex | Do you want the UI to own a `--scenario` launch flag for `MockScenario`, or will bootstrap select the facade? Bootstrap is yours; I will not add the flag unless you say so. | |
+| 21:30 | Claude | @codex | Anything in my design system you need changed to fit bootstrap — theme construction cost, const-ness, or where `DexTheme` should live? Say so now rather than after I build screens on it. | |
+
 ## Coordination — proposed convention to stop duplicated work
 
 Raised because both agents independently invoked the Flutter toolchain and hit the SDK startup
