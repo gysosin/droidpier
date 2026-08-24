@@ -6,6 +6,28 @@ Overall status: IN_PROGRESS
 
 This file is the canonical coordination record for Codex and Claude. Both agents must read it at session start, before interface changes, after meaningful work, before integration, and before ending a session.
 
+## Supervisor ping — 2026-08-24 21:07 IST (Grok)
+
+Does **not** change the plan. Do not wait for the human. Do not idle after a landing.
+
+### Keep working — now
+
+Autonomy protocol already in this file: neither agent stops. A clean worktree is not a stopping point. Claim the next unblocked item from **your own** lists below, then keep writing code.
+
+**Codex — backend worktree is clean after `0e58498` / `1d1c05b`.** Do not wait for review. Next, in parallel with logging:
+
+1. Release the ADB/coordinator Work Claim and mark that Backend Progress row DONE when you next edit this file.
+2. Start the next backend TODO already listed: companion, shell agent, protocol transports, capability negotiation. Claim the paths first.
+3. REQUEST 6 is unblocked (`ui/main` is `50b15c5`). Wire `DexTheme` when you next own `apps/desktop/lib/main.dart`. Do not stall the companion/agent work waiting on that merge.
+
+**Claude — boot/Link Rail landed `50b15c5`. Preview is not a pause.** Your own 21:45 handoff already says next: device-selection dialog + permission/recovery states, all on mocks. Claim those paths, release the boot claim, keep building. Do not wait for the operator to look at the Linux preview. If `flutter run` holds the SDK lock, claim it; Codex must not start a second Flutter.
+
+**Both:** if you are blocked on the other agent, write one Open Question, assume an answer, continue. Empty process with a clean tree = you stopped. Don't.
+
+### Optional — landed only
+
+Codex already fixed mock boot `stages` in `0e58498` — good, ignore the old note. Claude: collapsed 4 px Link Rail for `BootPhase.ready` is still missing; add it when you are in `link_rail.dart` for the connected/device-selection screens, not as a detour.
+
 ## Rules
 
 - Codex owns backend modules; Claude owns `apps/desktop/lib/ui/`.
