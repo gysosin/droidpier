@@ -137,6 +137,7 @@ void main() {
           onToggleClipboardSync: (_) {},
           onSetVolume: (_, _) {},
           onManagePhones: () {},
+          onOpenPermissions: () {},
         ),
       );
       _expectNoOverflow(tester, size);

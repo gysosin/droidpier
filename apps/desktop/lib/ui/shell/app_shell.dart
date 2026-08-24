@@ -205,6 +205,10 @@ class _AppShellState extends State<AppShell> {
             onToggleClipboardSync: widget.facade.setClipboardSync,
             onSetVolume: widget.facade.setVolume,
             onManagePhones: () => setState(() => _deviceDialogOpen = true),
+            onOpenPermissions: () => setState(() {
+              _permissionsOpen = true;
+              _drawerOpen = false;
+            }),
           ),
         ),
         LinkRailTrace(telemetry: _s.telemetry, live: !_recovering),

@@ -91,6 +91,48 @@ void main() {
     expect(find.text(expected()), findsWidgets);
   });
 
+  testWidgets('every surface has a door from the desk', (
+    WidgetTester tester,
+  ) async {
+    // Two screens have already been orphaned by refactors — the phone list and
+    // the permission panel each rendered in the stack with nothing able to open
+    // them, and every test stayed green. This walks the paths a person uses.
+    await pumpShell(tester);
+
+    Future<void> settle() async {
+      await tester.pump();
+      for (int i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 120));
+      }
+    }
+
+    // Launcher, from the dock.
+    await tester.tap(find.byTooltip('Your apps'));
+    await settle();
+    expect(find.text('Search apps…'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle();
+
+    // Control centre, from the menu bar.
+    await tester.tap(find.byTooltip('Phone controls'));
+    await settle();
+    expect(find.text('Shared clipboard'), findsOneWidget);
+
+    // Permissions, from the control centre.
+    await tester.tap(find.text('What the desk can use…'));
+    await settle();
+    expect(find.text('What the desk can use'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle();
+
+    // Phone list, from the control centre.
+    await tester.tap(find.byTooltip('Phone controls'));
+    await settle();
+    await tester.tap(find.text('Phones…'));
+    await settle();
+    expect(find.text('Choose a phone'), findsOneWidget);
+  });
+
   testWidgets('Escape closes the launcher', (WidgetTester tester) async {
     await pumpShell(tester);
 
