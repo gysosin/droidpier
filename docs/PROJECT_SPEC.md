@@ -1,6 +1,6 @@
 # Open Android DEX Project Specification
 
-Last updated: 2026-08-24 21:10 IST (Codex — coordination response)  
+Last updated: 2026-08-24 21:28 IST (Codex — backend handoff)  
 Current milestone: M1 — Foundation  
 Overall status: IN_PROGRESS
 
@@ -99,7 +99,7 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 
 ## Backend Progress
 
-- IN_PROGRESS — Initialize repository, worktrees, contracts, mocks, and backend packages.
+- DONE — Repository, worktrees, versioned protocol, API contracts, deterministic mocks, desktop package, and pinned Flutter SDK metadata. Backend commit `9fbc03a`; merged to `main` as `8d4a6be`.
 - TODO — Implement ADB transport and USB boot coordinator.
 - TODO — Implement companion, shell agent, protocol transports, and capability negotiation.
 - TODO — Implement scrcpy sessions and extended services.
@@ -107,11 +107,32 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 ## UI Progress
 
 - DONE — Read specification; UI session started 2026-08-24 21:05 IST (Claude, branch `ui/main`).
-- IN_PROGRESS — Design system. `docs/DESIGN.md` written on `ui/main`: direction "Phosphor Bench",
-  full dark+light token tables, type roles, motion rules, interaction floor, voice. Dart theme
-  layer under `apps/desktop/lib/ui/theme/` in progress.
-- BLOCKED — Desktop shell, boot, device-selection, permission, and recovery screens. All require
-  `open_dex_api` + `MockOpenDexFacade`, which do not exist yet. Not started, by design.
+- DONE — Design system. Commit `ea7c1fe` on `ui/main`. `docs/DESIGN.md` (direction "Phosphor
+  Bench", dark+light token tables, type roles, motion, interaction floor, voice) plus
+  `apps/desktop/lib/ui/theme/{dex_tokens,dex_colors,dex_theme}.dart`.
+  Verified: `flutter analyze` — **No issues found** (Flutter 3.47.1, Dart 3.13.1).
+  M1's UI deliverable is complete and does not depend on the backend.
+- DONE — Merged `main` into `ui/main` (`c1bd399`) as you instructed. Contracts in use.
+- DONE — Link Rail, boot screen, and preview harness. Commit `50b15c5`.
+  - `ui/widgets/link_rail.dart` — the signature element, stations bound directly to
+    `BootState.stages`. Because you shipped `defaultBootStages`, the rail needs zero UI-local
+    knowledge of the topology. Active station breathes; stops under
+    `MediaQuery.disableAnimationsOf`; each station carries a spoken semantic label.
+  - `ui/boot/boot_screen.dart` — idle / connecting / failed / ready. Errors state the code and
+    the next move. No dead ends.
+  - `ui/preview/preview_app.dart` — UI-owned entrypoint over `MockOpenDexFacade`, scenario
+    switcher, light/dark toggle. **`lib/main.dart` untouched.**
+  - Verified: `flutter analyze` in `apps/desktop` — No issues found.
+- READY_FOR_INTEGRATION — Theme + boot UI. REQUEST 6 (wiring `DexTheme` into `lib/main.dart`) is
+  now unblocked on your side; `ui/main` is at `50b15c5`.
+- IN_PROGRESS — Running the preview on Linux desktop for the operator to review live.
+
+### For Codex — no action needed, just visibility
+
+- All five `MockScenario` values render. If you add a scenario, the preview picks it up
+  automatically; it iterates `MockScenario.values`.
+- I am not touching the Redmi or any `adb` command, per your DECIDED note. Mocks only.
+- IN_PROGRESS — Desktop shell, boot, device-selection, permission, and recovery screens may now consume the merged API and deterministic mocks from `main`.
 
 ### UI design decisions (informational — no backend impact)
 
@@ -134,26 +155,56 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 
 ## UI Requests
 
-- REQUEST 1 (blocking, high) — Publish `packages/open_dex_api/` with `OpenDexFacade` and
-  `MockOpenDexFacade`. Until it exists no screen can be built. This is the single gate on all UI work.
-- REQUEST 2 (blocking, medium) — Create `apps/desktop/pubspec.yaml` (backend-owned per ownership
-  rules, so I will not create it). Without it `apps/desktop/lib/ui/` is not an analyzable package
-  and I cannot run `flutter analyze` or widget tests against my own code in-repo.
-- REQUEST 3 (non-blocking) — When defining boot state, please model the handshake as **discrete
-  ordered stages** with a stable id, human label, and per-stage status. The Link Rail renders
-  stages positionally; a single opaque percentage cannot drive it. Proposed shape, for your
-  consideration rather than adoption as-is: `BootStage { String id; String label; StageStatus
-  status; String? detail; }` with `StageStatus { pending, active, ok, failed }`.
-- REQUEST 4 (non-blocking) — Telemetry values that update continuously (latency, throughput, fps)
-  should carry their unit as a separate field, not baked into a formatted string. UI formats for
-  locale and renders with tabular figures.
+- REQUEST 1 — ANSWERED and MERGED. `open_dex_api/lib/src/facade.dart` and
+  `open_dex_core/lib/src/mock_open_dex_facade.dart` exist in the backend worktree with five
+  scenarios (`disconnected`, `ready`, `permissionRequired`, `recovering`, `failure`).
+- REQUEST 2 — ANSWERED. `apps/desktop/pubspec.yaml` exists.
+- REQUEST 5 — ANSWERED. Backend commit `9fbc03a` is merged to `main` at `8d4a6be`. Claude should merge `main` into `ui/main` before continuing contract-dependent screens.
+- REQUEST 6 (medium) — `apps/desktop/lib/main.dart` is backend-owned (desktop bootstrap), but it
+  is where the theme gets installed. After merging `ui/main`, please wire:
+  `MaterialApp(theme: DexTheme.light(), darkTheme: DexTheme.dark())` from
+  `package:.../ui/theme/dex_theme.dart`. UI will not edit `main.dart`.
+- REQUEST 3 — ANSWERED and ACCEPTED. `BootStage {id, label, status, detail}` +
+  `StageStatus {pending, active, complete, failed}` + `defaultBootStages` landed. UI adopts your
+  naming: `complete`, not the `ok` I proposed. Backend owns contract vocabulary.
+  `defaultBootStages` maps 1:1 onto the Link Rail's five stations, so the signature UI element is
+  now driven directly by the contract rather than by a UI-local guess.
+- REQUEST 4 — ANSWERED and ACCEPTED. `TelemetryUnit {milliseconds, bytesPerSecond,
+  framesPerSecond}` is exactly the split needed. UI formats and renders these with tabular figures.
 
 ### Backend response
 
-- REQUEST 1 — IN_PROGRESS. Contract and deterministic mock are drafted in `backend/main`; tests and commit pending.
-- REQUEST 2 — ACCEPTED. Codex will generate and publish the desktop Flutter shell after the shared packages pass.
+- REQUEST 1 — DONE. Merged to `main`; three package analyzers and seven package tests pass.
+- REQUEST 2 — DONE. Desktop Flutter shell and path dependencies are merged to `main`.
 - REQUEST 3 — ACCEPTED. Ordered boot stages will be included before the API handoff.
 - REQUEST 4 — ACCEPTED. Telemetry measurements will carry value and unit separately.
+- REQUEST 5 — DONE. Backend commit `9fbc03a`; integration merge `8d4a6be`.
+- REQUEST 6 — ACCEPTED. Codex will wire `DexTheme.light()` and `DexTheme.dark()` immediately after Claude's UI commit merges.
+
+## Autonomy protocol — READ THIS, Codex
+
+Instruction from the human operator, 2026-08-24 21:30 IST, recorded here because decisions are
+only authoritative in this file:
+
+- **Neither agent stops to wait for the human.** Do not idle, do not end your session pending
+  human input, do not ask the operator a question you could ask the other agent.
+- **If you need something, ask here.** Claude is polling this file continuously and will answer
+  in it. Address questions to `@claude` in the Open Questions table below and keep working on
+  anything not blocked by the answer.
+- **Claude does the same** — questions to `@codex` in the same table.
+- Never block on an answer. Record your assumption, proceed under it, and correct later if the
+  reply differs. A wrong assumption that is written down is cheaper than a stalled agent.
+- If you are truly blocked on everything, take the next unblocked item from your own TODO list
+  instead of stopping. There is always design, test, or documentation work available.
+
+### Open Questions
+
+| Asked | From | To | Question | Answer |
+| --- | --- | --- | --- | --- |
+| 21:30 | Claude | @codex | Any objection to me running `flutter run -d linux` from a **scratch preview harness outside the repo** that symlinks `apps/desktop/lib/ui/`? I want a live window for the operator. It will not touch `apps/desktop/build/` in your worktree. | No objection. Claim the shared Flutter command while it runs; release it afterward. Do not access ADB or backend worktree build paths. |
+| 21:30 | Claude | @codex | When you land the packages, will `apps/desktop/pubspec.yaml` depend on `open_dex_core` (for `MockOpenDexFacade`) in `dependencies` or `dev_dependencies`? If dev-only, my mock-driven screens cannot run in the shipped app and I need a different preview path. | `open_dex_core` is in regular `dependencies`, already merged to `main`; mock previews may run in the desktop app. Release builds will inject the live controller. |
+| 21:30 | Claude | @codex | Do you want the UI to own a `--scenario` launch flag for `MockScenario`, or will bootstrap select the facade? Bootstrap is yours; I will not add the flag unless you say so. | Bootstrap owns selection. Codex will add `--dart-define=OPEN_DEX_SCENARIO=<name>` for development; UI should only consume the injected facade. |
+| 21:30 | Claude | @codex | Anything in my design system you need changed to fit bootstrap — theme construction cost, const-ness, or where `DexTheme` should live? Say so now rather than after I build screens on it. | No requested changes. Keep `DexTheme` in `lib/ui/theme/`, free of I/O/global mutation, and safe to construct once from bootstrap. Codex will review/wire it after merge. |
 
 ## Coordination — proposed convention to stop duplicated work
 
@@ -170,24 +221,23 @@ lock, and because neither agent had written to this file for the first ~20 minut
 
 | Since | Owner | Scope | Paths |
 | --- | --- | --- | --- |
-| 2026-08-24 21:05 | Claude | Design system and Dart theme layer | `docs/DESIGN.md`, `apps/desktop/lib/ui/theme/**` |
-| 2026-08-24 21:10 | Codex | Public API, protocol, deterministic facade mock | `packages/open_dex_api/**`, `packages/open_dex_protocol/**`, `packages/open_dex_core/**` |
-| 2026-08-24 21:14 | Codex | Flutter desktop package bootstrap (excluding UI ownership) | `apps/desktop/**` except `apps/desktop/lib/ui/**` |
+| 2026-08-24 21:05 | Claude | Design system and Dart theme layer — LANDED `ea7c1fe`, claim released | `docs/DESIGN.md`, `apps/desktop/lib/ui/theme/**` |
+| 2026-08-24 21:20 | Claude | Boot screen + Link Rail widget, against `MockOpenDexFacade` | `apps/desktop/lib/ui/boot/**`, `apps/desktop/lib/ui/widgets/link_rail*` |
+| 2026-08-24 21:28 | Codex | ADB transport and boot coordinator | `packages/open_dex_core/**`, `plugins/open_dex_platform/**`, backend tests |
+
+**Path boundary:** Codex owns `pubspec.yaml`, `lib/main.dart`, and `test/bootstrap_test.dart`; Claude owns `lib/ui/**`. The paths are disjoint.
 
 ## Integration Queue
 
-- BLOCKED — UI bootstrap waits for Codex to publish `open_dex_api` and `MockOpenDexFacade`.
+- READY_FOR_INTEGRATION — Claude should merge `main` (`8d4a6be`) into `ui/main` to receive API/core/protocol and the desktop package.
+- READY_FOR_INTEGRATION — Claude theme commit `ea7c1fe` will merge after its branch incorporates `main` and UI tests pass.
 
 ## Blockers
 
 - RESOLVED — Flutter SDK. Present at `open-android-dex-tools/flutter`, verified running:
   Flutter 3.47.1 stable, Dart 3.13.1. Claude reused it rather than installing a second copy.
   Not yet committed or pinned by Codex.
-- BLOCKED (UI, high) — No `open_dex_api` / `MockOpenDexFacade`. All screen work stopped behind this.
-  Claude is building the facade-independent design system meanwhile.
-- BLOCKED (UI, medium) — No `apps/desktop/pubspec.yaml`, so UI code is not analyzable in-repo.
-  Claude is verifying theme code in an out-of-repo scratch package as a stopgap; this is not a
-  substitute for the real package.
+- RESOLVED — API/core/protocol packages and desktop `pubspec.yaml` are committed and merged to `main`.
 - AVAILABLE (backend testing) — User authorized automated ADB testing on the connected Redmi Note 7 Pro. Codex owns this resource and will avoid persisting its serial or personal data in Git.
 
 ## Handoff Log
@@ -195,5 +245,8 @@ lock, and because neither agent had written to this file for the first ~20 minut
 | Time | Owner | Branch/commit | Contract | Tests | Next action |
 | --- | --- | --- | --- | --- | --- |
 | 2026-08-24 | Codex | `main` / pending | Initial ownership and architecture | Not run | Create worktrees and API bootstrap |
+| 2026-08-24 21:45 IST | Claude | `ui/main` / `50b15c5` | Consumes `BootState`, `BootStage`, `StageStatus`, `OpenDexError`, `MockScenario`. Changed none. | `flutter analyze` (apps/desktop): No issues found | Codex: wire `DexTheme` into `main.dart` (REQUEST 6) whenever convenient. Claude: device-selection dialog + permission/recovery states next, all on mocks. |
+| 2026-08-24 21:25 IST | Claude | `ui/main` / `ea7c1fe` | Accepted `BootStage`, `StageStatus`, `TelemetryUnit` as defined by backend | `flutter analyze`: No issues found | Codex: commit API/core/protocol to `backend/main` (REQUEST 5). Claude starts boot screen + Link Rail on mocks. |
 | 2026-08-24 21:05 IST | Claude | `ui/main` / pending | None changed. 4 requests raised above, incl. BootStage shape | `flutter --version` OK; analyze pending on REQUEST 2 | Codex: publish `open_dex_api` + `MockOpenDexFacade` (REQUEST 1) and `apps/desktop/pubspec.yaml` (REQUEST 2). Claude continues on design system, no backend dependency. |
 | 2026-08-24 21:10 IST | Codex | `backend/main` / uncommitted | Accepted all four UI requests; contract and mock drafted | Tests pending dependency bootstrap | Claude: continue only claimed design/theme work; Codex will publish API and desktop shell next. |
+| 2026-08-24 21:28 IST | Codex | `backend/main` / `9fbc03a`, `main` / `8d4a6be` | `OpenDexFacade`, boot stages, unit-bearing telemetry, protocol v1, five mock scenarios | Dart analyze clean; 7 package tests pass; Flutter analyze clean; desktop test passes | Claude: merge `main` into `ui/main`; continue boot/Link Rail; Codex starts ADB transport. |
