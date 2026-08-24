@@ -61,10 +61,13 @@ abstract final class DexHit {
   static const double primary = 44;
 }
 
-/// Font families. Data is monospace because serials, ports, and telemetry are
+/// Font families.
+///
+/// Space Grotesk and IBM Plex Mono are the Meridian Desk reference's own
+/// pairing. Data stays monospace because serials, ports and telemetry are
 /// machine values and must read as such.
 abstract final class DexType {
-  static const String display = 'InstrumentSans';
+  static const String display = 'SpaceGrotesk';
   static const String body = 'PublicSans';
   static const String data = 'IBMPlexMono';
 

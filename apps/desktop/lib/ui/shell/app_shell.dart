@@ -130,6 +130,36 @@ class _AppShellState extends State<AppShell> {
     return _workspace.values.toList();
   }
 
+  /// Alt+Tab: focus the next window and raise it.
+  ///
+  /// Cycles in z-order rather than creation order, which is what makes repeated
+  /// presses feel like "the window behind this one" instead of an arbitrary
+  /// list. Minimised windows are skipped — Alt+Tab to something invisible would
+  /// look like nothing happened.
+  void _cycleFocus() {
+    final List<WorkspaceWindow> open =
+        _workspace.values
+            .where(
+              (WorkspaceWindow w) =>
+                  !w.isMinimised &&
+                  w.session.status != WindowSessionStatus.closed,
+            )
+            .toList()
+          ..sort(
+            (WorkspaceWindow a, WorkspaceWindow b) =>
+                a.zOrder.compareTo(b.zOrder),
+          );
+    if (open.length < 2) {
+      return;
+    }
+    // The one directly beneath the top window.
+    final WorkspaceWindow next = open[open.length - 2];
+    setState(() {
+      _workspace[next.id] = next.copyWith(zOrder: _nextZ++);
+    });
+    widget.facade.focusWindow(next.id);
+  }
+
   /// Dock click. A minimised window is restored first: focusing a window that
   /// is not on screen changes nothing the person can see, which is exactly how
   /// the minimise/restore round trip was broken.
@@ -191,6 +221,11 @@ class _AppShellState extends State<AppShell> {
     final bool control = HardwareKeyboard.instance.isControlPressed;
     if (control && event.logicalKey == LogicalKeyboardKey.space) {
       _toggleDrawer();
+      return true;
+    }
+    if (HardwareKeyboard.instance.isAltPressed &&
+        event.logicalKey == LogicalKeyboardKey.tab) {
+      _cycleFocus();
       return true;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape) {

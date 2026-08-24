@@ -9,9 +9,9 @@ import '../theme/dex_colors.dart';
 /// swapping out from under the person.
 ///
 /// Drawn rather than shipped as an image: it stays sharp at any window size,
-/// adds nothing to the bundle, and follows the theme. Deep graphite with two
-/// slow light sources — the amber the instrument casts, and a cold counter-light
-/// so the ground never reads as brown.
+/// adds nothing to the bundle, and follows the theme. Deep green falling to
+/// near-black, after the Meridian Desk reference, with two slow light sources
+/// in the accent mint.
 class BenchBackdrop extends StatelessWidget {
   const BenchBackdrop({required this.child, super.key});
 
@@ -39,9 +39,12 @@ class DexWallpaper extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
+          // The reference's ground: a deep green (#04221A) falling to near
+          // black (#05070A), which is what makes the mint accent read as lit
+          // rather than merely coloured.
           colors: isDark
-              ? <Color>[const Color(0xFF0C1017), const Color(0xFF070A0E)]
-              : <Color>[const Color(0xFFF7F9FB), const Color(0xFFEAEEF3)],
+              ? <Color>[const Color(0xFF04221A), const Color(0xFF05070A)]
+              : <Color>[const Color(0xFFEFEDE7), const Color(0xFFE3E1DB)],
         ),
       ),
       child: Stack(

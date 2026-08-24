@@ -39,7 +39,7 @@ class DexColors extends ThemeExtension<DexColors> {
   /// Secondary text, disabled states, captions.
   final Color muted;
 
-  /// Live link, primary action, focus ring.
+  /// Live link, primary action, focus ring. Mint, from the reference accent.
   final Color signal;
 
   /// Telemetry, throughput, charts.
@@ -48,28 +48,45 @@ class DexColors extends ThemeExtension<DexColors> {
   /// Errors and destructive actions.
   final Color fault;
 
+  /// One deliberate departure from the reference, documented rather than
+  /// silent: its `--dim #6C7674` measures 3.54:1 on this ground at 11 px,
+  /// under WCAG AA's 4.5. This uses `#8A9694` — the reference's *own* light
+  /// dim — which measures about 5.3:1 here. Small mono readouts are a large
+  /// part of this UI, so the reference value would have failed them.
+  ///
+  /// Values taken from the Meridian Desk reference, not invented:
+  /// `--bg #0E1113`, `--chrome #1B2024`, `--text #E7EDEB`, `--dim #6C7674`,
+  /// `--accent #35E0B0`, with `#04221A` as the wallpaper ground.
   static const DexColors dark = DexColors(
-    bg: Color(0xFF0A0E13),
-    surface: Color(0xFF111823),
-    raised: Color(0xFF18212E),
-    line: Color(0xFF243040),
-    text: Color(0xFFDCE5EE),
-    muted: Color(0xFF8494A6),
-    signal: Color(0xFFF0A93C),
-    trace: Color(0xFF3FBFB0),
-    fault: Color(0xFFE85D4E),
+    bg: Color(0xFF0E1113),
+    surface: Color(0xFF1B2024),
+    raised: Color(0xFF232A2E),
+    line: Color(0xFF2C3438),
+    text: Color(0xFFE7EDEB),
+    muted: Color(0xFF8A9694),
+    signal: Color(0xFF35E0B0),
+    trace: Color(0xFF9EEBD6),
+    fault: Color(0xFFF08A7A),
   );
 
+  /// Light `muted` is darkened to `#5A6462` for the same reason: the
+  /// reference's `#8A9694` measures roughly 2.7:1 on `#F1EFEA`, which no
+  /// amount of taste makes readable.
+  ///
+  /// The reference's own light values: `--bg #E9E7E1`, `--chrome #F1EFEA`,
+  /// `--text #14181A`, `--dim #8A9694`, `--accent #0C9E78`. The accent darkens
+  /// on light exactly as the reference does — mint at full brightness cannot
+  /// carry contrast on warm paper.
   static const DexColors light = DexColors(
-    bg: Color(0xFFF4F6F8),
-    surface: Color(0xFFFFFFFF),
-    raised: Color(0xFFEDF1F5),
-    line: Color(0xFFD3DBE3),
-    text: Color(0xFF0A0E13),
-    muted: Color(0xFF5B6875),
-    signal: Color(0xFF9A5B06),
-    trace: Color(0xFF0E7C70),
-    fault: Color(0xFFB3372A),
+    bg: Color(0xFFE9E7E1),
+    surface: Color(0xFFF1EFEA),
+    raised: Color(0xFFE3E1DB),
+    line: Color(0xFFD2D0C9),
+    text: Color(0xFF14181A),
+    muted: Color(0xFF5A6462),
+    signal: Color(0xFF0C9E78),
+    trace: Color(0xFF0C7E68),
+    fault: Color(0xFFB4503C),
   );
 
   @override

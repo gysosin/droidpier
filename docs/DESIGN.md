@@ -4,7 +4,46 @@ Design system of record for `apps/desktop/lib/ui/`. UI-owned (Claude). Read befo
 screen, widget, or visual asset. Tokens are defined once in `lib/ui/theme/` — never hardcode a
 color, radius, duration, or font family in a widget.
 
-## Direction: Phosphor Bench
+## Direction: Meridian
+
+Taken from the operator's own reference, `Desktop Dex App Mockups / Meridian
+Desk` — not invented here. An earlier direction ("Phosphor Bench", amber on cold
+graphite) was rejected; this replaces it.
+
+**Palette and type are the reference's own values**, transcribed rather than
+approximated:
+
+| Reference token | Dark | Light |
+| --- | --- | --- |
+| `--bg` | `#0E1113` | `#E9E7E1` |
+| `--chrome` | `#1B2024` | `#F1EFEA` |
+| `--text` | `#E7EDEB` | `#14181A` |
+| `--dim` | `#6C7674` | `#8A9694` |
+| `--accent` | `#35E0B0` | `#0C9E78` |
+
+The wallpaper ground is `#04221A` falling to `#05070A` — a deep green, which is
+what makes the mint accent read as *lit* rather than merely coloured. Type is
+Space Grotesk for display and IBM Plex Mono for data, the reference's own
+pairing.
+
+Two other references sit alongside it and describe the same product: a
+`dex-os---android-desktop-experience` prototype (lock screen, taskbar, window
+manager, quick settings, notification centre, Alt-Tab switcher, phone-mirror
+widget) and a Grok workspace build. Where they disagree, Meridian Desk wins —
+it is the curated one.
+
+## What the reference has that this UI does not yet
+
+Recorded honestly so the gap is visible rather than quietly ignored:
+
+- Lock screen with "display detected" hand-off before the desk appears
+- Start menu with frequent apps and shortcuts, distinct from the app drawer
+- Notification centre as a surface, not only a desk widget
+- Quick settings: brightness, resolution, wallpaper, appearance, keep-screen-on
+- Drag and drop between phone and desk ("drop to import")
+- Phone-as-second-surface / mirror mode
+
+## Superseded: Phosphor Bench
 
 Open Android DEX mediates a **physical link between two machines**. The interface is an
 instrument for that link, not a launcher with a phone in it.

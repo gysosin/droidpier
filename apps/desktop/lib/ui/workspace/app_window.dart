@@ -17,12 +17,20 @@ class AppWindow extends StatelessWidget {
     required this.window,
     required this.intents,
     required this.workspaceSize,
+    this.onDragTo,
+    this.onDragEnd,
     super.key,
   });
 
   final WorkspaceWindow window;
   final WorkspaceIntents intents;
   final Size workspaceSize;
+
+  /// Reports the pointer during a title-bar drag, in workspace coordinates, so
+  /// the workspace can preview a snap. The window itself deliberately does not
+  /// decide snapping: only the workspace knows where the edges are.
+  final ValueChanged<Offset>? onDragTo;
+  final VoidCallback? onDragEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -66,6 +74,8 @@ class AppWindow extends StatelessWidget {
                   window: window,
                   intents: intents,
                   workspaceSize: workspaceSize,
+                  onDragTo: onDragTo,
+                  onDragEnd: onDragEnd,
                 ),
                 Expanded(
                   child: _Body(window: window, intents: intents),
@@ -84,11 +94,15 @@ class _TitleBar extends StatelessWidget {
     required this.window,
     required this.intents,
     required this.workspaceSize,
+    this.onDragTo,
+    this.onDragEnd,
   });
 
   final WorkspaceWindow window;
   final WorkspaceIntents intents;
   final Size workspaceSize;
+  final ValueChanged<Offset>? onDragTo;
+  final VoidCallback? onDragEnd;
 
   void _toggleMaximise() {
     intents.setDisplayState(
@@ -116,7 +130,10 @@ class _TitleBar extends StatelessWidget {
       // Intent is streamed during the drag; the UI holds no local position, so
       // a move the backend clamps or rejects cannot leave the window showing a
       // place it is not.
+      onPanEnd: (_) => onDragEnd?.call(),
+      onPanCancel: () => onDragEnd?.call(),
       onPanUpdate: (DragUpdateDetails d) {
+        onDragTo?.call(d.globalPosition);
         if (window.displayState == WindowDisplayState.maximised) {
           return;
         }

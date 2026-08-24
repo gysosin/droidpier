@@ -3,6 +3,7 @@ import 'package:open_dex_api/open_dex_api.dart';
 
 import '../motion/dex_motion.dart';
 import '../theme/dex_colors.dart';
+import '../theme/dex_theme.dart';
 import '../theme/dex_tokens.dart';
 import 'app_window.dart';
 import 'window_model.dart';
@@ -12,7 +13,7 @@ import 'window_model.dart';
 /// Purely presentational. It takes the window list, paints it in z-order, and
 /// reports intent — it holds no geometry and decides no state, so there is
 /// nothing here to drift out of step with the backend.
-class Workspace extends StatelessWidget {
+class Workspace extends StatefulWidget {
   const Workspace({
     required this.windows,
     required this.intents,
@@ -28,6 +29,51 @@ class Workspace extends StatelessWidget {
   final Widget emptyChild;
 
   @override
+  State<Workspace> createState() => _WorkspaceState();
+}
+
+class _WorkspaceState extends State<Workspace> {
+  /// The zone the in-flight drag is hovering, if any.
+  ///
+  /// Presentation state, not backend state: it exists only between pointer
+  /// moves and release, and nothing outside this widget can observe it. The
+  /// window's actual geometry still comes from the backend.
+  WindowSnap? _preview;
+  String? _draggingId;
+
+  void _onDragTo(String id, Offset global, Size size) {
+    final RenderBox? box = context.findRenderObject() as RenderBox?;
+    if (box == null) {
+      return;
+    }
+    final Offset local = box.globalToLocal(global);
+    final WindowSnap? zone = WindowSnap.forPointer(local, size);
+    if (zone != _preview || id != _draggingId) {
+      setState(() {
+        _preview = zone;
+        _draggingId = id;
+      });
+    }
+  }
+
+  void _onDragEnd(Size size) {
+    final WindowSnap? zone = _preview;
+    final String? id = _draggingId;
+    setState(() {
+      _preview = null;
+      _draggingId = null;
+    });
+    if (zone == null || id == null) {
+      return;
+    }
+    if (zone == WindowSnap.maximise) {
+      widget.intents.setDisplayState(id, WindowDisplayState.maximised);
+      return;
+    }
+    widget.intents.move(id, zone.geometryIn(size));
+  }
+
+  @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
@@ -35,7 +81,7 @@ class Workspace extends StatelessWidget {
 
         // Minimised windows live in the dock, not the workspace.
         final List<WorkspaceWindow> visible =
-            windows
+            widget.windows
                 .where(
                   (WorkspaceWindow w) =>
                       !w.isMinimised &&
@@ -50,13 +96,18 @@ class Workspace extends StatelessWidget {
         return Stack(
           fit: StackFit.expand,
           children: <Widget>[
-            emptyChild,
+            widget.emptyChild,
+            // Preview sits under the windows: it is a hint about where this
+            // one will land, not something to obscure the others with.
+            if (_preview != null) _SnapPreview(zone: _preview!, size: size),
             for (final WorkspaceWindow w in visible)
               _Positioned(
                 key: ValueKey<String>(w.id),
                 window: w,
                 workspaceSize: size,
-                intents: intents,
+                intents: widget.intents,
+                onDragTo: (Offset p) => _onDragTo(w.id, p, size),
+                onDragEnd: () => _onDragEnd(size),
               ),
           ],
         );
@@ -70,12 +121,16 @@ class _Positioned extends StatelessWidget {
     required this.window,
     required this.workspaceSize,
     required this.intents,
+    this.onDragTo,
+    this.onDragEnd,
     super.key,
   });
 
   final WorkspaceWindow window;
   final Size workspaceSize;
   final WorkspaceIntents intents;
+  final ValueChanged<Offset>? onDragTo;
+  final VoidCallback? onDragEnd;
 
   /// Maximised fills the workspace it is given; the shell has already reserved
   /// the menu bar and dock, so "the workspace" is exactly this box.
@@ -109,6 +164,8 @@ class _Positioned extends StatelessWidget {
               window: window,
               intents: intents,
               workspaceSize: workspaceSize,
+              onDragTo: onDragTo,
+              onDragEnd: onDragEnd,
             ),
           ),
         ],
@@ -305,4 +362,38 @@ WindowSurface mockSurface(AndroidApplication app, DexColors colors) {
       ),
     ),
   );
+}
+
+/// Where the window will land if the drag is released now.
+///
+/// Shown before release rather than after, so a snap is never a surprise —
+/// a window that jumps somewhere unannounced reads as a bug.
+class _SnapPreview extends StatelessWidget {
+  const _SnapPreview({required this.zone, required this.size});
+
+  final WindowSnap zone;
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) {
+    final DexColors c = Theme.of(context).extension<DexColors>()!;
+    final Rect r = zone.geometryIn(size).rect;
+    return Positioned(
+      left: r.left,
+      top: r.top,
+      width: r.width,
+      height: r.height,
+      child: IgnorePointer(
+        child: Container(
+          decoration: BoxDecoration(
+            color: c.signal.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(DexRadius.card),
+            border: Border.all(color: c.signal, width: DexStroke.focusRing),
+          ),
+          alignment: Alignment.center,
+          child: Text(zone.label, style: DexTheme.data(c, color: c.signal)),
+        ),
+      ),
+    );
+  }
 }

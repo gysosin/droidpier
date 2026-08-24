@@ -155,3 +155,80 @@ class WorkspaceIntents {
   final ValueChanged<String> close;
   final ValueChanged<String> retry;
 }
+
+/// Where a window lands when dragged to an edge.
+enum WindowSnap {
+  left,
+  right,
+  topLeft,
+  topRight,
+  bottomLeft,
+  bottomRight,
+  maximise;
+
+  /// The geometry this zone produces in a workspace of [size].
+  WindowGeometry geometryIn(Size size) {
+    final double w = size.width / 2;
+    final double h = size.height / 2;
+    return switch (this) {
+      WindowSnap.left => WindowGeometry(
+        x: 0,
+        y: 0,
+        width: w,
+        height: size.height,
+      ),
+      WindowSnap.right => WindowGeometry(
+        x: w,
+        y: 0,
+        width: w,
+        height: size.height,
+      ),
+      WindowSnap.topLeft => WindowGeometry(x: 0, y: 0, width: w, height: h),
+      WindowSnap.topRight => WindowGeometry(x: w, y: 0, width: w, height: h),
+      WindowSnap.bottomLeft => WindowGeometry(x: 0, y: h, width: w, height: h),
+      WindowSnap.bottomRight => WindowGeometry(x: w, y: h, width: w, height: h),
+      WindowSnap.maximise => WindowGeometry(
+        x: 0,
+        y: 0,
+        width: size.width,
+        height: size.height,
+      ),
+    };
+  }
+
+  /// What a person would call this arrangement.
+  String get label => switch (this) {
+    WindowSnap.left => 'Left half',
+    WindowSnap.right => 'Right half',
+    WindowSnap.topLeft => 'Top left quarter',
+    WindowSnap.topRight => 'Top right quarter',
+    WindowSnap.bottomLeft => 'Bottom left quarter',
+    WindowSnap.bottomRight => 'Bottom right quarter',
+    WindowSnap.maximise => 'Maximise',
+  };
+
+  /// The zone a pointer at [p] is in, or null for none.
+  ///
+  /// Corners are tested before edges, or dragging into a corner would only ever
+  /// register as the edge it crossed first.
+  static WindowSnap? forPointer(Offset p, Size size) {
+    const double edge = 24;
+    const double corner = 96;
+    final bool left = p.dx <= edge;
+    final bool right = p.dx >= size.width - edge;
+    final bool top = p.dy <= edge;
+    final bool bottom = p.dy >= size.height - edge;
+    final bool nearTop = p.dy <= corner;
+    final bool nearBottom = p.dy >= size.height - corner;
+
+    if (left && nearTop) return WindowSnap.topLeft;
+    if (right && nearTop) return WindowSnap.topRight;
+    if (left && nearBottom) return WindowSnap.bottomLeft;
+    if (right && nearBottom) return WindowSnap.bottomRight;
+    if (left) return WindowSnap.left;
+    if (right) return WindowSnap.right;
+    if (top) return WindowSnap.maximise;
+    if (bottom) return null;
+    return null;
+  }
+}

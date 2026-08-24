@@ -210,6 +210,56 @@ void main() {
     handle.dispose();
   });
 
+  group('snap zones', () {
+    const Size size = Size(1200, 800);
+
+    test('edges and corners map to the arrangement a person expects', () {
+      expect(
+        WindowSnap.forPointer(const Offset(4, 400), size),
+        WindowSnap.left,
+      );
+      expect(
+        WindowSnap.forPointer(const Offset(1196, 400), size),
+        WindowSnap.right,
+      );
+      expect(
+        WindowSnap.forPointer(const Offset(600, 3), size),
+        WindowSnap.maximise,
+      );
+      // Corners are tested before edges, or dragging into a corner would only
+      // ever register as whichever edge was crossed first.
+      expect(
+        WindowSnap.forPointer(const Offset(4, 10), size),
+        WindowSnap.topLeft,
+      );
+      expect(
+        WindowSnap.forPointer(const Offset(1196, 790), size),
+        WindowSnap.bottomRight,
+      );
+      // The middle is not a snap zone.
+      expect(WindowSnap.forPointer(const Offset(600, 400), size), isNull);
+    });
+
+    test('halves and quarters tile without overlap or gaps', () {
+      final WindowGeometry l = WindowSnap.left.geometryIn(size);
+      final WindowGeometry r = WindowSnap.right.geometryIn(size);
+      expect(l.width + r.width, size.width);
+      expect(l.rect.overlaps(r.rect), isFalse);
+
+      final WindowGeometry tl = WindowSnap.topLeft.geometryIn(size);
+      final WindowGeometry br = WindowSnap.bottomRight.geometryIn(size);
+      expect(tl.rect.overlaps(br.rect), isFalse);
+      expect(WindowSnap.maximise.geometryIn(size).rect, Offset.zero & size);
+    });
+
+    test('every zone has words a person would use', () {
+      for (final WindowSnap z in WindowSnap.values) {
+        expect(z.label, isNotEmpty);
+        expect(z.label, isNot(contains('_')));
+      }
+    });
+  });
+
   test('cascade places a second window somewhere the first is not', () {
     const Size size = Size(1200, 800);
     final WindowGeometry a = cascadeGeometry(0, size);

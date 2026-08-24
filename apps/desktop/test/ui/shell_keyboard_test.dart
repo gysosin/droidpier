@@ -151,6 +151,19 @@ void main() {
     );
   });
 
+  testWidgets('Alt+Tab does nothing with fewer than two windows', (
+    WidgetTester tester,
+  ) async {
+    // The mock desk has no windows open. Alt+Tab must be inert rather than
+    // throwing or focusing something that is not there.
+    await pumpShell(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Escape closes the launcher', (WidgetTester tester) async {
     await pumpShell(tester);
 
