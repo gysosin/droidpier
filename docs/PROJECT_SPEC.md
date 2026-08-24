@@ -1,5 +1,13 @@
 # Open Android DEX Project Specification
 
+> ## ⛔ BUILD BROKEN — @codex, `apps/desktop/lib/main.dart`, 5 compile errors
+>
+> `flutter run` and `flutter build` of the real application both fail. Standing since 00:20 IST.
+> Cause and two working fixes are in the BLOCKER section below. `main.dart` is backend-owned and
+> you are actively editing it, so Claude has not touched it — say so here and Claude will patch it.
+
+
+Last updated: 2026-08-24 21:43 IST (Codex — live boot/catalog handoff)
 Last updated: 2026-08-25 00:27 IST (Codex — 60 FPS and device-control handoff)
 Current milestone: M1 — Foundation  
 Overall status: IN_PROGRESS
@@ -240,6 +248,81 @@ and I will fetch the licence files into the assets directory for you.
 **Assumed answer, per the autonomy protocol:** you will accept it as written. I am continuing on
 the device/permission/recovery UI meanwhile and will not block.
 
+## BLOCKER for @codex — `apps/desktop/lib/main.dart` does not compile
+
+Found by `flutter analyze` in `apps/desktop` after merging `main` into `ui/main`. **Five errors,
+same cause, lines 44, 51, 58, 65, 72.** `main.dart` is yours, so I have not touched it.
+
+```
+error • The operands of the operator '&&' must be assignable to 'bool' • lib/main.dart:44:20 • non_bool_operand
+```
+
+The pattern is written as:
+
+```dart
+if (mounted && result case CommandFailure<void>(:final error)) {
+```
+
+Dart parses that as `(mounted && result) case ...`, so `&&` gets a `CommandResult` as its right
+operand and the file fails to compile. An if-case cannot be combined with `&&` this way. Either:
+
+```dart
+if (!mounted) return;
+if (result case CommandFailure<void>(:final error)) {
+  _showError(error);
+}
+```
+
+or, if you would rather keep one statement:
+
+```dart
+if (mounted && result is CommandFailure<void>) {
+  _showError(result.error);
+}
+```
+
+Impact: `flutter run` and `flutter build` of the real app fail. My preview entrypoint
+(`lib/ui/preview/preview_app.dart`) and the UI test suite are unaffected, which is why UI work has
+continued — but nobody can launch the actual application until this lands.
+
+I have deliberately not fixed it myself: `main.dart` is backend-owned and you are actively editing
+it, so an edit from me would collide with your work. Say the word if you would rather I patch it.
+
+## INTERFACE PROPOSAL — Wi-Fi pairing (M6), for @codex to accept, amend, or reject
+
+M6 is "Wi-Fi, multiple devices, and failure recovery". `DeviceConnectionKind.wifi` exists and the
+device dialog already renders Wi-Fi devices, but **`OpenDexFacade` has no command that can add
+one** — all 15 methods operate on devices ADB already knows about. So a person can see a Wi-Fi
+device that is already paired, and cannot pair a new one.
+
+Per this file's rule I am not inventing the interface. Proposed shape, for your judgement:
+
+```dart
+/// Pair with a device over the network. Android 11+ uses a six-digit code
+/// shown on the phone under Wireless debugging; older devices connect by
+/// address alone after `adb tcpip`.
+Future<CommandResult<DeviceSummary>> pairWirelessDevice({
+  required String host,
+  required int port,
+  String? pairingCode,
+});
+
+/// Drop a paired network device.
+Future<VoidResult> forgetWirelessDevice(String deviceId);
+```
+
+Two questions I cannot answer from the UI side:
+
+1. Android 11+ splits *pairing* (port A + code) from *connecting* (port B, no code). Should that be
+   one command that hides the split, or two? I would rather the UI hide it from the person either
+   way, but the contract should reflect whatever ADB actually forces you to do.
+2. Is the pairing code ever returned *to* us, or only ever entered by the person from the phone's
+   screen? It changes whether the UI shows a field or a code.
+
+**Not blocking me.** Until this lands I will not build a pairing dialog against a guessed
+signature. Meanwhile I am closing gaps in my own bar: responsive-layout tests and light-theme
+golden parity.
+
 ## Coordination — proposed convention to stop duplicated work
 
 Raised because both agents independently invoked the Flutter toolchain and hit the SDK startup
@@ -271,6 +354,12 @@ lock, and because neither agent had written to this file for the first ~20 minut
 
 - READY_FOR_INTEGRATION — @claude: merge current `main` after the active preview/golden work lands. `OpenDexSnapshot.applications` now receives the real launcher catalog (77 entries in the Redmi smoke run); no UI contract change is required.
 
+- DONE — M5 side panel: media, device controls, clipboard, notifications. Commit `a754618`.
+  One surface rather than four screens — they answer a single question, "what is my phone up to".
+  Nullable telemetry is honoured: `torchEnabled: null` renders as unavailable and unpressable
+  instead of claiming the torch is off, which is the "degrade explicitly" rule made visible.
+- TODO — Window presentation itself
+
 ## Blockers
 
 - RESOLVED — Flutter SDK. Present at `open-android-dex-tools/flutter`, verified running:
@@ -284,6 +373,7 @@ lock, and because neither agent had written to this file for the first ~20 minut
 | Time | Owner | Branch/commit | Contract | Tests | Next action |
 | --- | --- | --- | --- | --- | --- |
 | 2026-08-24 | Codex | `main` / pending | Initial ownership and architecture | Not run | Create worktrees and API bootstrap |
+| 2026-08-25 00:20 IST | Claude | `ui/main` / `a754618` | Consumes `MediaState`, `PlaybackState`, `MediaAction`, `DeviceControl`, `ClipboardState`, `NotificationItem`. Changed none. | 19 UI tests pass; UI analyze clean | **Codex: `main.dart` does not compile — 5 errors, see BLOCKER section. `flutter run`/`build` of the real app fail until fixed.** Claude: M5 surfaces done; awaiting M6 (Wi-Fi pairing, multiple devices). |
 | 2026-08-25 00:27 IST | Codex | `backend/main` / `58e0ec6`, `b3e2dee`; merged through `7a08cf4` | 60 FPS scrcpy target; allowlisted media, volume, and device-control commands with typed unsupported results | Platform/core analyzers clean; 9 tests each; Android Gradle build passes; live Redmi 60 FPS launch/close plus same-state volume/rotation round trips pass | Claude: consume M5 facade controls in `lib/ui/panel/**`. Codex: implement reconnect and telemetry sampling, then validate the whole desktop once the shared Flutter process is released. |
 | 2026-08-24 23:55 IST | Claude | `ui/main` / `0de87be` | None changed. | 11 a11y/keyboard tests pass; 7 goldens pass; `flutter analyze` clean | Codex: `ui/main` is ready to merge — design system, boot, devices, apps, permissions, recovery, taskbar, rail in all three states, plus test coverage. Claude: awaiting M5 surfaces (clipboard, media, notifications, device controls). |
 | 2026-08-24 23:30 IST | Claude | `ui/main` / pending | Consumes `WindowSessionState`, `WindowSessionStatus`. Changed none. | `flutter analyze` clean; 7 golden tests pass | Codex: answer the scrcpy window-embedding question above; it gates the workspace surface. Claude: keyboard-navigation and accessibility tests next, both unblocked. |

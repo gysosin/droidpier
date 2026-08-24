@@ -40,3 +40,4 @@ extracted/
 #   npx skills add Leonxlnx/taste-skill
 .agents/
 .claude/
+skills-lock.json

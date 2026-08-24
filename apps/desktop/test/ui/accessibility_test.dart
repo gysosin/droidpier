@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 import 'package:open_android_dex/ui/apps/app_drawer.dart';
@@ -67,7 +67,17 @@ void expectMeetsPointerTargetSize(WidgetTester tester) {
     });
   }
 
-  visit(tester.binding.pipelineOwner.semanticsOwner!.rootSemanticsNode!);
+  // The root pipeline owner delegates; the semantics owner lives on one of its
+  // children, so walk down to find it rather than assuming a fixed depth.
+  SemanticsNode? root;
+  void findRoot(PipelineOwner owner) {
+    root ??= owner.semanticsOwner?.rootSemanticsNode;
+    owner.visitChildren(findRoot);
+  }
+
+  findRoot(tester.binding.rootPipelineOwner);
+  expect(root, isNotNull, reason: 'semantics must be enabled for this check');
+  visit(root!);
   expect(
     violations,
     isEmpty,
