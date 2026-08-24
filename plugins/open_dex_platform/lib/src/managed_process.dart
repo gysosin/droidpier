@@ -8,7 +8,12 @@ abstract interface class ManagedProcess {
 }
 
 abstract interface class ManagedProcessLauncher {
-  Future<ManagedProcess> start(String executable, List<String> arguments);
+  Future<ManagedProcess> start(
+    String executable,
+    List<String> arguments, {
+    Map<String, String> environment,
+    String? workingDirectory,
+  });
 }
 
 class SystemManagedProcessLauncher implements ManagedProcessLauncher {
@@ -17,13 +22,17 @@ class SystemManagedProcessLauncher implements ManagedProcessLauncher {
   @override
   Future<ManagedProcess> start(
     String executable,
-    List<String> arguments,
-  ) async {
+    List<String> arguments, {
+    Map<String, String> environment = const {},
+    String? workingDirectory,
+  }) async {
     final process = await Process.start(
       executable,
       arguments,
       mode: ProcessStartMode.normal,
       runInShell: false,
+      environment: environment.isEmpty ? null : environment,
+      workingDirectory: workingDirectory,
     );
     unawaited(process.stdout.drain<void>());
     unawaited(process.stderr.drain<void>());

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:open_dex_api/open_dex_api.dart';
 import 'package:open_dex_core/open_dex_core.dart';
 import 'package:test/test.dart';
@@ -99,6 +101,36 @@ void main() {
     expect(controller.snapshot.boot.phase, BootPhase.failed);
     expect(controller.snapshot.boot.error?.code, OpenDexErrorCode.internal);
   });
+
+  test(
+    'launches and closes an application through the window gateway',
+    () async {
+      final windows = FakeWindowGateway();
+      final controller = OpenDexController(
+        deviceGateway: FakeDeviceGateway(),
+        components: [
+          FakeBootComponent('agent'),
+          FakeBootComponent('companion'),
+          FakeCatalogComponent(),
+        ],
+        windowGateway: windows,
+      );
+      addTearDown(controller.dispose);
+      await controller.discoverDevices();
+      await controller.connectSelectedDevice();
+
+      final launched = await controller.launchApplication('com.example.demo');
+
+      expect(launched, isA<CommandSuccess<String>>());
+      expect(
+        controller.snapshot.windows.single.status,
+        WindowSessionStatus.streaming,
+      );
+      await controller.closeWindow(controller.snapshot.windows.single.id);
+      expect(controller.snapshot.windows, isEmpty);
+      expect(windows.closed, ['window-1']);
+    },
+  );
 }
 
 class FakeDeviceGateway implements DeviceGateway {
@@ -152,4 +184,34 @@ class FailingBootComponent extends FakeBootComponent {
       ),
     );
   }
+}
+
+class FakeCatalogComponent extends FakeBootComponent
+    implements ApplicationCatalogProvider {
+  FakeCatalogComponent() : super('applications');
+
+  @override
+  List<AndroidApplication> get applications => const [
+    AndroidApplication(packageName: 'com.example.demo', label: 'Demo'),
+  ];
+}
+
+class FakeWindowGateway implements WindowGateway {
+  final _exits = StreamController<WindowBackendExit>.broadcast();
+  final closed = <String>[];
+
+  @override
+  Stream<WindowBackendExit> get exits => _exits.stream;
+
+  @override
+  Future<WindowBackendSession> launch(
+    DeviceSummary device,
+    AndroidApplication application,
+  ) async => const WindowBackendSession(id: 'window-1', displayId: 12);
+
+  @override
+  Future<void> close(String sessionId) async => closed.add(sessionId);
+
+  @override
+  Future<void> dispose() async => _exits.close();
 }

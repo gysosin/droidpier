@@ -8,11 +8,17 @@ class OpenDexController implements OpenDexFacade {
   OpenDexController({
     required DeviceGateway deviceGateway,
     List<BootComponent> components = const [],
+    WindowGateway? windowGateway,
   }) : _deviceGateway = deviceGateway,
-       _components = List.unmodifiable(components);
+       _components = List.unmodifiable(components),
+       _windowGateway = windowGateway {
+    _windowExits = windowGateway?.exits.listen(_handleWindowExit);
+  }
 
   final DeviceGateway _deviceGateway;
   final List<BootComponent> _components;
+  final WindowGateway? _windowGateway;
+  StreamSubscription<WindowBackendExit>? _windowExits;
   final StreamController<OpenDexSnapshot> _states =
       StreamController<OpenDexSnapshot>.broadcast(sync: true);
   OpenDexSnapshot _snapshot = const OpenDexSnapshot();
@@ -219,6 +225,16 @@ class OpenDexController implements OpenDexFacade {
   Future<VoidResult> disconnect() async {
     final device = _snapshot.selectedDevice;
     if (device != null) {
+      final gateway = _windowGateway;
+      if (gateway != null) {
+        for (final window in [..._snapshot.windows]) {
+          try {
+            await gateway.close(window.id);
+          } on Object {
+            // Continue transport cleanup even if a native window already exited.
+          }
+        }
+      }
       for (final component in _components.reversed) {
         try {
           await component.stop(device);
@@ -246,12 +262,69 @@ class OpenDexController implements OpenDexFacade {
   }
 
   @override
-  Future<CommandResult<String>> launchApplication(String packageName) =>
-      Future.value(_unsupported('application-streaming'));
+  Future<CommandResult<String>> launchApplication(String packageName) async {
+    final gateway = _windowGateway;
+    final device = _snapshot.selectedDevice;
+    if (gateway == null || device == null || !_snapshot.boot.isReady) {
+      return _unsupported('application-streaming');
+    }
+    final matches = _snapshot.applications.where(
+      (application) => application.packageName == packageName,
+    );
+    if (matches.isEmpty) {
+      return const CommandFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.capabilityUnavailable,
+          message: 'The selected application is unavailable.',
+        ),
+      );
+    }
+    final application = matches.single;
+    try {
+      final launched = await gateway.launch(device, application);
+      final windows = [
+        for (final window in _snapshot.windows)
+          _copyWindow(window, isFocused: false),
+        WindowSessionState(
+          id: launched.id,
+          application: application,
+          status: WindowSessionStatus.streaming,
+          displayId: launched.displayId,
+          isFocused: true,
+        ),
+      ];
+      _emit(_snapshot.copyWith(windows: windows));
+      return CommandSuccess(launched.id);
+    } on BackendFailure catch (failure) {
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
+  }
 
   @override
-  Future<VoidResult> closeWindow(String sessionId) =>
-      Future.value(_unsupported('application-streaming'));
+  Future<VoidResult> closeWindow(String sessionId) async {
+    final gateway = _windowGateway;
+    if (gateway == null ||
+        !_snapshot.windows.any((window) => window.id == sessionId)) {
+      return _unsupported('application-streaming');
+    }
+    try {
+      await gateway.close(sessionId);
+      _emit(
+        _snapshot.copyWith(
+          windows: _snapshot.windows
+              .where((window) => window.id != sessionId)
+              .toList(),
+        ),
+      );
+      return const CommandSuccess(null);
+    } on BackendFailure catch (failure) {
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
+  }
 
   @override
   Future<VoidResult> focusWindow(String sessionId) =>
@@ -285,8 +358,54 @@ class OpenDexController implements OpenDexFacade {
     if (_disposed) return;
     _disposed = true;
     await disconnect();
+    await _windowExits?.cancel();
+    await _windowGateway?.dispose();
     await _states.close();
   }
+
+  void _handleWindowExit(WindowBackendExit exit) {
+    final index = _snapshot.windows.indexWhere(
+      (window) => window.id == exit.sessionId,
+    );
+    if (index < 0) return;
+    if (exit.exitCode == 0) {
+      _emit(
+        _snapshot.copyWith(
+          windows: _snapshot.windows
+              .where((window) => window.id != exit.sessionId)
+              .toList(),
+        ),
+      );
+      return;
+    }
+    final windows = [..._snapshot.windows];
+    final old = windows[index];
+    windows[index] = _copyWindow(
+      old,
+      status: WindowSessionStatus.failed,
+      error: OpenDexError(
+        code: OpenDexErrorCode.connectionFailed,
+        message: '${old.application.label} stopped unexpectedly.',
+        retryable: true,
+        technicalDetails: 'scrcpy exit code ${exit.exitCode}',
+      ),
+    );
+    _emit(_snapshot.copyWith(windows: windows));
+  }
+
+  static WindowSessionState _copyWindow(
+    WindowSessionState source, {
+    WindowSessionStatus? status,
+    bool? isFocused,
+    OpenDexError? error,
+  }) => WindowSessionState(
+    id: source.id,
+    application: source.application,
+    status: status ?? source.status,
+    displayId: source.displayId,
+    isFocused: isFocused ?? source.isFocused,
+    error: error ?? source.error,
+  );
 
   void _updateBoot(
     List<BootStage> stages,
