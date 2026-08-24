@@ -1,0 +1,279 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:open_dex_api/open_dex_api.dart';
+import 'package:open_android_dex/ui/apps/app_drawer.dart';
+import 'package:open_android_dex/ui/devices/device_selection_dialog.dart';
+import 'package:open_android_dex/ui/theme/dex_theme.dart';
+import 'package:open_android_dex/ui/workspace/taskbar.dart';
+
+/// Accessibility and keyboard behaviour.
+///
+/// These are the checks the design bar in CLAUDE.md commits to: every control
+/// reachable and named, tap targets at least 24 px however small they draw,
+/// and text that clears contrast. They run against both themes, because light
+/// mode is a first-class surface rather than an afterthought.
+AndroidApplication _app(String label) => AndroidApplication(
+  packageName: 'com.example.${label.toLowerCase()}',
+  label: label,
+);
+
+Widget _wrap(Widget child, ThemeData theme) => MaterialApp(
+  theme: theme,
+  home: Scaffold(body: child),
+);
+
+Widget _drawer({ValueChanged<String>? onLaunch}) => AppDrawer(
+  status: LoadStatus.ready,
+  applications: <AndroidApplication>[
+    _app('Camera'),
+    _app('Chrome'),
+    _app('Spotify'),
+    const AndroidApplication(
+      packageName: 'com.android.systemui',
+      label: 'System UI',
+      isSystemApp: true,
+    ),
+  ],
+  onLaunch: onLaunch ?? (_) {},
+  onRefresh: () {},
+);
+
+/// Assert every tappable node clears the WCAG 2.2 pointer minimum of 24x24.
+///
+/// Flutter ships `androidTapTargetGuideline` at 48 dp, which is the right rule
+/// for a phone and the wrong one for a desktop taskbar driven by a mouse. This
+/// checks the standard that does apply, rather than skipping the check.
+void expectMeetsPointerTargetSize(WidgetTester tester) {
+  const double floor = 24;
+  final List<String> violations = <String>[];
+
+  void visit(SemanticsNode node) {
+    final bool tappable = node.getSemanticsData().hasAction(
+      SemanticsAction.tap,
+    );
+    if (tappable) {
+      final Rect r = node.rect;
+      if (r.width < floor || r.height < floor) {
+        violations.add(
+          '${node.label.isEmpty ? node.tooltip : node.label}: '
+          '${r.width.toStringAsFixed(1)}x${r.height.toStringAsFixed(1)}',
+        );
+      }
+    }
+    node.visitChildren((SemanticsNode child) {
+      visit(child);
+      return true;
+    });
+  }
+
+  visit(tester.binding.pipelineOwner.semanticsOwner!.rootSemanticsNode!);
+  expect(
+    violations,
+    isEmpty,
+    reason:
+        'tap targets below ${floor}x$floor (WCAG 2.2 SC 2.5.8): '
+        '${violations.join(', ')}',
+  );
+}
+
+void main() {
+  group('app drawer keyboard behaviour', () {
+    testWidgets('search holds focus when the drawer opens', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(_wrap(_drawer(), DexTheme.dark()));
+      await tester.pump();
+
+      final EditableText field = tester.widget<EditableText>(
+        find.byType(EditableText),
+      );
+      expect(
+        field.focusNode.hasFocus,
+        isTrue,
+        reason: 'the drawer must open ready to type',
+      );
+    });
+
+    testWidgets('typing filters the grid', (WidgetTester tester) async {
+      await tester.pumpWidget(_wrap(_drawer(), DexTheme.dark()));
+      await tester.pump();
+
+      expect(find.text('Camera'), findsOneWidget);
+      expect(find.text('Spotify'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'spot');
+      await tester.pump();
+
+      expect(find.text('Spotify'), findsOneWidget);
+      expect(find.text('Camera'), findsNothing);
+    });
+
+    testWidgets('Enter launches the first match', (WidgetTester tester) async {
+      String? launched;
+      await tester.pumpWidget(
+        _wrap(_drawer(onLaunch: (String p) => launched = p), DexTheme.dark()),
+      );
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), 'chr');
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      expect(launched, 'com.example.chrome');
+    });
+
+    testWidgets('system apps are hidden until asked for', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(_wrap(_drawer(), DexTheme.dark()));
+      await tester.pump();
+
+      expect(find.text('System UI'), findsNothing);
+
+      await tester.tap(find.text('Show system apps'));
+      await tester.pump();
+
+      expect(find.text('System UI'), findsOneWidget);
+    });
+
+    testWidgets('an empty search offers a way out', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(_wrap(_drawer(), DexTheme.dark()));
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), 'zzzz');
+      await tester.pump();
+
+      // No dead ends: the empty state carries the action that resolves it.
+      expect(find.text('Clear search'), findsOneWidget);
+      await tester.tap(find.text('Clear search'));
+      await tester.pump();
+      expect(find.text('Camera'), findsOneWidget);
+    });
+  });
+
+  group('device selection', () {
+    testWidgets('connect stays disabled until an authorized device is chosen', (
+      WidgetTester tester,
+    ) async {
+      Widget dialog(String? selected) => _wrap(
+        DeviceSelectionDialog(
+          status: LoadStatus.ready,
+          devices: const <DeviceSummary>[
+            DeviceSummary(
+              id: 'authorized-1',
+              name: 'Redmi Note 7 Pro',
+              connectionKind: DeviceConnectionKind.usb,
+              status: DeviceStatus.authorized,
+            ),
+            DeviceSummary(
+              id: 'unauthorized-1',
+              name: 'Pixel 7a',
+              connectionKind: DeviceConnectionKind.usb,
+              status: DeviceStatus.unauthorized,
+            ),
+          ],
+          selectedId: selected,
+          onSelect: (_) {},
+          onRefresh: () {},
+          onConnect: () {},
+        ),
+        DexTheme.dark(),
+      );
+
+      await tester.pumpWidget(dialog(null));
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+        reason: 'nothing selected',
+      );
+
+      await tester.pumpWidget(dialog('unauthorized-1'));
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+        reason: 'an unauthorized device cannot be connected',
+      );
+
+      await tester.pumpWidget(dialog('authorized-1'));
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNotNull,
+      );
+    });
+  });
+
+  group('accessibility guidelines', () {
+    Widget taskbar() => Taskbar(
+      windows: <WindowSessionState>[
+        WindowSessionState(
+          id: '1',
+          application: _app('Maps'),
+          status: WindowSessionStatus.streaming,
+          isFocused: true,
+        ),
+        WindowSessionState(
+          id: '2',
+          application: _app('Spotify'),
+          status: WindowSessionStatus.failed,
+        ),
+      ],
+      onFocus: (_) {},
+      onClose: (_) {},
+      onOpenDrawer: () {},
+    );
+
+    for (final (String name, ThemeData theme) in <(String, ThemeData)>[
+      ('dark', DexTheme.dark()),
+      ('light', DexTheme.light()),
+    ]) {
+      testWidgets('taskbar meets tap target and label guidelines ($name)', (
+        WidgetTester tester,
+      ) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        await tester.pumpWidget(_wrap(taskbar(), theme));
+        await tester.pump();
+
+        // Deliberately not `androidTapTargetGuideline`: that asserts Android's
+        // 48 dp *touch* rule, which does not apply to a pointer-driven desktop
+        // taskbar. The applicable standard is WCAG 2.2 SC 2.5.8 Target Size
+        // (Minimum), 24x24, checked below — and the design exceeds it.
+        expectMeetsPointerTargetSize(tester);
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        handle.dispose();
+      });
+
+      testWidgets('app drawer text clears contrast ($name)', (
+        WidgetTester tester,
+      ) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        await tester.pumpWidget(_wrap(_drawer(), theme));
+        await tester.pump();
+
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        handle.dispose();
+      });
+    }
+
+    testWidgets('every window carries a spoken label', (
+      WidgetTester tester,
+    ) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await tester.pumpWidget(_wrap(taskbar(), DexTheme.dark()));
+      await tester.pump();
+
+      // The node merges its children's text, so match on content: what matters
+      // is that a spoken label exists and names the action and the app.
+      expect(find.bySemanticsLabel(RegExp('Focus Maps')), findsOneWidget);
+      // A failed window says so to a screen reader, not only in colour.
+      expect(
+        find.bySemanticsLabel(RegExp('Focus Spotify, failed')),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
+  });
+}

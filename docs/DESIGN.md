@@ -101,7 +101,12 @@ throughput must not jitter.
 Non-negotiable, checked before any UI task is marked done:
 
 - Fully keyboard operable; visible `:focus-visible`-equivalent ring in `signal`, never clipped.
-- Hit targets ≥ 24 px visual, ≥ 44 px for primary desktop controls.
+- **Tap targets.** This is a pointer-driven desktop app, so the governing standard is WCAG 2.2
+  SC 2.5.8 Target Size (Minimum) — 24×24. Android's 48 dp rule is a *touch* guideline and does not
+  apply here; `test/ui/accessibility_test.dart` therefore asserts the 24×24 floor explicitly
+  rather than importing `androidTapTargetGuideline`. Tokens: `DexHit.minimum` 24 (absolute floor),
+  `DexHit.comfortable` 32 (small icon controls), `DexHit.primary` 44 (buttons and fields).
+  Where a larger target is free, take it.
 - Every screen designs all seven states: loading, empty, unavailable, permission-denied, error,
   recovery, success. No screen is a dead end — each offers a next step or a retry.
 - Loading shows a 150–300 ms delay before appearing and stays ≥ 300 ms, so fast paths don't flash.

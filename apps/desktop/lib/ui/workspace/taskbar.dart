@@ -92,7 +92,7 @@ class _DrawerButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(DexRadius.control),
         child: Container(
           width: DexHit.primary,
-          height: DexHit.primary - 4,
+          height: DexHit.primary,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(DexRadius.control),
@@ -228,10 +228,10 @@ class _CloseButton extends StatelessWidget {
       child: InkWell(
         onTap: onPressed,
         borderRadius: BorderRadius.circular(DexRadius.control),
-        // Visually small, but the tap area meets the minimum.
+        // Draws at 13 px; the target is comfortably larger than the floor.
         child: SizedBox(
-          width: DexHit.minimum,
-          height: DexHit.minimum,
+          width: DexHit.comfortable,
+          height: DexHit.comfortable,
           child: Icon(Icons.close, size: 13, color: colors.muted),
         ),
       ),
