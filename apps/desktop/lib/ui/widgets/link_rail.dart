@@ -331,32 +331,50 @@ class LinkRailTrace extends StatelessWidget {
             horizontal: DexSpace.xxl,
             vertical: DexSpace.sm,
           ),
-          child: Row(
-            children: <Widget>[
-              Text(
-                live ? 'linked' : 'link lost',
-                style: DexTheme.data(c, size: 11, color: tint),
-              ),
-              const Spacer(),
-              for (final (String label, TelemetryMeasurement? m) in readings)
-                if (m != null)
-                  Padding(
-                    padding: const EdgeInsets.only(left: DexSpace.xl),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Text(label, style: DexTheme.data(c, size: 11)),
-                        const SizedBox(width: DexSpace.sm),
-                        // Tabular figures: these change constantly and must
-                        // not make the row jitter.
-                        SwapText(
-                          format(m),
-                          style: DexTheme.data(c, size: 11, color: c.text),
-                        ),
-                      ],
-                    ),
+          // Readings are dropped as the window narrows rather than allowed to
+          // overflow: latency is the one that says whether the link is healthy,
+          // so it is the last to go.
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final int room = constraints.maxWidth >= 820
+                  ? 3
+                  : constraints.maxWidth >= 620
+                  ? 2
+                  : 1;
+              final List<(String, TelemetryMeasurement)> shown =
+                  <(String, TelemetryMeasurement)>[
+                    for (final (String label, TelemetryMeasurement? m)
+                        in readings)
+                      if (m != null) (label, m),
+                  ].take(room).toList();
+
+              return Row(
+                children: <Widget>[
+                  Text(
+                    live ? 'linked' : 'link lost',
+                    style: DexTheme.data(c, size: 11, color: tint),
                   ),
-            ],
+                  const Spacer(),
+                  for (final (String label, TelemetryMeasurement m) in shown)
+                    Padding(
+                      padding: const EdgeInsets.only(left: DexSpace.xl),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(label, style: DexTheme.data(c, size: 11)),
+                          const SizedBox(width: DexSpace.sm),
+                          // Tabular figures: these change constantly and must
+                          // not make the row jitter.
+                          SwapText(
+                            format(m),
+                            style: DexTheme.data(c, size: 11, color: c.text),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ),
       ],

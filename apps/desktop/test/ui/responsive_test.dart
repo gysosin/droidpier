@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 import 'package:open_android_dex/ui/apps/app_drawer.dart';
 import 'package:open_android_dex/ui/boot/boot_screen.dart';
+import 'package:open_dex_core/open_dex_core.dart';
 import 'package:open_android_dex/ui/desk/desk.dart';
+import 'package:open_android_dex/ui/shell/app_shell.dart';
 import 'package:open_android_dex/ui/panel/side_panel.dart';
 import 'package:open_android_dex/ui/theme/dex_theme.dart';
 import 'package:open_android_dex/ui/workspace/taskbar.dart';
@@ -164,6 +166,32 @@ void main() {
               onOpenDrawer: () {},
             ),
           ],
+        ),
+      );
+      _expectNoOverflow(tester, size);
+    });
+  }
+
+  // The composed product, not its parts.
+  //
+  // Surfaces tested in isolation get the full window; inside the shell they get
+  // what is left after the rail trace and the menu bar. A clock overflow lived
+  // through this whole suite because every case measured the desk alone, so the
+  // shell itself is now swept too.
+  for (final Size size in _sizes) {
+    final String at = '${size.width.toInt()}x${size.height.toInt()}';
+    testWidgets('composed shell lays out at $at', (WidgetTester tester) async {
+      final MockOpenDexFacade facade = MockOpenDexFacade(
+        scenario: MockScenario.ready,
+      );
+      addTearDown(facade.dispose);
+      await _pumpAt(
+        tester,
+        size,
+        AppShell(
+          snapshot: facade.snapshot,
+          facade: facade,
+          now: DateTime.utc(2026, 8, 24, 22),
         ),
       );
       _expectNoOverflow(tester, size);
