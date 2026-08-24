@@ -1,27 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:open_dex_api/open_dex_api.dart';
-import 'package:open_dex_core/open_dex_core.dart';
-import 'package:open_dex_platform/open_dex_platform.dart';
 
+import 'bootstrap/facade_factory.dart';
 import 'ui/boot/boot_screen.dart';
 import 'ui/theme/dex_theme.dart';
 
 void main() {
   runApp(OpenDexApplication(facade: createFacade()));
-}
-
-OpenDexFacade createFacade() {
-  const scenarioName = String.fromEnvironment('OPEN_DEX_SCENARIO');
-  if (scenarioName.isNotEmpty) {
-    final scenario = MockScenario.values.firstWhere(
-      (candidate) => candidate.name == scenarioName,
-      orElse: () => MockScenario.disconnected,
-    );
-    return MockOpenDexFacade(scenario: scenario);
-  }
-  return OpenDexController(
-    deviceGateway: AdbDeviceGateway(AdbClient()),
-  );
 }
 
 class OpenDexApplication extends StatefulWidget {

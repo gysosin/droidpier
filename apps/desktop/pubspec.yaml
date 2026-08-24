@@ -15,6 +15,8 @@ dependencies:
     path: ../../packages/open_dex_core
   open_dex_platform:
     path: ../../plugins/open_dex_platform
+  open_dex_protocol:
+    path: ../../packages/open_dex_protocol
 
 dev_dependencies:
   flutter_test:
@@ -23,3 +25,17 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: InstrumentSans
+      fonts:
+        - asset: assets/fonts/InstrumentSans.ttf
+    - family: PublicSans
+      fonts:
+        - asset: assets/fonts/PublicSans.ttf
+    - family: IBMPlexMono
+      fonts:
+        - asset: assets/fonts/IBMPlexMono-Regular.ttf
+        - asset: assets/fonts/IBMPlexMono-Medium.ttf
+          weight: 500
