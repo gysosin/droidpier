@@ -32,6 +32,7 @@ void main() {
       );
       addTearDown(gateway.dispose);
 
+      final telemetry = gateway.telemetry.first;
       final session = await gateway.launch(
         const DeviceSummary(
           id: 'device-1',
@@ -51,11 +52,18 @@ void main() {
       expect(launcher.starts, hasLength(2));
       expect(
         launcher.starts.first.arguments,
-        containsAll(['rawvideo', 'rgba']),
+        containsAll(['rawvideo', 'rgba', '-progress', 'pipe:2']),
       );
       expect(
         launcher.starts.last.arguments,
         containsAll(['--no-window', '--max-fps=60']),
+      );
+
+      expect(
+        await telemetry,
+        isA<WindowBackendTelemetry>()
+            .having((sample) => sample.sessionId, 'sessionId', session.id)
+            .having((sample) => sample.framesPerSecond, 'fps', 60),
       );
 
       await gateway.sendPointer(
@@ -151,7 +159,11 @@ class FakeLauncher implements ManagedProcessLauncher {
     starts.add(ProcessStart(executable, arguments));
     final process = FakeProcess();
     processes.add(process);
-    if (starts.length == 2) {
+    if (starts.length == 1) {
+      scheduleMicrotask(
+        () => process.stderrController.add(utf8.encode('fps=60.0\n')),
+      );
+    } else if (starts.length == 2) {
       scheduleMicrotask(
         () => process.stderrController.add(
           utf8.encode('[server] INFO: New display: 1280x720/240 (id=28)\n'),

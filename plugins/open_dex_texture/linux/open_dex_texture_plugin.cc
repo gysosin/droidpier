@@ -26,6 +26,7 @@ struct _OpenDexFrameTexture {
   GMutex mutex;
   GThread* reader;
   gint stopping;
+  gint frame_count;
 };
 
 struct _OpenDexFrameTextureClass {
@@ -72,6 +73,7 @@ static gpointer open_dex_frame_texture_read(gpointer data) {
         back_buffer = 1 - back_buffer;
         g_mutex_unlock(&self->mutex);
         offset = 0;
+        g_atomic_int_inc(&self->frame_count);
         fl_texture_registrar_mark_texture_frame_available(
             self->registrar, FL_TEXTURE(self));
       }
@@ -215,6 +217,25 @@ static FlMethodResponse* handle_close(OpenDexTexturePlugin* self,
   return FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
 }
 
+static FlMethodResponse* handle_frame_count(OpenDexTexturePlugin* self,
+                                            FlMethodCall* call) {
+  FlValue* id_value = map_value(fl_method_call_get_args(call), "textureId");
+  if (id_value == nullptr || fl_value_get_type(id_value) != FL_VALUE_TYPE_INT) {
+    return FL_METHOD_RESPONSE(fl_method_error_response_new(
+        "invalid-arguments", "Expected textureId.", nullptr));
+  }
+  gint64 texture_id = fl_value_get_int(id_value);
+  OpenDexFrameTexture* texture = reinterpret_cast<OpenDexFrameTexture*>(
+      g_hash_table_lookup(self->textures, &texture_id));
+  if (texture == nullptr) {
+    return FL_METHOD_RESPONSE(fl_method_error_response_new(
+        "texture-not-found", "That video texture has closed.", nullptr));
+  }
+  g_autoptr(FlValue) result =
+      fl_value_new_int(g_atomic_int_get(&texture->frame_count));
+  return FL_METHOD_RESPONSE(fl_method_success_response_new(result));
+}
+
 static void method_call_cb(FlMethodChannel* channel, FlMethodCall* call,
                            gpointer user_data) {
   OpenDexTexturePlugin* self = OPEN_DEX_TEXTURE_PLUGIN(user_data);
@@ -224,6 +245,8 @@ static void method_call_cb(FlMethodChannel* channel, FlMethodCall* call,
     response = handle_create(self, call);
   } else if (g_str_equal(method, "close")) {
     response = handle_close(self, call);
+  } else if (g_str_equal(method, "frameCount")) {
+    response = handle_frame_count(self, call);
   } else {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
   }

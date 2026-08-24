@@ -27,4 +27,10 @@ class OpenDexTexture {
 
   Future<void> close(int textureId) =>
       _channel.invokeMethod<void>('close', {'textureId': textureId});
+
+  Future<int> frameCount(int textureId) async =>
+      await _channel.invokeMethod<int>('frameCount', {
+        'textureId': textureId,
+      }) ??
+      0;
 }

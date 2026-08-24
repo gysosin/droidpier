@@ -70,10 +70,15 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
       decoder = await processLauncher.start(ffmpegExecutable, [
         '-hide_banner',
         '-nostdin',
-          '-loglevel',
-          'error',
-          '-y',
-          '-i',
+        '-loglevel',
+        'error',
+        '-progress',
+        'pipe:2',
+        '-stats_period',
+        '1',
+        '-nostats',
+        '-y',
+        '-i',
         encodedFifo,
         '-an',
         '-f',
@@ -82,6 +87,7 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
         'rgba',
         rawFifo,
       ], captureOutput: true);
+      subscriptions.add(_listenDecoderTelemetry(sessionId, decoder.stderr));
       final displayId = Completer<int>();
       scrcpy = await processLauncher.start(
         executable,
@@ -285,6 +291,21 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
     }
   });
 
+  StreamSubscription<String> _listenDecoderTelemetry(
+    String sessionId,
+    Stream<List<int>> output,
+  ) => output.transform(utf8.decoder).transform(const LineSplitter()).listen((
+    line,
+  ) {
+    final match = _decoderFpsLine.firstMatch(line.trim());
+    final fps = match == null ? null : double.tryParse(match.group(1)!);
+    if (fps != null && fps >= 0 && fps <= 60 && !_telemetry.isClosed) {
+      _telemetry.add(
+        WindowBackendTelemetry(sessionId: sessionId, framesPerSecond: fps),
+      );
+    }
+  });
+
   Future<void> _createFifo(String path) async {
     final output = await processExecutor.run('/usr/bin/mkfifo', [
       path,
@@ -380,6 +401,7 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
   );
   static final _displayLine = RegExp(r'New display: .*\(id=(\d+)\)');
   static final _fpsLine = RegExp(r'(?:^|\s)(\d+(?:\.\d+)?) fps\s*$');
+  static final _decoderFpsLine = RegExp(r'^fps=(\d+(?:\.\d+)?)$');
 
   static BackendFailure _closed() =>
       _failure('That embedded Android window has closed.');
