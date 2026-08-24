@@ -39,4 +39,19 @@ void main() {
       resource.path,
     );
   });
+
+  test('finds an explicitly named executable on PATH', () {
+    final root = Directory.systemTemp.createTempSync('open-dex-path-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final executable = File('${root.path}/ffmpeg')..writeAsStringSync('');
+
+    expect(
+      findExecutableOnPath('ffmpeg', pathEnvironment: root.path)?.path,
+      executable.path,
+    );
+    expect(
+      findExecutableOnPath('../ffmpeg', pathEnvironment: root.path),
+      isNull,
+    );
+  });
 }

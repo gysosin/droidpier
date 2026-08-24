@@ -35,6 +35,26 @@ Directory? findRuntimeDirectory(
   return null;
 }
 
+File? findExecutableOnPath(
+  String executableName, {
+  String? pathEnvironment,
+  bool? windows,
+}) {
+  if (executableName.isEmpty ||
+      executableName.contains('/') ||
+      executableName.contains(r'\')) {
+    return null;
+  }
+  final separator = (windows ?? Platform.isWindows) ? ';' : ':';
+  final path = pathEnvironment ?? Platform.environment['PATH'] ?? '';
+  for (final entry in path.split(separator)) {
+    if (entry.trim().isEmpty) continue;
+    final candidate = File('${Directory(entry).absolute.path}/$executableName');
+    if (candidate.existsSync()) return candidate;
+  }
+  return null;
+}
+
 Iterable<Directory> _runtimeRoots({
   String? resolvedExecutable,
   Directory? workingDirectory,

@@ -18,7 +18,7 @@ Recovered vendor source and raw device captures are prohibited in this repositor
 
 - Flutter 3.47.1 and Dart 3.13.1 (the pinned version is in `tool/flutter-sdk.version`).
 - JDK 17 and Android SDK platforms 35/36 with build-tools 35.0.0.
-- ADB and the official scrcpy 4.1 Linux runtime.
+- ADB, FFmpeg with Matroska/H.264 decoding, and the official scrcpy 4.1 Linux runtime.
 - Linux desktop build dependencies: GTK 3, CMake, Ninja, Clang, and pkg-config.
 
 ## Develop and test
@@ -38,11 +38,12 @@ flutter run -d linux --dart-define=OPEN_DEX_SCENARIO=ready
 ```
 
 Build and test the Android components with `cd android && ./gradlew agentJar
-:companion:assembleDebug test`. To create a self-contained Linux archive, set
+:companion:assembleDebug test`. To create a runtime-staged Linux archive, set
 `SCRCPY_DIR` to an official extracted runtime and run `tool/build_linux.sh`.
-The archive is written to `dist/` and targets up to 60 FPS while reporting
-measured stream performance. Each archive includes `SHA256SUMS` for all staged
-binaries and resources.
+The archive is written to `dist/`; it stages ADB, scrcpy, and both Android
+artifacts, while FFmpeg remains a Linux system dependency. It targets up to 60
+FPS while reporting measured stream performance. Each archive includes
+`SHA256SUMS` for all staged binaries and resources.
 
 On Windows, use PowerShell with an official extracted win64 scrcpy runtime:
 `$env:SCRCPY_DIR='C:\path\to\scrcpy'; tool\build_windows.ps1`. The Windows
@@ -64,7 +65,8 @@ Windows or macOS artifact is promoted; platform signing stays external.
 Source-tree live mode uses `adb` from `PATH`; packaged builds use the ADB
 shipped with the official scrcpy runtime. Override tools or artifacts with
 `ADB_PATH`, `OPEN_DEX_SCRCPY_DIR`, `OPEN_DEX_AGENT_JAR`, and
-`OPEN_DEX_COMPANION_APK`. Pairing codes, device identifiers, clipboard content,
+`OPEN_DEX_COMPANION_APK`; use `OPEN_DEX_FFMPEG` for a non-standard FFmpeg path.
+Pairing codes, device identifiers, clipboard content,
 traffic captures, signing keys, and recovered vendor sources must never be
 committed. See `docs/PROJECT_SPEC.md` for the current interface and milestone
 status.

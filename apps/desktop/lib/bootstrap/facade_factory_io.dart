@@ -150,10 +150,12 @@ String _ffmpegExecutable() {
     'resources/ffmpeg/${_runtimeExecutableName('ffmpeg')}',
   );
   if (packaged != null) return packaged.path;
+  final fromPath = findExecutableOnPath(_runtimeExecutableName('ffmpeg'));
+  if (fromPath != null) return fromPath.path;
   for (final path in const ['/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg']) {
     if (File(path).existsSync()) return path;
   }
-  return File('ffmpeg').absolute.path;
+  return '/usr/bin/ffmpeg';
 }
 
 String _runtimeExecutableName(String baseName) =>

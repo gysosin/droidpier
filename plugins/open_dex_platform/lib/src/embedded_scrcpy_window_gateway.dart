@@ -364,9 +364,13 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
     }
     if (!File(executable).existsSync() ||
         !File(serverPath).existsSync() ||
-        !File(ffmpegExecutable).existsSync() ||
         !File('/usr/bin/mkfifo').existsSync()) {
       throw _failure('The embedded video runtime is incomplete.');
+    }
+    if (!File(ffmpegExecutable).existsSync()) {
+      throw _failure(
+        'FFmpeg is required to decode embedded Android application video.',
+      );
     }
     if (!_packageName.hasMatch(application.packageName)) {
       throw _failure('The Android application identifier is invalid.');
