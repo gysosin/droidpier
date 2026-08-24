@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
@@ -25,6 +27,14 @@ class _OpenDexApplicationState extends State<OpenDexApplication> {
     delegate: widget.facade,
     onError: _showError,
   );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_facade.discoverDevices());
+    });
+  }
 
   void _showError(OpenDexError error) {
     _messengerKey.currentState
