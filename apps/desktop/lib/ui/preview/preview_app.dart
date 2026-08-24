@@ -3,6 +3,8 @@ import 'package:open_dex_api/open_dex_api.dart';
 import 'package:open_dex_core/open_dex_core.dart';
 
 import '../boot/boot_screen.dart';
+import '../devices/device_selection_dialog.dart';
+import '../recovery/recovery_overlay.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
 import '../theme/dex_tokens.dart';
@@ -30,6 +32,8 @@ class _PreviewAppState extends State<PreviewApp> {
   );
   MockScenario _scenario = MockScenario.disconnected;
   ThemeMode _mode = ThemeMode.dark;
+  _Surface _surface = _Surface.boot;
+  String? _selectedDeviceId;
 
   @override
   void dispose() {
@@ -40,6 +44,34 @@ class _PreviewAppState extends State<PreviewApp> {
   void _select(MockScenario scenario) {
     setState(() => _scenario = scenario);
     _facade.showScenario(scenario);
+  }
+
+  Widget _surfaceFor(OpenDexSnapshot state) {
+    switch (_surface) {
+      case _Surface.boot:
+        return BootScreen(
+          boot: state.boot,
+          onConnect: () => _select(MockScenario.ready),
+          onRetry: () => _select(MockScenario.recovering),
+        );
+      case _Surface.devices:
+        return Center(
+          child: DeviceSelectionDialog(
+            status: state.deviceStatus,
+            devices: state.devices,
+            selectedId: _selectedDeviceId ?? state.selectedDevice?.id,
+            onSelect: (String id) => setState(() => _selectedDeviceId = id),
+            onRefresh: () => _facade.discoverDevices(),
+            onConnect: () => _select(MockScenario.ready),
+          ),
+        );
+      case _Surface.recovery:
+        return RecoveryOverlay(
+          recovery: state.recovery,
+          onReconnect: () => _select(MockScenario.recovering),
+          onDisconnect: () => _select(MockScenario.disconnected),
+        );
+    }
   }
 
   @override
@@ -60,6 +92,8 @@ class _PreviewAppState extends State<PreviewApp> {
               _PreviewBar(
                 scenario: _scenario,
                 mode: _mode,
+                surface: _surface,
+                onSurface: (_Surface s) => setState(() => _surface = s),
                 onScenario: _select,
                 onToggleMode: () => setState(() {
                   _mode = _mode == ThemeMode.dark
@@ -67,13 +101,7 @@ class _PreviewAppState extends State<PreviewApp> {
                       : ThemeMode.dark;
                 }),
               ),
-              Expanded(
-                child: BootScreen(
-                  boot: state.boot,
-                  onConnect: () => _select(MockScenario.ready),
-                  onRetry: () => _select(MockScenario.recovering),
-                ),
-              ),
+              Expanded(child: _surfaceFor(state)),
             ],
           );
         },
@@ -87,12 +115,16 @@ class _PreviewBar extends StatelessWidget {
   const _PreviewBar({
     required this.scenario,
     required this.mode,
+    required this.surface,
+    required this.onSurface,
     required this.onScenario,
     required this.onToggleMode,
   });
 
   final MockScenario scenario;
   final ThemeMode mode;
+  final _Surface surface;
+  final ValueChanged<_Surface> onSurface;
   final ValueChanged<MockScenario> onScenario;
   final VoidCallback onToggleMode;
 
@@ -138,3 +170,6 @@ class _PreviewBar extends StatelessWidget {
     );
   }
 }
+
+/// Which product surface the harness is showing.
+enum _Surface { boot, devices, recovery }
