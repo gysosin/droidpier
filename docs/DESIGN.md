@@ -34,10 +34,13 @@ it is the curated one.
 
 ## What the reference has that this UI does not yet
 
+An earlier version of this list included a "Start menu". That was a misreading:
+the panel is the Browser window's own start page, an Android app being streamed,
+not chrome this project builds.
+
 Recorded honestly so the gap is visible rather than quietly ignored:
 
 - Lock screen with "display detected" hand-off before the desk appears
-- Start menu with frequent apps and shortcuts, distinct from the app drawer
 - Notification centre as a surface, not only a desk widget
 - Quick settings: brightness, resolution, wallpaper, appearance, keep-screen-on
 - Drag and drop between phone and desk ("drop to import")
