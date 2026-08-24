@@ -14,6 +14,7 @@ class OpenDexController implements OpenDexFacade {
     ClipboardGateway? clipboardGateway,
     int reconnectAttempts = 3,
     Duration reconnectDelay = const Duration(seconds: 1),
+    Duration surfaceRetireDelay = const Duration(milliseconds: 34),
     Future<void> Function(Duration) delay = _defaultDelay,
   }) : _deviceGateway = deviceGateway,
        _components = List.unmodifiable(components),
@@ -27,6 +28,7 @@ class OpenDexController implements OpenDexFacade {
        _clipboardGateway = clipboardGateway,
        _reconnectAttempts = reconnectAttempts,
        _reconnectDelay = reconnectDelay,
+       _surfaceRetireDelay = surfaceRetireDelay,
        _delay = delay {
     if (reconnectAttempts < 1) {
       throw ArgumentError.value(
@@ -47,6 +49,7 @@ class OpenDexController implements OpenDexFacade {
   final ClipboardGateway? _clipboardGateway;
   final int _reconnectAttempts;
   final Duration _reconnectDelay;
+  final Duration _surfaceRetireDelay;
   final Future<void> Function(Duration) _delay;
   StreamSubscription<WindowBackendExit>? _windowExits;
   StreamSubscription<WindowBackendTelemetry>? _windowTelemetry;
@@ -283,8 +286,18 @@ class OpenDexController implements OpenDexFacade {
   @override
   Future<VoidResult> disconnect() async {
     final device = _snapshot.selectedDevice;
+    final closingWindows = [..._snapshot.windows];
+    if (closingWindows.isNotEmpty) {
+      _emit(
+        _snapshot.copyWith(
+          windows: const [],
+          telemetry: _withoutFramesPerSecond(_snapshot.telemetry),
+        ),
+      );
+      await _delay(_surfaceRetireDelay);
+    }
     if (device != null) {
-      await _stopRuntime(device);
+      await _stopRuntime(device, windows: closingWindows);
     }
     _emit(
       _snapshot.copyWith(
@@ -365,7 +378,6 @@ class OpenDexController implements OpenDexFacade {
       final closing = _snapshot.windows.singleWhere(
         (window) => window.id == sessionId,
       );
-      await gateway.close(sessionId);
       _emit(
         _snapshot.copyWith(
           windows: _snapshot.windows
@@ -376,6 +388,8 @@ class OpenDexController implements OpenDexFacade {
               : _snapshot.telemetry,
         ),
       );
+      await _delay(_surfaceRetireDelay);
+      await gateway.close(sessionId);
       return const CommandSuccess(null);
     } on BackendFailure catch (failure) {
       return CommandFailure(failure.error);
@@ -817,13 +831,15 @@ class OpenDexController implements OpenDexFacade {
         ),
       ),
     );
-    await _stopRuntime(previousDevice);
+    final closingWindows = [..._snapshot.windows];
     _emit(
       _snapshot.copyWith(
         windows: const [],
         telemetry: _withoutFramesPerSecond(_snapshot.telemetry),
       ),
     );
+    if (closingWindows.isNotEmpty) await _delay(_surfaceRetireDelay);
+    await _stopRuntime(previousDevice, windows: closingWindows);
 
     OpenDexError lastError = const OpenDexError(
       code: OpenDexErrorCode.deviceOffline,
@@ -1038,11 +1054,14 @@ class OpenDexController implements OpenDexFacade {
     _backendSubscriptions.clear();
   }
 
-  Future<void> _stopRuntime(DeviceSummary device) async {
+  Future<void> _stopRuntime(
+    DeviceSummary device, {
+    List<WindowSessionState>? windows,
+  }) async {
     await _clearBackendSubscriptions();
     final gateway = _windowGateway;
     if (gateway != null) {
-      for (final window in [..._snapshot.windows]) {
+      for (final window in windows ?? [..._snapshot.windows]) {
         try {
           await gateway.close(window.id);
         } on Object {
