@@ -4,6 +4,7 @@ import '../motion/dex_motion.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
 import '../theme/dex_tokens.dart';
+import '../theme/glass.dart';
 
 /// Widget sizes, following the desktop convention people already know from
 /// macOS and DeX: small is a glance, medium is a glance plus a control, large
@@ -45,48 +46,38 @@ class DeskCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
-    final bool isDark = Theme.of(context).brightness == Brightness.dark;
 
     return AnimatedOpacity(
       duration: DexDuration.standard,
       curve: DexMotion.arrive,
-      opacity: recessive ? 0.45 : 1,
-      child: Container(
+      opacity: recessive ? 0.5 : 1,
+      child: SizedBox(
         width: size.width,
         height: size.height,
-        padding: const EdgeInsets.all(DexSpace.md),
-        decoration: BoxDecoration(
-          // Frosted over the wallpaper rather than a solid panel: the desk
-          // should read through it.
-          color: c.surface.withValues(alpha: isDark ? 0.55 : 0.72),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.06)
-                : Colors.black.withValues(alpha: 0.05),
-            width: DexStroke.hairline,
+        child: GlassPanel(
+          radius: DexRadius.panel,
+          padding: const EdgeInsets.all(DexSpace.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Text(
+                    label.toUpperCase(),
+                    style: DexTheme.data(
+                      c,
+                      size: 9,
+                      color: c.muted,
+                    ).copyWith(letterSpacing: 1.4),
+                  ),
+                  const Spacer(),
+                  ?trailing,
+                ],
+              ),
+              const SizedBox(height: DexSpace.sm),
+              Expanded(child: child),
+            ],
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Text(
-                  label.toUpperCase(),
-                  style: DexTheme.data(
-                    c,
-                    size: 9,
-                    color: c.muted,
-                  ).copyWith(letterSpacing: 1.4),
-                ),
-                const Spacer(),
-                ?trailing,
-              ],
-            ),
-            const SizedBox(height: DexSpace.sm),
-            Expanded(child: child),
-          ],
         ),
       ),
     );

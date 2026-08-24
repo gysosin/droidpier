@@ -351,6 +351,8 @@ class _AppShellState extends State<AppShell> {
                 _settingsOpen = true;
                 _drawerOpen = false;
               }),
+              onLaunchApplication: (AndroidApplication app) =>
+                  widget.facade.launchApplication(app.packageName),
               windows: _windows(context),
               minimisedWindows: _workspace.values
                   .where((WorkspaceWindow w) => w.isMinimised)

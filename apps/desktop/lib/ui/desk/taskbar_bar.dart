@@ -1,9 +1,12 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
 import '../motion/dex_motion.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
+import '../theme/dex_glass.dart';
 import '../theme/dex_tokens.dart';
 import '../workspace/window_model.dart';
 
@@ -43,47 +46,52 @@ class TaskbarBar extends StatelessWidget {
         )
         .toList();
 
-    return Container(
-      height: 56,
-      padding: const EdgeInsets.symmetric(
-        horizontal: DexSpace.md,
-        vertical: DexSpace.sm,
-      ),
-      decoration: BoxDecoration(
-        color: isDark
-            ? Colors.black.withValues(alpha: 0.42)
-            : Colors.white.withValues(alpha: 0.62),
-        border: Border(
-          top: BorderSide(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.06)
-                : Colors.black.withValues(alpha: 0.06),
-            width: DexStroke.hairline,
+    final DexGlass glass = DexGlass.of(context);
+
+    // Not a [GlassPanel]: the taskbar is flush to three edges, so it takes a
+    // single top hairline rather than a rounded border, and no shadow — a
+    // shadow on a flush edge reads as a seam.
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: glass.blur, sigmaY: glass.blur),
+        child: Container(
+          height: 56,
+          padding: const EdgeInsets.symmetric(
+            horizontal: DexSpace.md,
+            vertical: DexSpace.sm,
           ),
-        ),
-      ),
-      child: Row(
-        children: <Widget>[
-          _AppsButton(onPressed: onOpenLauncher, colors: c),
-          const SizedBox(width: DexSpace.sm),
-          Expanded(
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: live.length,
-              separatorBuilder: (BuildContext _, int _) =>
-                  const SizedBox(width: DexSpace.sm),
-              itemBuilder: (BuildContext context, int i) => _TaskEntry(
-                window: live[i],
-                minimised: minimised.contains(live[i].id),
-                colors: c,
-                onFocus: () => onFocus(live[i].id),
-                onClose: () => onClose(live[i].id),
-              ),
+          decoration: BoxDecoration(
+            color: isDark
+                ? Colors.black.withValues(alpha: 0.30)
+                : Colors.white.withValues(alpha: 0.62),
+            border: Border(
+              top: BorderSide(color: glass.stroke, width: DexStroke.hairline),
             ),
           ),
-          const SizedBox(width: DexSpace.md),
-          trailing,
-        ],
+          child: Row(
+            children: <Widget>[
+              _AppsButton(onPressed: onOpenLauncher, colors: c),
+              const SizedBox(width: DexSpace.sm),
+              Expanded(
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: live.length,
+                  separatorBuilder: (BuildContext _, int _) =>
+                      const SizedBox(width: DexSpace.sm),
+                  itemBuilder: (BuildContext context, int i) => _TaskEntry(
+                    window: live[i],
+                    minimised: minimised.contains(live[i].id),
+                    colors: c,
+                    onFocus: () => onFocus(live[i].id),
+                    onClose: () => onClose(live[i].id),
+                  ),
+                ),
+              ),
+              const SizedBox(width: DexSpace.md),
+              trailing,
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -97,6 +105,7 @@ class _AppsButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final DexGlass glass = DexGlass.of(context);
     return Semantics(
       button: true,
       label: 'Your apps',
@@ -113,11 +122,11 @@ class _AppsButton extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: DexSpace.md),
               decoration: BoxDecoration(
                 color: hovered
-                    ? colors.signal.withValues(alpha: 0.18)
-                    : colors.raised,
-                borderRadius: BorderRadius.circular(10),
+                    ? colors.signal.withValues(alpha: 0.85)
+                    : glass.fillStrong,
+                borderRadius: BorderRadius.circular(DexRadius.card),
                 border: Border.all(
-                  color: hovered ? colors.signal : colors.line,
+                  color: hovered ? colors.signal : glass.stroke,
                   width: DexStroke.hairline,
                 ),
               ),
@@ -175,6 +184,7 @@ class _TaskEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool active = window.isFocused && !minimised;
+    final DexGlass glass = DexGlass.of(context);
     return Semantics(
       button: true,
       selected: active,
@@ -198,19 +208,19 @@ class _TaskEntry extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: DexSpace.md),
               decoration: BoxDecoration(
                 color: active
-                    ? colors.signal.withValues(alpha: 0.14)
+                    ? colors.signal.withValues(alpha: 0.28)
                     : hovered
-                    ? colors.raised
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(10),
+                    ? glass.fillStrong
+                    : glass.fill,
+                borderRadius: BorderRadius.circular(DexRadius.card),
                 border: Border.all(
                   color: window.session.status == WindowSessionStatus.failed
                       ? colors.fault
                       : active
                       ? colors.signal
                       : hovered
-                      ? colors.muted
-                      : colors.line,
+                      ? glass.strokeStrong
+                      : glass.stroke,
                   width: DexStroke.hairline,
                 ),
               ),
@@ -254,6 +264,8 @@ class SystemTray extends StatelessWidget {
     required this.telemetry,
     required this.linked,
     required this.onOpenControls,
+    required this.onTogglePhone,
+    required this.phoneVisible,
     super.key,
   });
 
@@ -261,6 +273,12 @@ class SystemTray extends StatelessWidget {
   final DeviceTelemetry telemetry;
   final bool linked;
   final VoidCallback onOpenControls;
+
+  /// Shows and hides the mirrored phone. It lives in the tray rather than the
+  /// desk because the phone is a *device* the desk is connected to, which is
+  /// what the rest of the tray is about.
+  final VoidCallback onTogglePhone;
+  final bool phoneVisible;
 
   static const List<String> _months = <String>[
     'Jan',
@@ -283,59 +301,123 @@ class SystemTray extends StatelessWidget {
     final int h = now.hour % 12 == 0 ? 12 : now.hour % 12;
     final String m = now.minute.toString().padLeft(2, '0');
 
-    return Semantics(
-      button: true,
-      label: 'Phone controls and clock',
-      child: Tooltip(
-        message: 'Phone controls',
-        child: InkWell(
-          onTap: onOpenControls,
-          borderRadius: BorderRadius.circular(10),
-          child: Padding(
-            // Horizontal only: the two-line clock is already taller than the
-            // taskbar's content box, and vertical padding overflowed it.
-            padding: const EdgeInsets.symmetric(horizontal: DexSpace.md),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                if (telemetry.wifiEnabled ?? false) ...<Widget>[
-                  Icon(Icons.wifi, size: 15, color: c.muted),
-                  const SizedBox(width: DexSpace.sm),
-                ],
-                if (telemetry.batteryPercentage != null) ...<Widget>[
-                  if (telemetry.charging)
-                    Icon(Icons.bolt, size: 14, color: c.signal),
-                  Text(
-                    '${telemetry.batteryPercentage}%',
-                    style: DexTheme.data(c, size: 11),
-                  ),
-                  const SizedBox(width: DexSpace.sm),
-                ],
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: linked ? c.signal : c.fault,
-                  ),
-                ),
-                const SizedBox(width: DexSpace.md),
-                Column(
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        _PhoneToggle(visible: phoneVisible, onPressed: onTogglePhone),
+        const SizedBox(width: DexSpace.sm),
+        Semantics(
+          button: true,
+          label: 'Phone controls and clock',
+          child: Tooltip(
+            message: 'Phone controls',
+            child: InkWell(
+              onTap: onOpenControls,
+              borderRadius: BorderRadius.circular(10),
+              child: Padding(
+                // Horizontal only: the two-line clock is already taller than the
+                // taskbar's content box, and vertical padding overflowed it.
+                padding: const EdgeInsets.symmetric(horizontal: DexSpace.md),
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: <Widget>[
-                    SwapText(
-                      '$h:$m',
-                      style: DexTheme.data(c, size: 12, color: c.text),
+                    if (telemetry.wifiEnabled ?? false) ...<Widget>[
+                      Icon(Icons.wifi, size: 15, color: c.muted),
+                      const SizedBox(width: DexSpace.sm),
+                    ],
+                    if (telemetry.batteryPercentage != null) ...<Widget>[
+                      if (telemetry.charging)
+                        Icon(Icons.bolt, size: 14, color: c.signal),
+                      Text(
+                        '${telemetry.batteryPercentage}%',
+                        style: DexTheme.data(c, size: 11),
+                      ),
+                      const SizedBox(width: DexSpace.sm),
+                    ],
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: linked ? c.signal : c.fault,
+                      ),
                     ),
-                    Text(
-                      '${now.day} ${_months[now.month - 1]}',
-                      style: DexTheme.data(c, size: 10),
+                    const SizedBox(width: DexSpace.md),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: <Widget>[
+                        SwapText(
+                          '$h:$m',
+                          style: DexTheme.data(c, size: 12, color: c.text),
+                        ),
+                        Text(
+                          '${now.day} ${_months[now.month - 1]}',
+                          style: DexTheme.data(c, size: 10),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Shows and hides the mirrored phone.
+class _PhoneToggle extends StatelessWidget {
+  const _PhoneToggle({required this.visible, required this.onPressed});
+
+  final bool visible;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final DexColors c = Theme.of(context).extension<DexColors>()!;
+    final DexGlass glass = DexGlass.of(context);
+    final String label = visible ? 'Hide the phone' : 'Show the phone';
+
+    return Semantics(
+      button: true,
+      toggled: visible,
+      label: label,
+      child: Tooltip(
+        message: label,
+        child: HoverLift(
+          builder: (BuildContext context, bool hovered) => InkWell(
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(DexRadius.card),
+            child: AnimatedContainer(
+              duration: DexDuration.micro,
+              curve: DexMotion.arrive,
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: visible
+                    ? c.signal.withValues(alpha: 0.28)
+                    : hovered
+                    ? glass.fillStrong
+                    : glass.fill,
+                borderRadius: BorderRadius.circular(DexRadius.card),
+                border: Border.all(
+                  color: visible
+                      ? c.signal
+                      : hovered
+                      ? glass.strokeStrong
+                      : glass.stroke,
+                  width: DexStroke.hairline,
+                ),
+              ),
+              child: Icon(
+                Icons.smartphone,
+                size: 17,
+                color: visible ? c.text : c.muted,
+              ),
             ),
           ),
         ),

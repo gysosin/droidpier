@@ -140,6 +140,7 @@ void main() {
           onManagePhones: () {},
           onOpenPermissions: () {},
           onOpenSettings: () {},
+          onLaunchApplication: (_) {},
           windows: const <WorkspaceWindow>[],
           minimisedWindows: const <String>{},
         ),

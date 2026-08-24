@@ -4,7 +4,9 @@ import 'package:open_dex_api/open_dex_api.dart';
 import '../motion/dex_motion.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
+import '../theme/dex_glass.dart';
 import '../theme/dex_tokens.dart';
+import '../theme/glass.dart';
 
 /// Control centre.
 ///
@@ -81,7 +83,6 @@ class ControlCenter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
-    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     final TextTheme t = Theme.of(context).textTheme;
     final List<MapEntry<String, VolumeLevel>> volumes =
         telemetry.volume.entries.toList()..sort(
@@ -89,129 +90,123 @@ class ControlCenter extends StatelessWidget {
               a.key.compareTo(b.key),
         );
 
-    return Container(
+    return SizedBox(
       width: 300,
-      padding: const EdgeInsets.all(DexSpace.md),
-      decoration: BoxDecoration(
-        color: c.surface.withValues(alpha: isDark ? 0.96 : 0.98),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.black.withValues(alpha: 0.06),
-          width: DexStroke.hairline,
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Wrap(
-            spacing: DexSpace.sm,
-            runSpacing: DexSpace.sm,
-            children: <Widget>[
-              for (final DeviceControl control in DeviceControl.values)
-                _Toggle(
-                  control: control,
-                  value: _valueOf(control),
-                  lockedReason: _lockedReason(control),
-                  onToggle: onToggleControl,
+      child: GlassPanel(
+        radius: DexRadius.dialog,
+        fill: DexGlass.of(context).substrate,
+        padding: const EdgeInsets.all(DexSpace.md),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Wrap(
+              spacing: DexSpace.sm,
+              runSpacing: DexSpace.sm,
+              children: <Widget>[
+                for (final DeviceControl control in DeviceControl.values)
+                  _Toggle(
+                    control: control,
+                    value: _valueOf(control),
+                    lockedReason: _lockedReason(control),
+                    onToggle: onToggleControl,
+                  ),
+              ],
+            ),
+            if (volumes.isNotEmpty) ...<Widget>[
+              const SizedBox(height: DexSpace.md),
+              for (final MapEntry<String, VolumeLevel> v in volumes)
+                _Volume(
+                  stream: v.key,
+                  level: v.value,
+                  onChanged: (int value) => onSetVolume(v.key, value),
+                  colors: c,
                 ),
             ],
-          ),
-          if (volumes.isNotEmpty) ...<Widget>[
             const SizedBox(height: DexSpace.md),
-            for (final MapEntry<String, VolumeLevel> v in volumes)
-              _Volume(
-                stream: v.key,
-                level: v.value,
-                onChanged: (int value) => onSetVolume(v.key, value),
-                colors: c,
-              ),
-          ],
-          const SizedBox(height: DexSpace.md),
-          Divider(color: c.line, height: DexStroke.hairline),
-          const SizedBox(height: DexSpace.md),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text('Shared clipboard', style: t.labelLarge),
-                    Text(
-                      switch (clipboard.kind) {
-                        ClipboardKind.empty => 'Nothing copied yet',
-                        ClipboardKind.text => clipboard.text ?? '',
-                        ClipboardKind.image => 'An image is ready to paste',
-                      },
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: DexTheme.data(c, size: 11),
-                    ),
-                  ],
-                ),
-              ),
-              Semantics(
-                toggled: clipboard.syncEnabled,
-                label: 'Share clipboard between phone and desk',
-                child: Switch(
-                  value: clipboard.syncEnabled,
-                  onChanged: onToggleClipboardSync,
-                  activeThumbColor: c.signal,
-                ),
-              ),
-            ],
-          ),
-          if (onManagePhones != null ||
-              onOpenPermissions != null ||
-              onOpenSettings != null) ...<Widget>[
-            const SizedBox(height: DexSpace.sm),
             Divider(color: c.line, height: DexStroke.hairline),
-            const SizedBox(height: DexSpace.sm),
-            // Without this the phone list is reachable only from the boot
-            // screen, so adding a second phone means disconnecting the first.
-            if (onManagePhones != null)
-              SizedBox(
-                width: double.infinity,
-                child: TextButton(
-                  onPressed: onManagePhones,
-                  style: TextButton.styleFrom(
-                    foregroundColor: c.text,
-                    alignment: Alignment.centerLeft,
-                    minimumSize: const Size(0, DexHit.comfortable),
+            const SizedBox(height: DexSpace.md),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text('Shared clipboard', style: t.labelLarge),
+                      Text(
+                        switch (clipboard.kind) {
+                          ClipboardKind.empty => 'Nothing copied yet',
+                          ClipboardKind.text => clipboard.text ?? '',
+                          ClipboardKind.image => 'An image is ready to paste',
+                        },
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DexTheme.data(c, size: 11),
+                      ),
+                    ],
                   ),
-                  child: const Text('Phones…'),
                 ),
-              ),
-            if (onOpenSettings != null)
-              SizedBox(
-                width: double.infinity,
-                child: TextButton(
-                  onPressed: onOpenSettings,
-                  style: TextButton.styleFrom(
-                    foregroundColor: c.text,
-                    alignment: Alignment.centerLeft,
-                    minimumSize: const Size(0, DexHit.comfortable),
+                Semantics(
+                  toggled: clipboard.syncEnabled,
+                  label: 'Share clipboard between phone and desk',
+                  child: Switch(
+                    value: clipboard.syncEnabled,
+                    onChanged: onToggleClipboardSync,
+                    activeThumbColor: c.signal,
                   ),
-                  child: const Text('Settings…'),
                 ),
-              ),
-            if (onOpenPermissions != null)
-              SizedBox(
-                width: double.infinity,
-                child: TextButton(
-                  onPressed: onOpenPermissions,
-                  style: TextButton.styleFrom(
-                    foregroundColor: c.text,
-                    alignment: Alignment.centerLeft,
-                    minimumSize: const Size(0, DexHit.comfortable),
+              ],
+            ),
+            if (onManagePhones != null ||
+                onOpenPermissions != null ||
+                onOpenSettings != null) ...<Widget>[
+              const SizedBox(height: DexSpace.sm),
+              Divider(color: c.line, height: DexStroke.hairline),
+              const SizedBox(height: DexSpace.sm),
+              // Without this the phone list is reachable only from the boot
+              // screen, so adding a second phone means disconnecting the first.
+              if (onManagePhones != null)
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    onPressed: onManagePhones,
+                    style: TextButton.styleFrom(
+                      foregroundColor: c.text,
+                      alignment: Alignment.centerLeft,
+                      minimumSize: const Size(0, DexHit.comfortable),
+                    ),
+                    child: const Text('Phones…'),
                   ),
-                  child: const Text('What the desk can use…'),
                 ),
-              ),
+              if (onOpenSettings != null)
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    onPressed: onOpenSettings,
+                    style: TextButton.styleFrom(
+                      foregroundColor: c.text,
+                      alignment: Alignment.centerLeft,
+                      minimumSize: const Size(0, DexHit.comfortable),
+                    ),
+                    child: const Text('Settings…'),
+                  ),
+                ),
+              if (onOpenPermissions != null)
+                SizedBox(
+                  width: double.infinity,
+                  child: TextButton(
+                    onPressed: onOpenPermissions,
+                    style: TextButton.styleFrom(
+                      foregroundColor: c.text,
+                      alignment: Alignment.centerLeft,
+                      minimumSize: const Size(0, DexHit.comfortable),
+                    ),
+                    child: const Text('What the desk can use…'),
+                  ),
+                ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

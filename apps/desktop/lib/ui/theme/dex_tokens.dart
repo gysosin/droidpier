@@ -15,11 +15,24 @@ abstract final class DexSpace {
   static const double xxxl = 48;
 }
 
-/// Restrained radii — no pills, no zero-radius brutalism.
+/// Soft radii, from the DEX OS reference's Tailwind scale: `rounded-lg` 8,
+/// `rounded-xl` 12, `rounded-2xl` 16. Glass at a tight radius reads as a sheet
+/// of plastic; the softness is doing real work here, not decoration.
 abstract final class DexRadius {
-  static const double control = 4;
-  static const double card = 8;
-  static const double dialog = 12;
+  /// Chips, small icon buttons, inline controls. `rounded-lg`.
+  static const double control = 8;
+
+  /// Rows, list items, buttons. `rounded-xl`.
+  static const double card = 12;
+
+  /// Dialogs and menus. `rounded-2xl`.
+  static const double dialog = 16;
+
+  /// Panels and windows — the taskbar, widgets, the app drawer, window frames.
+  static const double panel = 16;
+
+  /// Fully round. Status dots, the gesture pill, toggle tracks.
+  static const double pill = 999;
 }
 
 /// Elevation is a luminance step plus a hairline, never a drop shadow.

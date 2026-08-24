@@ -5,6 +5,7 @@ import 'package:open_dex_api/open_dex_api.dart';
 import '../motion/dex_motion.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
+import '../theme/dex_glass.dart';
 import '../theme/dex_tokens.dart';
 import '../util/app_display_name.dart';
 import '../widgets/bench_backdrop.dart';
@@ -91,54 +92,61 @@ class _AppDrawerState extends State<AppDrawer> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: BenchBackdrop(
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(DexSpace.xxl),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text('Your apps', style: t.headlineMedium),
-                          const SizedBox(height: DexSpace.xs),
-                          Text(
-                            'Open any app in its own window on the desk.',
-                            style: t.bodyMedium?.copyWith(color: c.muted),
-                          ),
-                        ],
+        // The reference's drawer is dark glass over the wallpaper, not the
+        // bare wallpaper. That is also what keeps the text readable: muted
+        // slate on a lit blue-violet gradient measures about 3.3:1, and the
+        // scrim is what carries it back over 4.5:1.
+        child: ColoredBox(
+          color: DexGlass.of(context).substrate,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(DexSpace.xxl),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: <Widget>[
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text('Your apps', style: t.headlineMedium),
+                            const SizedBox(height: DexSpace.xs),
+                            Text(
+                              'Open any app in its own window on the desk.',
+                              style: t.bodyMedium?.copyWith(color: c.muted),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    _SystemToggle(
-                      value: _showSystem,
-                      onChanged: (bool v) => setState(() => _showSystem = v),
-                      colors: c,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: DexSpace.lg),
-                _SearchField(
-                  controller: _query,
-                  focusNode: _searchFocus,
-                  colors: c,
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: (_) => _launchFirst(),
-                ),
-                const SizedBox(height: DexSpace.md),
-                // Machine readout: how much of the catalog you are looking at.
-                Text(
-                  hidden > 0
-                      ? '${visible.length} shown  ·  $hidden hidden'
-                      : '${visible.length} apps',
-                  style: DexTheme.data(c, size: 11),
-                ),
-                const SizedBox(height: DexSpace.md),
-                Expanded(child: _body(context, c, t, visible)),
-              ],
+                      _SystemToggle(
+                        value: _showSystem,
+                        onChanged: (bool v) => setState(() => _showSystem = v),
+                        colors: c,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: DexSpace.lg),
+                  _SearchField(
+                    controller: _query,
+                    focusNode: _searchFocus,
+                    colors: c,
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => _launchFirst(),
+                  ),
+                  const SizedBox(height: DexSpace.md),
+                  // Machine readout: how much of the catalog you are looking at.
+                  Text(
+                    hidden > 0
+                        ? '${visible.length} shown  ·  $hidden hidden'
+                        : '${visible.length} apps',
+                    style: DexTheme.data(c, size: 11),
+                  ),
+                  const SizedBox(height: DexSpace.md),
+                  Expanded(child: _body(context, c, t, visible)),
+                ],
+              ),
             ),
           ),
         ),
@@ -309,11 +317,13 @@ class _AppTile extends StatelessWidget {
             padding: const EdgeInsets.all(DexSpace.sm),
             decoration: BoxDecoration(
               color: hovered
-                  ? colors.raised
-                  : colors.surface.withValues(alpha: 0.45),
+                  ? DexGlass.of(context).fillStrong
+                  : DexGlass.of(context).fill,
               borderRadius: BorderRadius.circular(DexRadius.card),
               border: Border.all(
-                color: hovered ? colors.muted : colors.line,
+                color: hovered
+                    ? DexGlass.of(context).strokeStrong
+                    : DexGlass.of(context).stroke,
                 width: DexStroke.hairline,
               ),
             ),

@@ -3,8 +3,10 @@ import 'package:open_dex_api/open_dex_api.dart';
 
 import '../motion/dex_motion.dart';
 import '../theme/dex_colors.dart';
+import '../theme/dex_glass.dart';
 import '../theme/dex_theme.dart';
 import '../theme/dex_tokens.dart';
+import 'window_input.dart';
 import 'window_model.dart';
 
 /// One app window, composited in the workspace.
@@ -17,6 +19,7 @@ class AppWindow extends StatelessWidget {
     required this.window,
     required this.intents,
     required this.workspaceSize,
+    this.input = const SurfaceConsumesInput(),
     this.onDragTo,
     this.onDragEnd,
     super.key,
@@ -25,6 +28,13 @@ class AppWindow extends StatelessWidget {
   final WorkspaceWindow window;
   final WorkspaceIntents intents;
   final Size workspaceSize;
+
+  /// How input reaches the Android app in this window.
+  ///
+  /// Defaults to the surface consuming its own input. Swap for
+  /// [ForwardInputToBackend] once the backend says it wants raw events — the
+  /// frame does not change either way, which is the point of the seam.
+  final WindowInput input;
 
   /// Reports the pointer during a title-bar drag, in workspace coordinates, so
   /// the workspace can preview a snap. The window itself deliberately does not
@@ -35,6 +45,7 @@ class AppWindow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
+    final DexGlass glass = DexGlass.of(context);
     final bool failed = window.session.status == WindowSessionStatus.failed;
 
     return Semantics(
@@ -53,21 +64,34 @@ class AppWindow extends StatelessWidget {
           duration: DexDuration.micro,
           curve: DexMotion.arrive,
           decoration: BoxDecoration(
-            color: c.surface,
-            borderRadius: BorderRadius.circular(DexRadius.card),
+            color: glass.substrate,
+            borderRadius: BorderRadius.circular(DexRadius.panel),
             border: Border.all(
+              // The reference separates focused from unfocused by *edge
+              // brightness*, not by hue: white/40 against white/20. Colour is
+              // reserved for the states that actually mean something — a
+              // failed window keeps the fault edge.
               color: failed
                   ? c.fault
                   : window.isFocused
-                  ? c.signal
-                  : c.line,
+                  ? glass.strokeStrong
+                  : glass.stroke,
               width: window.isFocused
                   ? DexStroke.focusRing
                   : DexStroke.hairline,
             ),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: window.isFocused ? 0.45 : 0.28,
+                ),
+                blurRadius: window.isFocused ? 40 : 24,
+                offset: const Offset(0, 14),
+              ),
+            ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(DexRadius.card),
+            borderRadius: BorderRadius.circular(DexRadius.panel),
             child: Column(
               children: <Widget>[
                 _TitleBar(
@@ -78,7 +102,12 @@ class AppWindow extends StatelessWidget {
                   onDragEnd: onDragEnd,
                 ),
                 Expanded(
-                  child: _Body(window: window, intents: intents),
+                  child: input.wrap(
+                    // Only the focused window receives input; an unfocused one
+                    // must not swallow events meant for the window on top.
+                    enabled: window.isFocused,
+                    child: _Body(window: window, intents: intents),
+                  ),
                 ),
               ],
             ),

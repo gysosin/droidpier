@@ -6,7 +6,9 @@ import '../theme/dex_tokens.dart';
 import '../widgets/bench_backdrop.dart';
 import '../workspace/window_model.dart';
 import 'control_center.dart';
+import 'desk_icons.dart';
 import 'desk_widgets.dart';
+import 'phone_mirror.dart';
 import 'taskbar_bar.dart';
 
 /// The desk — the product's home screen.
@@ -33,6 +35,7 @@ class Desk extends StatefulWidget {
     required this.onManagePhones,
     required this.onOpenPermissions,
     required this.onOpenSettings,
+    required this.onLaunchApplication,
     required this.windows,
     required this.minimisedWindows,
     super.key,
@@ -51,6 +54,10 @@ class Desk extends StatefulWidget {
   final VoidCallback onOpenPermissions;
   final VoidCallback onOpenSettings;
 
+  /// Launching from the mirrored phone goes through the same path as launching
+  /// from the drawer — there is one way to start an app, not two.
+  final ValueChanged<AndroidApplication> onLaunchApplication;
+
   /// Passed through to the dock so a minimised window can be restored from it.
   final List<WorkspaceWindow> windows;
   final Set<String> minimisedWindows;
@@ -61,6 +68,11 @@ class Desk extends StatefulWidget {
 
 class _DeskState extends State<Desk> {
   bool _controlsOpen = false;
+  bool _mirrorOpen = true;
+
+  /// Narrow enough to sit beside the widget column without crowding it.
+  static const double _mirrorWidth = 208;
+  static const double _widgetColumnWidth = 300;
 
   OpenDexSnapshot get snapshot => widget.snapshot;
   DateTime get now => widget.now;
@@ -84,7 +96,12 @@ class _DeskState extends State<Desk> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  const Expanded(child: SizedBox.expand()),
+                  Expanded(
+                    child: DeskIcons(
+                      applications: snapshot.applications,
+                      onLaunch: widget.onLaunchApplication,
+                    ),
+                  ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
                       0,
@@ -93,7 +110,7 @@ class _DeskState extends State<Desk> {
                       DexSpace.lg,
                     ),
                     child: SizedBox(
-                      width: 300,
+                      width: _widgetColumnWidth,
                       child: SingleChildScrollView(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -153,11 +170,32 @@ class _DeskState extends State<Desk> {
                   linked: snapshot.recovery.phase == RecoveryPhase.idle,
                   onOpenControls: () =>
                       setState(() => _controlsOpen = !_controlsOpen),
+                  phoneVisible: _mirrorOpen,
+                  onTogglePhone: () =>
+                      setState(() => _mirrorOpen = !_mirrorOpen),
                 ),
               ),
             ),
           ],
         ),
+        if (_mirrorOpen)
+          Positioned(
+            // Beside the widget column, not under it: stacking them cost two
+            // widgets off the bottom of the screen.
+            right: _widgetColumnWidth + DexSpace.lg + DexSpace.md,
+            bottom: 56 + DexSpace.md,
+            child: Entrance(
+              order: 4,
+              rise: 12,
+              child: PhoneMirror(
+                width: _mirrorWidth,
+                snapshot: snapshot,
+                now: now,
+                onClose: () => setState(() => _mirrorOpen = false),
+                onLaunch: widget.onLaunchApplication,
+              ),
+            ),
+          ),
         if (_controlsOpen) ...<Widget>[
           Positioned.fill(
             child: GestureDetector(
