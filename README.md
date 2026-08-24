@@ -44,6 +44,10 @@ The archive is written to `dist/` and targets up to 60 FPS while reporting
 measured stream performance. Each archive includes `SHA256SUMS` for all staged
 binaries and resources.
 
+Tag builds and manual runs of the `Linux release artifact` workflow download
+that exact upstream scrcpy archive, verify its pinned SHA-256, and publish the
+self-contained tarball as a workflow artifact.
+
 ## Configuration and safety
 
 Source-tree live mode uses `adb` from `PATH`; packaged builds use the ADB
