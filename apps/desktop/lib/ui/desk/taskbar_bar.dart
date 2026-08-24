@@ -266,6 +266,8 @@ class SystemTray extends StatelessWidget {
     required this.onOpenControls,
     required this.onTogglePhone,
     required this.phoneVisible,
+    required this.onOpenNotifications,
+    required this.notificationCount,
     super.key,
   });
 
@@ -279,6 +281,11 @@ class SystemTray extends StatelessWidget {
   /// what the rest of the tray is about.
   final VoidCallback onTogglePhone;
   final bool phoneVisible;
+
+  /// Opens the notification centre. The desk widget shows three and a count;
+  /// this is the way to the rest of them.
+  final VoidCallback onOpenNotifications;
+  final int notificationCount;
 
   static const List<String> _months = <String>[
     'Jan',
@@ -304,6 +311,8 @@ class SystemTray extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
+        _Bell(count: notificationCount, onPressed: onOpenNotifications),
+        const SizedBox(width: DexSpace.sm),
         _PhoneToggle(visible: phoneVisible, onPressed: onTogglePhone),
         const SizedBox(width: DexSpace.sm),
         Semantics(
@@ -417,6 +426,76 @@ class _PhoneToggle extends StatelessWidget {
                 Icons.smartphone,
                 size: 17,
                 color: visible ? c.text : c.muted,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens the notification centre, and says how many are waiting.
+class _Bell extends StatelessWidget {
+  const _Bell({required this.count, required this.onPressed});
+
+  final int count;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final DexColors c = Theme.of(context).extension<DexColors>()!;
+    final DexGlass glass = DexGlass.of(context);
+    final String label = count == 0
+        ? 'Notifications, none waiting'
+        : count == 1
+        ? 'Notifications, 1 waiting'
+        : 'Notifications, $count waiting';
+
+    return Semantics(
+      button: true,
+      label: label,
+      child: Tooltip(
+        message: label,
+        child: HoverLift(
+          builder: (BuildContext context, bool hovered) => InkWell(
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(DexRadius.card),
+            child: AnimatedContainer(
+              duration: DexDuration.micro,
+              curve: DexMotion.arrive,
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: hovered ? glass.fillStrong : glass.fill,
+                borderRadius: BorderRadius.circular(DexRadius.card),
+                border: Border.all(
+                  color: hovered ? glass.strokeStrong : glass.stroke,
+                  width: DexStroke.hairline,
+                ),
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: <Widget>[
+                  Icon(
+                    count == 0 ? Icons.notifications_none : Icons.notifications,
+                    size: 17,
+                    color: count == 0 ? c.muted : c.text,
+                  ),
+                  if (count > 0)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: c.signal,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),

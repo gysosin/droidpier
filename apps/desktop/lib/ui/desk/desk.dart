@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
 import '../motion/dex_motion.dart';
@@ -8,6 +9,7 @@ import '../workspace/window_model.dart';
 import 'control_center.dart';
 import 'desk_icons.dart';
 import 'desk_widgets.dart';
+import 'notification_center.dart';
 import 'phone_mirror.dart';
 import 'taskbar_bar.dart';
 
@@ -69,6 +71,7 @@ class Desk extends StatefulWidget {
 class _DeskState extends State<Desk> {
   bool _controlsOpen = false;
   bool _mirrorOpen = true;
+  bool _notificationsOpen = false;
 
   /// Narrow enough to sit beside the widget column without crowding it.
   static const double _mirrorWidth = 208;
@@ -177,6 +180,9 @@ class _DeskState extends State<Desk> {
                       snapshot.agentStatus == AgentConnectionStatus.connected,
                   onOpenControls: () =>
                       setState(() => _controlsOpen = !_controlsOpen),
+                  onOpenNotifications: () =>
+                      setState(() => _notificationsOpen = true),
+                  notificationCount: snapshot.notifications.length,
                   phoneVisible: _mirrorOpen,
                   onTogglePhone: () =>
                       setState(() => _mirrorOpen = !_mirrorOpen),
@@ -201,6 +207,31 @@ class _DeskState extends State<Desk> {
                 onClose: () => setState(() => _mirrorOpen = false),
                 onLaunch: widget.onLaunchApplication,
               ),
+            ),
+          ),
+        if (_notificationsOpen)
+          // A surface that only closes by clicking outside it is a dead end
+          // for anyone using the keyboard.
+          Focus(
+            autofocus: true,
+            onKeyEvent: (FocusNode _, KeyEvent event) {
+              if (event is KeyDownEvent &&
+                  event.logicalKey == LogicalKeyboardKey.escape) {
+                setState(() => _notificationsOpen = false);
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            },
+            child: NotificationCenter(
+              notifications: snapshot.notifications,
+              status: snapshot.notificationStatus,
+              applications: snapshot.applications,
+              now: now,
+              onClose: () => setState(() => _notificationsOpen = false),
+              onOpenPermissions: () {
+                setState(() => _notificationsOpen = false);
+                widget.onOpenPermissions();
+              },
             ),
           ),
         if (_controlsOpen) ...<Widget>[
