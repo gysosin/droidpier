@@ -5,6 +5,7 @@ import 'package:open_dex_api/open_dex_api.dart';
 import 'package:open_android_dex/ui/apps/app_drawer.dart';
 import 'package:open_android_dex/ui/desk/control_center.dart';
 import 'package:open_android_dex/ui/desk/dock.dart';
+import 'package:open_android_dex/ui/workspace/window_model.dart';
 import 'package:open_android_dex/ui/devices/device_selection_dialog.dart';
 import 'package:open_android_dex/ui/permissions/permission_panel.dart';
 import 'package:open_android_dex/ui/theme/dex_theme.dart';
@@ -249,7 +250,14 @@ void main() {
   });
 
   group('desktop surfaces', () {
-    Widget dock() => Dock(
+    WorkspaceWindow wrap(WindowSessionState session) => WorkspaceWindow(
+      session: session,
+      geometry: const WindowGeometry(x: 0, y: 0, width: 400, height: 300),
+      zOrder: 1,
+    );
+
+    Widget dock({Set<String> minimised = const <String>{}}) => Dock(
+      minimised: minimised,
       windows: <WindowSessionState>[
         WindowSessionState(
           id: '1',
@@ -262,7 +270,7 @@ void main() {
           application: _app('Camera'),
           status: WindowSessionStatus.failed,
         ),
-      ],
+      ].map(wrap).toList(),
       onOpenLauncher: () {},
       onFocus: (_) {},
       onClose: (_) {},
@@ -295,6 +303,13 @@ void main() {
       await tester.pump();
 
       expect(find.bySemanticsLabel(RegExp('Focus Maps')), findsOneWidget);
+      // A minimised window offers Restore, because focusing something not on
+      // screen does nothing the person can see.
+      await tester.pumpWidget(
+        _wrap(dock(minimised: const <String>{'1'}), DexTheme.dark()),
+      );
+      await tester.pump();
+      expect(find.bySemanticsLabel(RegExp('Restore Maps')), findsOneWidget);
       // Closing a window is right-click only, so the spoken label has to say
       // so — a screen reader user cannot discover a tooltip.
       expect(

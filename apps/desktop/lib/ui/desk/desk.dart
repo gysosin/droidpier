@@ -4,6 +4,7 @@ import 'package:open_dex_api/open_dex_api.dart';
 import '../motion/dex_motion.dart';
 import '../theme/dex_tokens.dart';
 import '../widgets/bench_backdrop.dart';
+import '../workspace/window_model.dart';
 import 'control_center.dart';
 import 'desk_widgets.dart';
 import 'dock.dart';
@@ -33,6 +34,8 @@ class Desk extends StatefulWidget {
     required this.onSetVolume,
     required this.onManagePhones,
     required this.onOpenPermissions,
+    required this.windows,
+    required this.minimisedWindows,
     super.key,
   });
 
@@ -47,6 +50,10 @@ class Desk extends StatefulWidget {
   final void Function(String stream, int value) onSetVolume;
   final VoidCallback onManagePhones;
   final VoidCallback onOpenPermissions;
+
+  /// Passed through to the dock so a minimised window can be restored from it.
+  final List<WorkspaceWindow> windows;
+  final Set<String> minimisedWindows;
 
   @override
   State<Desk> createState() => _DeskState();
@@ -128,7 +135,8 @@ class _DeskState extends State<Desk> {
               order: 5,
               rise: 18,
               child: Dock(
-                windows: snapshot.windows,
+                windows: widget.windows,
+                minimised: widget.minimisedWindows,
                 onOpenLauncher: widget.onOpenLauncher,
                 onFocus: widget.onFocusWindow,
                 onClose: widget.onCloseWindow,

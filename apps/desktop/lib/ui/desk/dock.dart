@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
+import '../workspace/window_model.dart';
+
 import '../motion/dex_motion.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
@@ -15,13 +17,19 @@ import '../theme/dex_tokens.dart';
 class Dock extends StatelessWidget {
   const Dock({
     required this.windows,
+    required this.minimised,
     required this.onOpenLauncher,
     required this.onFocus,
     required this.onClose,
     super.key,
   });
 
-  final List<WindowSessionState> windows;
+  final List<WorkspaceWindow> windows;
+
+  /// Ids of windows currently minimised. A minimised entry restores on click
+  /// rather than merely focusing — focusing something that is not on screen
+  /// does nothing a person can see, which is how the round trip was broken.
+  final Set<String> minimised;
   final VoidCallback onOpenLauncher;
   final ValueChanged<String> onFocus;
   final ValueChanged<String> onClose;
@@ -30,8 +38,10 @@ class Dock extends StatelessWidget {
   Widget build(BuildContext context) {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
-    final List<WindowSessionState> live = windows
-        .where((WindowSessionState w) => w.status != WindowSessionStatus.closed)
+    final List<WorkspaceWindow> live = windows
+        .where(
+          (WorkspaceWindow w) => w.session.status != WindowSessionStatus.closed,
+        )
         .toList();
 
     return Padding(
@@ -67,9 +77,10 @@ class Dock extends StatelessWidget {
                     margin: const EdgeInsets.symmetric(horizontal: DexSpace.sm),
                     color: c.line,
                   ),
-                  for (final WindowSessionState w in live)
+                  for (final WorkspaceWindow w in live)
                     _DockItem(
-                      session: w,
+                      session: w.session,
+                      minimised: minimised.contains(w.id),
                       colors: c,
                       onFocus: () => onFocus(w.id),
                       onClose: () => onClose(w.id),
@@ -127,12 +138,14 @@ class _LauncherButton extends StatelessWidget {
 class _DockItem extends StatelessWidget {
   const _DockItem({
     required this.session,
+    required this.minimised,
     required this.colors,
     required this.onFocus,
     required this.onClose,
   });
 
   final WindowSessionState session;
+  final bool minimised;
   final DexColors colors;
   final VoidCallback onFocus;
   final VoidCallback onClose;
@@ -149,20 +162,22 @@ class _DockItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String status = switch (session.status) {
-      WindowSessionStatus.starting => ' — opening',
-      WindowSessionStatus.reconnecting => ' — reconnecting',
-      WindowSessionStatus.failed => ' — failed',
-      WindowSessionStatus.suspended => ' — paused',
-      _ => '',
-    };
+    final String status = minimised
+        ? ' — minimised'
+        : switch (session.status) {
+            WindowSessionStatus.starting => ' — opening',
+            WindowSessionStatus.reconnecting => ' — reconnecting',
+            WindowSessionStatus.failed => ' — failed',
+            WindowSessionStatus.suspended => ' — paused',
+            _ => '',
+          };
 
     return Semantics(
       button: true,
       selected: session.isFocused,
       label:
-          'Focus ${session.application.label}$status, '
-          'right-click to close',
+          '${minimised ? 'Restore' : 'Focus'} '
+          '${session.application.label}$status, right-click to close',
       child: Tooltip(
         message: '${session.application.label}$status\nRight-click to close',
         child: HoverLift(

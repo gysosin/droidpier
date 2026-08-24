@@ -130,6 +130,22 @@ class _AppShellState extends State<AppShell> {
     return _workspace.values.toList();
   }
 
+  /// Dock click. A minimised window is restored first: focusing a window that
+  /// is not on screen changes nothing the person can see, which is exactly how
+  /// the minimise/restore round trip was broken.
+  void _focusOrRestore(String id) {
+    final WorkspaceWindow? w = _workspace[id];
+    if (w != null && w.isMinimised) {
+      setState(() {
+        _workspace[id] = w.copyWith(
+          displayState: WindowDisplayState.normal,
+          zOrder: _nextZ++,
+        );
+      });
+    }
+    widget.facade.focusWindow(id);
+  }
+
   WorkspaceIntents get _intents => WorkspaceIntents(
     focus: (String id) => widget.facade.focusWindow(id),
     raise: (String id) => setState(() {
@@ -269,7 +285,7 @@ class _AppShellState extends State<AppShell> {
               now: _now,
               onOpenLauncher: _toggleDrawer,
               onMediaAction: widget.facade.sendMediaAction,
-              onFocusWindow: widget.facade.focusWindow,
+              onFocusWindow: _focusOrRestore,
               onCloseWindow: widget.facade.closeWindow,
               onToggleControl: widget.facade.setDeviceControl,
               onToggleClipboardSync: widget.facade.setClipboardSync,
@@ -279,6 +295,11 @@ class _AppShellState extends State<AppShell> {
                 _permissionsOpen = true;
                 _drawerOpen = false;
               }),
+              windows: _windows(context),
+              minimisedWindows: _workspace.values
+                  .where((WorkspaceWindow w) => w.isMinimised)
+                  .map((WorkspaceWindow w) => w.id)
+                  .toSet(),
             ),
           ),
         ),
