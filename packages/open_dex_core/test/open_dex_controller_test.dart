@@ -261,6 +261,27 @@ void main() {
     expect(controller.snapshot.selectedDevice, isNull);
     expect(controller.snapshot.devices, hasLength(1));
   });
+
+  test('writes clipboard text and toggles sync through its gateway', () async {
+    final clipboard = FakeClipboardGateway();
+    final controller = OpenDexController(
+      deviceGateway: FakeDeviceGateway(),
+      clipboardGateway: clipboard,
+    );
+    addTearDown(controller.dispose);
+
+    final written = await controller.setClipboardText('shared text');
+    final disabled = await controller.setClipboardSync(false);
+
+    expect(written.isSuccess, isTrue);
+    expect(disabled.isSuccess, isTrue);
+    expect(controller.snapshot.clipboard.text, 'shared text');
+    expect(controller.snapshot.clipboard.syncEnabled, isFalse);
+
+    final tooLarge = await controller.setClipboardText('x' * 65537);
+    expect(tooLarge.isSuccess, isFalse);
+    expect(clipboard.writes, 1);
+  });
 }
 
 class FakeDeviceGateway implements DeviceGateway {
@@ -398,4 +419,29 @@ class FakeWirelessDeviceGateway implements WirelessDeviceGateway {
 
   @override
   Future<void> forget(String deviceId) async {}
+}
+
+class FakeClipboardGateway implements ClipboardGateway {
+  @override
+  ClipboardState clipboard = const ClipboardState();
+  int writes = 0;
+
+  @override
+  void setSyncEnabled(bool enabled) {
+    clipboard = ClipboardState(
+      kind: clipboard.kind,
+      text: clipboard.text,
+      syncEnabled: enabled,
+    );
+  }
+
+  @override
+  Future<void> writeText(String text) async {
+    writes++;
+    clipboard = ClipboardState(
+      kind: text.isEmpty ? ClipboardKind.empty : ClipboardKind.text,
+      text: text.isEmpty ? null : text,
+      syncEnabled: clipboard.syncEnabled,
+    );
+  }
 }

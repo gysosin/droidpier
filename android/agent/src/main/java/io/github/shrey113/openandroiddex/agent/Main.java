@@ -11,6 +11,7 @@ import java.net.InetAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.lang.reflect.InvocationTargetException;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -37,29 +38,46 @@ public final class Main {
     }
 
     private static void runSession(Configuration configuration) throws Exception {
+        ClipboardBridge clipboard = null;
+        try {
+            clipboard = ClipboardBridge.create();
+        } catch (Exception error) {
+            Throwable cause = error instanceof InvocationTargetException && error.getCause() != null
+                ? error.getCause()
+                : error;
+            System.err.println("clipboard unavailable: " + cause.getClass().getSimpleName());
+        }
         try (Socket socket = new Socket(InetAddress.getLoopbackAddress(), configuration.port());
              BufferedReader input = new BufferedReader(new InputStreamReader(
                  socket.getInputStream(), StandardCharsets.UTF_8));
              BufferedWriter output = new BufferedWriter(new OutputStreamWriter(
                  socket.getOutputStream(), StandardCharsets.UTF_8))) {
             socket.setKeepAlive(true);
+            JSONArray capabilities = new JSONArray()
+                .put("apps.list")
+                .put("app.launch")
+                .put("app.force_stop")
+                .put("media.action")
+                .put("volume.set")
+                .put("device.control");
+            if (clipboard != null) {
+                capabilities.put("clipboard.get").put("clipboard.set");
+            }
             send(output, "agent.hello", new JSONObject()
                 .put("sessionToken", configuration.token())
-                .put("capabilities", new JSONArray()
-                    .put("apps.list")
-                    .put("app.launch")
-                    .put("app.force_stop")
-                    .put("media.action")
-                    .put("volume.set")
-                    .put("device.control")));
+                .put("capabilities", capabilities));
             String line;
             while ((line = input.readLine()) != null) {
-                handle(line, output);
+                handle(line, output, clipboard);
             }
         }
     }
 
-    private static void handle(String line, BufferedWriter output) throws Exception {
+    private static void handle(
+        String line,
+        BufferedWriter output,
+        ClipboardBridge clipboard
+    ) throws Exception {
         JSONObject message = new JSONObject(line);
         if (message.optInt("v") != 1) return;
         String type = message.optString("type");
@@ -77,6 +95,38 @@ public final class Main {
                 .put("replyTo", message.optString("id"))
                 .put("success", exitCode == 0)
                 .put("applications", applications));
+            return;
+        }
+        if ("clipboard.get".equals(type)) {
+            boolean success = clipboard != null;
+            String text = "";
+            if (success) {
+                try {
+                    text = clipboard.readText();
+                } catch (Exception error) {
+                    success = false;
+                }
+            }
+            send(output, "clipboard.result", new JSONObject()
+                .put("replyTo", message.optString("id"))
+                .put("success", success)
+                .put("text", text));
+            return;
+        }
+        if ("clipboard.set".equals(type)) {
+            JSONObject data = message.optJSONObject("data");
+            String text = data == null ? null : data.optString("text", null);
+            boolean success = clipboard != null && text != null;
+            if (success) {
+                try {
+                    clipboard.writeText(text);
+                } catch (Exception error) {
+                    success = false;
+                }
+            }
+            send(output, "command.result", new JSONObject()
+                .put("replyTo", message.optString("id"))
+                .put("success", success));
             return;
         }
         if ("app.launch".equals(type) || "app.force_stop".equals(type)) {

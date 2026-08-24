@@ -11,6 +11,7 @@ class OpenDexController implements OpenDexFacade {
     WindowGateway? windowGateway,
     DeviceCommandGateway? deviceCommandGateway,
     WirelessDeviceGateway? wirelessDeviceGateway,
+    ClipboardGateway? clipboardGateway,
     int reconnectAttempts = 3,
     Duration reconnectDelay = const Duration(seconds: 1),
     Future<void> Function(Duration) delay = _defaultDelay,
@@ -23,6 +24,7 @@ class OpenDexController implements OpenDexFacade {
            (deviceGateway is WirelessDeviceGateway
                ? deviceGateway as WirelessDeviceGateway
                : null),
+       _clipboardGateway = clipboardGateway,
        _reconnectAttempts = reconnectAttempts,
        _reconnectDelay = reconnectDelay,
        _delay = delay {
@@ -42,6 +44,7 @@ class OpenDexController implements OpenDexFacade {
   final WindowGateway? _windowGateway;
   final DeviceCommandGateway? _deviceCommandGateway;
   final WirelessDeviceGateway? _wirelessDeviceGateway;
+  final ClipboardGateway? _clipboardGateway;
   final int _reconnectAttempts;
   final Duration _reconnectDelay;
   final Future<void> Function(Duration) _delay;
@@ -364,12 +367,43 @@ class OpenDexController implements OpenDexFacade {
       Future.value(_unsupported('application-streaming'));
 
   @override
-  Future<VoidResult> setClipboardText(String text) =>
-      Future.value(_unsupported('clipboard'));
+  Future<VoidResult> setClipboardText(String text) async {
+    final gateway = _clipboardGateway;
+    if (gateway == null) return _unsupported('clipboard');
+    if (text.length > 65536) {
+      return const CommandFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.capabilityUnavailable,
+          message: 'Clipboard text must be 64 KiB or smaller.',
+          capability: 'clipboard',
+        ),
+      );
+    }
+    try {
+      await gateway.writeText(text);
+      _emit(_snapshot.copyWith(clipboard: gateway.clipboard));
+      return const CommandSuccess(null);
+    } on BackendFailure catch (failure) {
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
+  }
 
   @override
-  Future<VoidResult> setClipboardSync(bool enabled) =>
-      Future.value(_unsupported('clipboard'));
+  Future<VoidResult> setClipboardSync(bool enabled) async {
+    final gateway = _clipboardGateway;
+    if (gateway == null) return _unsupported('clipboard');
+    try {
+      gateway.setSyncEnabled(enabled);
+      _emit(_snapshot.copyWith(clipboard: gateway.clipboard));
+      return const CommandSuccess(null);
+    } on BackendFailure catch (failure) {
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
+  }
 
   @override
   Future<VoidResult> setVolume(String stream, int value) async {
@@ -742,6 +776,7 @@ class OpenDexController implements OpenDexFacade {
                 incomingTelemetry.framesPerSecond ??
                     _snapshot.telemetry.framesPerSecond,
               ),
+        clipboard: update.clipboard,
         permissions: update.permissions,
         notificationStatus: update.notificationStatus,
         notifications: update.notifications,

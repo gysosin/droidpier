@@ -43,12 +43,14 @@ abstract interface class ApplicationCatalogProvider {
 class BackendStateUpdate {
   const BackendStateUpdate({
     this.telemetry,
+    this.clipboard,
     this.permissions,
     this.notificationStatus,
     this.notifications,
   });
 
   final DeviceTelemetry? telemetry;
+  final ClipboardState? clipboard;
   final PermissionState? permissions;
   final LoadStatus? notificationStatus;
   final List<NotificationItem>? notifications;
@@ -105,4 +107,12 @@ abstract interface class DeviceCommandGateway {
   Future<void> sendMediaAction(MediaAction action);
 
   Future<void> setDeviceControl(DeviceControl control, bool enabled);
+}
+
+abstract interface class ClipboardGateway {
+  ClipboardState get clipboard;
+
+  Future<void> writeText(String text);
+
+  void setSyncEnabled(bool enabled);
 }

@@ -28,6 +28,7 @@ OpenDexFacade createFacade() {
           'android/companion/build/outputs/apk/debug/companion-debug.apk',
     ),
   );
+  final clipboard = AgentClipboardBootComponent(agent: agent);
   final scrcpyDirectory = _scrcpyDirectory();
   return OpenDexController(
     deviceGateway: AdbDeviceGateway(adb),
@@ -35,6 +36,7 @@ OpenDexFacade createFacade() {
       agent,
       companion,
       ApplicationCatalogBootComponent(agent: agent),
+      clipboard,
     ],
     windowGateway: ScrcpyWindowGateway(
       executable: '$scrcpyDirectory/scrcpy',
@@ -42,6 +44,7 @@ OpenDexFacade createFacade() {
       adbExecutable: adb.executable,
     ),
     deviceCommandGateway: AgentCommandGateway(agent),
+    clipboardGateway: clipboard,
   );
 }
 
