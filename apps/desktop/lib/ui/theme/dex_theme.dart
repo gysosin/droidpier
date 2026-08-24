@@ -107,13 +107,27 @@ abstract final class DexTheme {
       color: color,
     );
 
+    // Every slot is filled deliberately. An undefined slot does not fail
+    // loudly — it silently falls through to Material's default family, which
+    // is not bundled. In production that reads as a system font in the middle
+    // of the type system; in goldens it renders as tofu boxes. Two widgets
+    // have already shipped that way (`headlineSmall`, then `labelMedium`), so
+    // the gaps are closed rather than patched at each call site.
     return TextTheme(
+      displayLarge: display(44, FontWeight.w600),
+      displayMedium: display(38, FontWeight.w600),
       displaySmall: display(32, FontWeight.w600),
+      headlineLarge: display(28, FontWeight.w600),
       headlineMedium: display(24, FontWeight.w600),
+      headlineSmall: display(20, FontWeight.w600),
       titleLarge: display(20, FontWeight.w500),
+      titleMedium: body(16, FontWeight.w500, c.text),
+      titleSmall: body(14, FontWeight.w500, c.text),
       bodyLarge: body(15, FontWeight.w400, c.text),
       bodyMedium: body(13, FontWeight.w400, c.text),
+      bodySmall: body(11, FontWeight.w400, c.muted),
       labelLarge: body(13, FontWeight.w500, c.text),
+      labelMedium: body(12, FontWeight.w500, c.text),
       labelSmall: body(11, FontWeight.w400, c.muted),
     );
   }

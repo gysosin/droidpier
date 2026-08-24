@@ -137,6 +137,19 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle();
 
+    // Notification centre, from the tray bell. Added after the desk widget
+    // proved useless for reading a backlog — three items and a count.
+    await tester.tap(find.byTooltip('Notifications, 1 waiting'));
+    await settle();
+    expect(find.text('Notifications'), findsWidgets);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle();
+    expect(
+      find.byTooltip('Close'),
+      findsNothing,
+      reason: 'Escape must close it — clicking outside cannot be the only way',
+    );
+
     // Control centre, from the menu bar.
     await tester.tap(find.byTooltip('Phone controls'));
     await settle();
