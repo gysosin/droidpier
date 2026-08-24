@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
 import 'bootstrap/facade_factory.dart';
+import 'ui/apps/app_drawer.dart';
 import 'ui/boot/boot_screen.dart';
+import 'ui/devices/device_selection_dialog.dart';
 import 'ui/theme/dex_theme.dart';
+import 'ui/workspace/taskbar.dart';
 
 void main() {
   runApp(OpenDexApplication(facade: createFacade()));
@@ -19,10 +22,104 @@ class OpenDexApplication extends StatefulWidget {
 }
 
 class _OpenDexApplicationState extends State<OpenDexApplication> {
+  bool _showDeviceSelection = false;
+
   Future<void> _connect() async {
     final discovery = await widget.facade.discoverDevices();
-    if (!mounted || !discovery.isSuccess) return;
-    await widget.facade.connectSelectedDevice();
+    if (!mounted) return;
+    if (discovery case CommandFailure<List<DeviceSummary>>(:final error)) {
+      _showError(error);
+      return;
+    }
+    if (widget.facade.snapshot.selectedDevice == null) {
+      setState(() => _showDeviceSelection = true);
+      return;
+    }
+    await _connectSelected();
+  }
+
+  Future<void> _connectSelected() async {
+    setState(() => _showDeviceSelection = false);
+    final result = await widget.facade.connectSelectedDevice();
+    if (mounted && result case CommandFailure<void>(:final error)) {
+      _showError(error);
+    }
+  }
+
+  Future<void> _selectDevice(String deviceId) async {
+    final result = await widget.facade.selectDevice(deviceId);
+    if (mounted && result case CommandFailure<void>(:final error)) {
+      _showError(error);
+    }
+  }
+
+  Future<void> _launch(String packageName) async {
+    final result = await widget.facade.launchApplication(packageName);
+    if (mounted && result case CommandFailure<String>(:final error)) {
+      _showError(error);
+    }
+  }
+
+  Future<void> _closeWindow(String sessionId) async {
+    final result = await widget.facade.closeWindow(sessionId);
+    if (mounted && result case CommandFailure<void>(:final error)) {
+      _showError(error);
+    }
+  }
+
+  Future<void> _focusWindow(String sessionId) async {
+    final result = await widget.facade.focusWindow(sessionId);
+    if (mounted && result case CommandFailure<void>(:final error)) {
+      _showError(error);
+    }
+  }
+
+  void _showError(OpenDexError error) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(error.message)));
+  }
+
+  Widget _screen(OpenDexSnapshot snapshot) {
+    if (_showDeviceSelection) {
+      return Scaffold(
+        body: Center(
+          child: DeviceSelectionDialog(
+            status: snapshot.deviceStatus,
+            devices: snapshot.devices,
+            selectedId: snapshot.selectedDevice?.id,
+            onSelect: _selectDevice,
+            onRefresh: _connect,
+            onConnect: _connectSelected,
+          ),
+        ),
+      );
+    }
+    if (snapshot.boot.isReady) {
+      return Column(
+        children: [
+          Expanded(
+            child: AppDrawer(
+              status: snapshot.applicationStatus,
+              applications: snapshot.applications,
+              onLaunch: _launch,
+              onRefresh: widget.facade.retryBoot,
+            ),
+          ),
+          Taskbar(
+            windows: snapshot.windows,
+            onFocus: _focusWindow,
+            onClose: _closeWindow,
+            onOpenDrawer: () {},
+          ),
+        ],
+      );
+    }
+    return BootScreen(
+      boot: snapshot.boot,
+      onConnect: _connect,
+      onRetry: widget.facade.retryBoot,
+    );
   }
 
   @override
@@ -44,11 +141,7 @@ class _OpenDexApplicationState extends State<OpenDexApplication> {
         initialData: widget.facade.snapshot,
         builder: (context, state) {
           final snapshot = state.data ?? widget.facade.snapshot;
-          return BootScreen(
-            boot: snapshot.boot,
-            onConnect: _connect,
-            onRetry: widget.facade.retryBoot,
-          );
+          return _screen(snapshot);
         },
       ),
     );

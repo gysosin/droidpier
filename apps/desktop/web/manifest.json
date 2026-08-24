@@ -1,0 +1,11 @@
+{
+  "name": "Open Android DEX",
+  "short_name": "Open DEX",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#111315",
+  "theme_color": "#111315",
+  "description": "Open Android DEX desktop UI preview",
+  "orientation": "landscape-primary",
+  "prefer_related_applications": false
+}
