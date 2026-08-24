@@ -1,0 +1,105 @@
+import 'dart:async';
+
+import 'package:open_dex_api/open_dex_api.dart';
+
+/// Reports every typed command failure while preserving the facade contract.
+///
+/// UI surfaces may fire commands through callbacks without duplicating result
+/// handling. The desktop bootstrap owns the presentation of the safe message.
+class ReportingOpenDexFacade implements OpenDexFacade {
+  ReportingOpenDexFacade({required this.delegate, required this.onError});
+
+  final OpenDexFacade delegate;
+  final void Function(OpenDexError error) onError;
+
+  @override
+  OpenDexSnapshot get snapshot => delegate.snapshot;
+
+  @override
+  Stream<OpenDexSnapshot> get states => delegate.states;
+
+  Future<CommandResult<T>> _report<T>(Future<CommandResult<T>> command) async {
+    final result = await command;
+    if (result case CommandFailure<T>(:final error)) onError(error);
+    return result;
+  }
+
+  @override
+  Future<CommandResult<List<DeviceSummary>>> discoverDevices() =>
+      _report(delegate.discoverDevices());
+
+  @override
+  Future<VoidResult> selectDevice(String deviceId) =>
+      _report(delegate.selectDevice(deviceId));
+
+  @override
+  Future<VoidResult> connectSelectedDevice() =>
+      _report(delegate.connectSelectedDevice());
+
+  @override
+  Future<VoidResult> disconnect() => _report(delegate.disconnect());
+
+  @override
+  Future<VoidResult> retryBoot() => _report(delegate.retryBoot());
+
+  @override
+  Future<CommandResult<String>> launchApplication(String packageName) =>
+      _report(delegate.launchApplication(packageName));
+
+  @override
+  Future<VoidResult> closeWindow(String sessionId) =>
+      _report(delegate.closeWindow(sessionId));
+
+  @override
+  Future<VoidResult> focusWindow(String sessionId) =>
+      _report(delegate.focusWindow(sessionId));
+
+  @override
+  Future<VoidResult> setClipboardText(String text) =>
+      _report(delegate.setClipboardText(text));
+
+  @override
+  Future<VoidResult> setClipboardSync(bool enabled) =>
+      _report(delegate.setClipboardSync(enabled));
+
+  @override
+  Future<VoidResult> setVolume(String stream, int value) =>
+      _report(delegate.setVolume(stream, value));
+
+  @override
+  Future<VoidResult> sendMediaAction(MediaAction action) =>
+      _report(delegate.sendMediaAction(action));
+
+  @override
+  Future<VoidResult> setDeviceControl(DeviceControl control, bool enabled) =>
+      _report(delegate.setDeviceControl(control, enabled));
+
+  @override
+  Future<VoidResult> reconnect() => _report(delegate.reconnect());
+
+  @override
+  Future<VoidResult> pairWirelessDevice({
+    required String host,
+    required int pairingPort,
+    required String pairingCode,
+  }) => _report(
+    delegate.pairWirelessDevice(
+      host: host,
+      pairingPort: pairingPort,
+      pairingCode: pairingCode,
+    ),
+  );
+
+  @override
+  Future<CommandResult<DeviceSummary>> connectWirelessDevice({
+    required String host,
+    required int port,
+  }) => _report(delegate.connectWirelessDevice(host: host, port: port));
+
+  @override
+  Future<VoidResult> forgetWirelessDevice(String deviceId) =>
+      _report(delegate.forgetWirelessDevice(deviceId));
+
+  @override
+  Future<void> dispose() => delegate.dispose();
+}
