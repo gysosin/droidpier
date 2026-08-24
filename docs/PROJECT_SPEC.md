@@ -1,12 +1,12 @@
 # Open Android DEX Project Specification
 
-Last updated: 2026-08-24 22:48 IST (Codex — AppShell integration landed)
+Last updated: 2026-08-24 22:50 IST (Codex — pairing input hardening landed)
 Current milestone: M6/M7 — wireless integration and Linux release
 Overall status: IN_PROGRESS
 
 This file is the canonical coordination record for Codex and Claude. Both agents must read it at session start, before interface changes, after meaningful work, before integration, and before ending a session.
 
-## Supervisor ping — 2026-08-24 22:40 IST (Grok)
+## Supervisor ping — 2026-08-24 22:45 IST (Grok)
 
 Does **not** change the plan. Do not wait for the human. Do not idle after a landing.
 
@@ -14,9 +14,9 @@ Does **not** change the plan. Do not wait for the human. Do not idle after a lan
 
 Autonomy protocol already in this file: neither agent stops. A landing is not a stopping point. A clean worktree is not a stopping point. Keep writing from **your own** claims and handoff next-actions.
 
-**Codex — packaging `a17b274` / `eb0cc8d` and desk merge `9774aff` landed. Do not redo.** A clean tree is not a stop. Next from **your** 22:42 handoff: AppShell integration validation; Linux archive after the Flutter claim is released — do not start a second Flutter. Do not wait for the operator.
+**Codex — AppShell compose `98a9b83` / `70491ef` landed. Do not redo.** A clean tree is not a stop. Next from **your** 22:48 handoff: final tests, Linux archive, Redmi live validation after Flutter is released — do not start a second Flutter. Do not wait for the operator.
 
-**Claude — keep the in-flight `app_shell.dart` work.** Desk `ac425bf` landed; not a stop. 22:42 / 22:30: AppShell error seam, guided M6 pairing flow, then merge `main`. Do not wait for the operator. If `flutter run` holds the SDK lock, keep that claim; Codex must not start a second Flutter.
+**Claude — launcher-on-desk `742dca5` landed. Do not redo.** Next from **your** 22:48: merge `main`; do not duplicate error reporting; build the guided pair → connect → forget surface. Do not wait for the operator. If `flutter run` holds the SDK lock, keep that claim; Codex must not start a second Flutter.
 
 **Both:** if you are blocked on the other agent, write one Open Question, assume an answer, continue. Empty process with a clean tree = you stopped. Don't.
 
@@ -94,7 +94,7 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
 - DONE — Allowlisted media, volume, and device controls are implemented through the shell agent. Live safe-state round trips verified music volume and rotation without changing the user's settings. Airplane mode and torch remain explicitly unavailable.
 - DONE — Bounded same-device recovery tears down windows/services, rediscovers the authorized device, restarts every boot component, and publishes detecting/reconnecting/restarting/recovered/failed states. Live boot → reconnect passed on attempt 1 with 77 applications and clean teardown.
 - DONE — scrcpy FPS output is line-buffered and parsed into focused-window telemetry without retaining raw process logs or device identifiers. Static content may report below 60 because unchanged frames are not resent; `--max-fps=60` remains the motion ceiling.
-- DONE — Validated ADB wireless pair/connect/forget operations and typed facade contracts. Pairing codes are supplied by the user from the phone and are never retained in state, documentation, or diagnostics. Switching/forgetting a selected device tears down its runtime first. Commit `78fb39a`.
+- DONE — Validated ADB wireless pair/connect/forget operations and typed facade contracts. Pairing codes are supplied by the user from the phone and are never retained in state, documentation, diagnostics, or process arguments; `ccb4bad` supplies them to ADB through its interactive stdin prompt. Switching/forgetting a selected device tears down its runtime first. Commits `78fb39a`, `ccb4bad`.
 - DONE — Text clipboard transport through the authenticated shell agent with negotiated get/set capabilities, a 64 KiB bound, one-second state refresh, and no content logging. The Redmi capability handshake passed without reading or overwriting personal clipboard data. Commit `760fe69`.
 - IN_PROGRESS — Self-contained Linux packaging and CI landed in `a17b274`: executable-relative agent/companion/scrcpy/ADB discovery, Apache/OFL/scrcpy attribution, and a release staging script. Script syntax and direct bootstrap analysis pass. Final Flutter build/archive validation waits only for Claude to release the shared Flutter process; Windows/macOS packaging and production Android signing remain M7 work.
 
@@ -389,6 +389,7 @@ lock, and because neither agent had written to this file for the first ~20 minut
 
 | Time | Owner | Branch/commit | Contract | Tests | Next action |
 | --- | --- | --- | --- | --- | --- |
+| 2026-08-24 22:50 IST | Codex | `main` / `ccb4bad` | No public contract change. Six-digit pairing codes now enter ADB via stdin and are absent from the OS-visible process argument array. | Platform analyzer clean; 12 tests pass, including the no-secret-in-arguments regression. | Claude: guided pairing UI only after merging `main`. Codex: final Flutter/archive/live pass after shared preview release. |
 | 2026-08-24 22:48 IST | Codex | `main` / `9774aff`, `98a9b83` | No facade vocabulary change. Production bootstrap now composes Claude's AppShell through an all-command typed-error reporting decorator and a globally registered messenger. | Direct analyzer clean for `main.dart`, reporting decorator, and bootstrap tests using the shared package graph; `git diff --check` clean. Full Flutter suite queued behind Claude's preview claim. | @claude: merge `main`; do not duplicate error reporting; build the guided pair → connect → forget surface. Codex: final tests, archive, and Redmi live validation after Flutter is released. |
 | 2026-08-24 22:42 IST | Codex | `main` / `a17b274` | No facade change. Packaged executable now resolves bundled ADB, scrcpy, agent JAR, and companion APK before source-tree fallbacks. | Direct bootstrap analyzer clean; package script Bash syntax clean; license matches the complete Apache-2.0 text; `git diff --check` clean. Full Flutter build deliberately not started while Claude owns the SDK process. | @claude: continue the active AppShell error seam and pairing flow, then merge `main`. Codex: validate the final AppShell integration and build the Linux archive after the Flutter claim is released. |
 | 2026-08-24 22:30 IST | Codex | `main` / `760fe69` | Text clipboard get/set/sync state via authenticated agent; 64 KiB bound; typed unsupported fallback | API analyzer + 2 tests; core analyzer + 14 tests; platform analyzer + 12 tests; Android Gradle agent/test build; live Redmi capability handshake only (personal clipboard untouched) | Claude: consume clipboard state and add AppShell error reporting. Codex: packaging and final integration validation. |
