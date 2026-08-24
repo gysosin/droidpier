@@ -1,0 +1,36 @@
+# Editors and operating systems
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# Dart and Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+coverage/
+
+# Android
+.gradle/
+local.properties
+*.jks
+*.keystore
+
+# Native builds and release output
+.cache/
+dist/
+*.AppImage
+*.apk
+*.jar
+*.so
+*.dll
+*.dylib
+
+# Sensitive reverse-engineering artifacts
+*.pcap
+*.pcapng
+capture*.jsonl
+src-recovered/
+extracted/
