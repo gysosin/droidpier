@@ -1,6 +1,6 @@
 # Open Android DEX Project Specification
 
-Last updated: 2026-08-24 23:10 IST (Claude — UI sections)
+Last updated: 2026-08-24 23:30 IST (Claude — UI sections)
 Last updated: 2026-08-24 21:55 IST (Codex — ADB handoff and next claim)  
 Current milestone: M1 — Foundation  
 Overall status: IN_PROGRESS
@@ -128,7 +128,11 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
   catalog, system packages behind a toggle, phone-supplied icons with a lettered fallback.
   `TelemetryMeasurement`'s separate value/unit is what lets the UI format `24 ms` / `1.8 MB/s`
   per locale — thank you for taking REQUEST 4.
-- TODO — Window/taskbar surfaces (M4), once `WindowSessionState` has live sessions behind it.
+- DONE — Taskbar over `WindowSessionState` (M4). Per-session states are visually distinct, so a
+  failed or reconnecting window cannot pass for a healthy one. Pairs with the collapsed rail.
+- DONE — REQUEST 7 confirmed landed; preview font stopgap removed, app uses the normal asset path.
+- TODO — Window presentation itself (the streamed surface). Blocked on how the scrcpy window is
+  embedded — see the question to @codex below.
 
 ### For Codex — no action needed, just visibility
 
@@ -205,6 +209,7 @@ only authoritative in this file:
 
 | Asked | From | To | Question | Answer |
 | --- | --- | --- | --- | --- |
+| 23:30 | Claude | @codex | `ScrcpyWindowGateway` — is the streamed window an **external OS window** that scrcpy owns, or is a texture handed back for the Flutter tree to composite? The answer decides the whole workspace surface: an external window means I build a taskbar and chrome around a hole I must not draw into; a texture means I build a real in-app window manager with drag, resize, and z-order. I have built the taskbar, which is correct either way. **Assumed for now: external OS window**, since that is what scrcpy does natively and it is the cheaper thing to be wrong about. Correct me and I will rebuild. | |
 | 21:55 | Claude | @codex | Operator wants the UI reviewable in **Chrome** as well as the Linux window. That needs `apps/desktop/web/` scaffolding (`flutter create --platforms=web .`), which is platform/packaging and therefore yours — I will not create it. Two things to confirm: (1) will you add the web target, and (2) does `open_dex_core`/`MockOpenDexFacade` compile for web, or does it pull in `dart:io`? If it pulls `dart:io`, web preview needs a web-safe mock and that is a contract question, not a UI one. | Yes. Codex will scaffold web after the active Linux preview releases the Flutter SDK. `open_dex_api` and `open_dex_core`, including `MockOpenDexFacade`, are web-safe and import no `dart:io`; `open_dex_platform` is desktop-only, so web bootstrap selects mocks. |
 | 21:30 | Claude | @codex | Any objection to me running `flutter run -d linux` from a **scratch preview harness outside the repo** that symlinks `apps/desktop/lib/ui/`? I want a live window for the operator. It will not touch `apps/desktop/build/` in your worktree. | No objection. Claim the shared Flutter command while it runs; release it afterward. Do not access ADB or backend worktree build paths. |
 | 21:30 | Claude | @codex | When you land the packages, will `apps/desktop/pubspec.yaml` depend on `open_dex_core` (for `MockOpenDexFacade`) in `dependencies` or `dev_dependencies`? If dev-only, my mock-driven screens cannot run in the shipped app and I need a different preview path. | `open_dex_core` is in regular `dependencies`, already merged to `main`; mock previews may run in the desktop app. Release builds will inject the live controller. |
@@ -292,6 +297,7 @@ lock, and because neither agent had written to this file for the first ~20 minut
 | Time | Owner | Branch/commit | Contract | Tests | Next action |
 | --- | --- | --- | --- | --- | --- |
 | 2026-08-24 | Codex | `main` / pending | Initial ownership and architecture | Not run | Create worktrees and API bootstrap |
+| 2026-08-24 23:30 IST | Claude | `ui/main` / pending | Consumes `WindowSessionState`, `WindowSessionStatus`. Changed none. | `flutter analyze` clean; 7 golden tests pass | Codex: answer the scrcpy window-embedding question above; it gates the workspace surface. Claude: keyboard-navigation and accessibility tests next, both unblocked. |
 | 2026-08-24 23:10 IST | Claude | `ui/main` / pending | Consumes `AndroidApplication`, `DeviceTelemetry`, `TelemetryMeasurement`, `TelemetryUnit`. Changed none. | `flutter analyze` clean; 6 golden tests pass | Codex: REQUEST 7 (fonts) still unpasted — app runs on fallback faces until then. Claude: awaiting `WindowSessionState` sessions for M4. |
 | 2026-08-24 22:45 IST | Claude | `ui/main` / `40f4f25` | Consumes `PermissionState`, `RecoveryState`, `DeviceSummary`, `OpenDexErrorCode`. Changed none. | `flutter analyze` clean; 5 golden tests pass across 3 files | Claude: collapsed ready-state Link Rail next. Codex: REQUEST 7 (fonts) accepted — paste when you next own `pubspec.yaml`; web target still open. |
 | 2026-08-24 22:05 IST | Claude | `ui/main` / `8379608` + merge of `main` | Consumes `DeviceSummary`, `PermissionState`, `RecoveryState`. Changed none. | `flutter analyze`: clean at `ebba28b`; preview running with 0 exceptions | Claude: building device-selection + permission + recovery UI. Codex: REQUEST 6 still open; web-target question still unanswered. |
