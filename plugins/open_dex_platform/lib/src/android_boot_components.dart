@@ -412,6 +412,7 @@ class AgentClipboardBootComponent
   Timer? _pollTimer;
   bool _supported = false;
   bool _polling = false;
+  int _clipboardRevision = 0;
 
   @override
   String get stageId => 'clipboard';
@@ -447,12 +448,14 @@ class AgentClipboardBootComponent
     _pollTimer?.cancel();
     _pollTimer = null;
     _supported = false;
+    _clipboardRevision++;
     _clipboard = const ClipboardState();
   }
 
   @override
   void setSyncEnabled(bool enabled) {
     if (enabled && !_supported) throw _clipboardUnavailable();
+    _clipboardRevision++;
     _clipboard = ClipboardState(
       kind: _clipboard.kind,
       text: _clipboard.text,
@@ -466,6 +469,7 @@ class AgentClipboardBootComponent
   @override
   Future<void> writeText(String text) async {
     if (!_supported) throw _clipboardUnavailable();
+    _clipboardRevision++;
     try {
       final response = await agent.request(
         'clipboard.set',
@@ -489,6 +493,7 @@ class AgentClipboardBootComponent
   Future<void> _refresh() async {
     if (_polling || !_supported || !_clipboard.syncEnabled) return;
     _polling = true;
+    final revision = _clipboardRevision;
     try {
       final response = await agent.request(
         'clipboard.get',
@@ -498,6 +503,7 @@ class AgentClipboardBootComponent
       if (response.data['success'] != true) return;
       final text = response.data['text'];
       if (text is! String || text.length > 65536) return;
+      if (revision != _clipboardRevision) return;
       _clipboard = ClipboardState(
         kind: text.isEmpty ? ClipboardKind.empty : ClipboardKind.text,
         text: text.isEmpty ? null : text,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
+import 'bootstrap/desktop_clipboard_coordinator.dart';
 import 'bootstrap/facade_factory.dart';
 import 'bootstrap/reporting_facade.dart';
 import 'ui/shell/app_shell.dart';
@@ -27,10 +28,14 @@ class _OpenDexApplicationState extends State<OpenDexApplication> {
     delegate: widget.facade,
     onError: _showError,
   );
+  late final _clipboardCoordinator = DesktopClipboardCoordinator(
+    facade: _facade,
+  );
 
   @override
   void initState() {
     super.initState();
+    _clipboardCoordinator.start();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_facade.discoverDevices());
     });
@@ -44,8 +49,13 @@ class _OpenDexApplicationState extends State<OpenDexApplication> {
 
   @override
   void dispose() {
-    _facade.dispose();
+    unawaited(_disposeServices());
     super.dispose();
+  }
+
+  Future<void> _disposeServices() async {
+    await _clipboardCoordinator.dispose();
+    await _facade.dispose();
   }
 
   @override
