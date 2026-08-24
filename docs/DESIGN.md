@@ -121,3 +121,9 @@ next move; they never apologize and are never vague. Empty screens invite an act
 
 Sentence case everywhere. Curly quotes, `…` not `...`, non-breaking space between value and
 unit (`24 ms`, `1.2 MB/s`).
+
+**Only glyphs the bundled faces actually contain.** Instrument Sans, Public Sans and IBM Plex Mono
+do not include `→`, and a character outside them renders as a tofu box on any machine whose system
+fallback lacks it. A navigation path is written in words — "open Developer options, then Wireless
+debugging" — not with an arrow. Comments and this document may use whatever they like; user-visible
+strings may not.
