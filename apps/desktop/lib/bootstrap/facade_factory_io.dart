@@ -12,7 +12,8 @@ OpenDexFacade createFacade() {
   final scenario = _scenarioFromEnvironment();
   if (scenario != null) return MockOpenDexFacade(scenario: scenario);
 
-  final adb = AdbClient(executable: _adbExecutable());
+  final scrcpyDirectory = _scrcpyDirectory();
+  final adb = AdbClient(executable: _adbExecutable(scrcpyDirectory));
   final token = SessionToken.generate();
   final agent = AgentBootComponent(
     adb: adb,
@@ -32,7 +33,6 @@ OpenDexFacade createFacade() {
     ),
   );
   final clipboard = AgentClipboardBootComponent(agent: agent);
-  final scrcpyDirectory = _scrcpyDirectory();
   return OpenDexController(
     deviceGateway: AdbDeviceGateway(adb),
     components: [
@@ -53,7 +53,7 @@ OpenDexFacade createFacade() {
   );
 }
 
-String _adbExecutable() {
+String _adbExecutable(String scrcpyDirectory) {
   final override = Platform.environment['ADB_PATH'];
   if (override != null && override.trim().isNotEmpty) {
     return File(override).absolute.path;
@@ -62,7 +62,11 @@ String _adbExecutable() {
   final packaged = findRuntimeFile(
     'resources/scrcpy/${_runtimeExecutableName('adb')}',
   );
-  return packaged?.path ?? 'adb';
+  if (packaged != null) return packaged.path;
+  final sourceTreeAdb = File(
+    '$scrcpyDirectory/${_runtimeExecutableName('adb')}',
+  );
+  return sourceTreeAdb.existsSync() ? sourceTreeAdb.path : 'adb';
 }
 
 MockScenario? _scenarioFromEnvironment() {
@@ -93,13 +97,9 @@ String _artifactPath({
     if (candidate != null) return candidate.path;
   }
 
-  var directory = Directory.current.absolute;
-  for (var level = 0; level < 7; level++) {
+  for (final directory in _ancestorDirectories()) {
     final candidate = File('${directory.path}/$repositoryPath');
     if (candidate.existsSync()) return candidate.path;
-    final parent = directory.parent;
-    if (parent.path == directory.path) break;
-    directory = parent;
   }
   return File(repositoryPath).absolute.path;
 }
@@ -116,17 +116,29 @@ String _scrcpyDirectory() {
   );
   if (packaged != null) return packaged.path;
 
-  var directory = Directory.current.absolute;
-  for (var level = 0; level < 7; level++) {
+  for (final directory in _ancestorDirectories()) {
     final candidate = Directory(
-      '${directory.parent.path}/open-android-dex-tools/scrcpy-v4.1',
+      '${directory.path}/open-android-dex-tools/scrcpy-v4.1',
     );
     if (File('${candidate.path}/scrcpy').existsSync()) return candidate.path;
-    final parent = directory.parent;
-    if (parent.path == directory.path) break;
-    directory = parent;
   }
   return Directory('scrcpy-v4.1').absolute.path;
+}
+
+Iterable<Directory> _ancestorDirectories() sync* {
+  final seen = <String>{};
+  for (final start in [
+    Directory.current,
+    File(Platform.resolvedExecutable).parent,
+  ]) {
+    var directory = start.absolute;
+    while (seen.add(directory.path)) {
+      yield directory;
+      final parent = directory.parent;
+      if (parent.path == directory.path) break;
+      directory = parent;
+    }
+  }
 }
 
 String _ffmpegExecutable() {
