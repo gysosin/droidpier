@@ -15,6 +15,7 @@ import '../settings/desk_settings.dart';
 import '../theme/dex_tokens.dart';
 import '../widgets/link_rail.dart';
 import '../workspace/window_input.dart';
+import '../workspace/window_switcher.dart';
 import '../workspace/window_model.dart';
 import '../workspace/workspace.dart';
 import '../wireless/wireless_pairing_dialog.dart';
@@ -157,7 +158,14 @@ class _AppShellState extends State<AppShell> {
           framesPerSecond: session.framesPerSecond,
         );
         if (placed != session.geometry) {
-          unawaited(widget.facade.moveWindow(session.id, placed));
+          // Deferred to after the frame on purpose. `_windows` runs during
+          // build, and a facade command can emit a new snapshot synchronously —
+          // which re-enters build and throws "setState called during build".
+          final WindowGeometry send = placed;
+          final String id = session.id;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) unawaited(widget.facade.moveWindow(id, send));
+          });
         }
       } else {
         _workspace[session.id] = existing.copyWith(
@@ -182,28 +190,65 @@ class _AppShellState extends State<AppShell> {
   /// presses feel like "the window behind this one" instead of an arbitrary
   /// list. Minimised windows are skipped — Alt+Tab to something invisible would
   /// look like nothing happened.
+  /// Windows Alt+Tab can reach, most recently used first.
+  List<WorkspaceWindow> get _switchable =>
+      _workspace.values
+          .where(
+            (WorkspaceWindow w) =>
+                w.session.status != WindowSessionStatus.closed,
+          )
+          .toList()
+        ..sort(
+          (WorkspaceWindow a, WorkspaceWindow b) =>
+              b.zOrder.compareTo(a.zOrder),
+        );
+
+  /// Advances the Alt+Tab selection, opening the switcher on the first press.
+  ///
+  /// This used to swap focus silently on every press. With two windows that
+  /// reads as a glitch; with four it is unusable, because nothing says where
+  /// you are in the list. Selection is now committed when Alt is released,
+  /// which is what every desktop does.
   void _cycleFocus() {
-    final List<WorkspaceWindow> open =
-        _workspace.values
-            .where(
-              (WorkspaceWindow w) =>
-                  !w.isMinimised &&
-                  w.session.status != WindowSessionStatus.closed,
-            )
-            .toList()
-          ..sort(
-            (WorkspaceWindow a, WorkspaceWindow b) =>
-                a.zOrder.compareTo(b.zOrder),
-          );
+    final List<WorkspaceWindow> open = _switchable;
     if (open.length < 2) {
       return;
     }
-    // The one directly beneath the top window.
-    final WorkspaceWindow next = open[open.length - 2];
     setState(() {
-      _workspace[next.id] = next.copyWith(zOrder: _nextZ++);
+      // First press lands on the window beneath the current one, not on the
+      // one already focused — otherwise a quick Alt+Tab does nothing.
+      _switcherIndex = _switcherOpen ? (_switcherIndex + 1) % open.length : 1;
+      _switcherOpen = true;
     });
-    widget.facade.focusWindow(next.id);
+  }
+
+  /// Alt released: commit whatever the switcher landed on.
+  void _commitSwitch() {
+    if (!_switcherOpen) return;
+    final List<WorkspaceWindow> open = _switchable;
+    final WorkspaceWindow? next = _switcherIndex < open.length
+        ? open[_switcherIndex]
+        : null;
+    setState(() => _switcherOpen = false);
+    if (next != null) _raiseAndFocus(next.id);
+  }
+
+  void _raiseAndFocus(String id) {
+    final WorkspaceWindow? w = _workspace[id];
+    if (w == null) return;
+    if (w.isMinimised) {
+      setState(() {
+        _workspace[id] = w.copyWith(displayState: WindowDisplayState.normal);
+      });
+      unawaited(
+        widget.facade.setWindowDisplayState(id, WindowDisplayState.normal),
+      );
+    }
+    setState(() {
+      _workspace[id] = _workspace[id]!.copyWith(zOrder: _nextZ++);
+    });
+    unawaited(widget.facade.raiseWindow(id));
+    widget.facade.focusWindow(id);
   }
 
   /// Dock click. A minimised window is restored first: focusing a window that
@@ -225,6 +270,10 @@ class _AppShellState extends State<AppShell> {
   /// The window currently being dragged, if any. While a drag is in flight the
   /// backend's echo of that window's geometry is ignored.
   String? _dragging;
+
+  /// Alt+Tab switcher state. Open only while Alt is held.
+  bool _switcherOpen = false;
+  int _switcherIndex = 0;
 
   /// Whether the backend has actually positioned this window, or is still
   /// reporting the default it gives every new session.
@@ -293,6 +342,13 @@ class _AppShellState extends State<AppShell> {
   /// focus-independent, which is what an app-wide accelerator needs to be.
   bool _onKey(KeyEvent event) {
     if (event is! KeyDownEvent) {
+      if (event is KeyUpEvent &&
+          (event.logicalKey == LogicalKeyboardKey.altLeft ||
+              event.logicalKey == LogicalKeyboardKey.altRight) &&
+          _switcherOpen) {
+        _commitSwitch();
+        return true;
+      }
       // Key *up* still has to reach a focused Android app, or it sees a key
       // held down forever. Accelerators only ever fire on down.
       return _forwardKeyToWindow(event);
@@ -308,6 +364,12 @@ class _AppShellState extends State<AppShell> {
       return true;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
+      if (_switcherOpen) {
+        // Cancels the switch rather than committing it, which is the whole
+        // reason a person reaches for Escape mid-Alt+Tab.
+        setState(() => _switcherOpen = false);
+        return true;
+      }
       // Innermost surface first: the pairing dialog stacks over the phone
       // list, so Escape peels one layer rather than closing both.
       if (_wirelessOpen) {
@@ -421,7 +483,23 @@ class _AppShellState extends State<AppShell> {
           ),
         if (_deviceDialogOpen) _deviceDialog(),
         if (_wirelessOpen) _wirelessDialog(),
+        // Above the dialogs: Alt+Tab is held down, so it is the most immediate
+        // thing on screen for as long as it is up.
+        if (_switcherOpen) _switcher(),
       ],
+    );
+  }
+
+  Widget _switcher() {
+    final List<WorkspaceWindow> open = _switchable;
+    return WindowSwitcher(
+      windows: open,
+      selected: _switcherIndex.clamp(0, open.isEmpty ? 0 : open.length - 1),
+      onPick: (String id) {
+        setState(() => _switcherOpen = false);
+        _raiseAndFocus(id);
+      },
+      onDismiss: () => setState(() => _switcherOpen = false),
     );
   }
 
