@@ -4,13 +4,15 @@ import 'package:open_dex_api/open_dex_api.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
 import '../theme/dex_tokens.dart';
+import '../widgets/bench_backdrop.dart';
 import '../widgets/link_rail.dart';
 
-/// Boot screen. The Link Rail is the screen — stages are stations on it, not
-/// rows in a list, because the handshake genuinely is a sequence.
+/// Boot screen.
 ///
-/// Covers the states the contract can produce: idle, connecting, failed, ready.
-/// No state is a dead end; each offers the next move.
+/// Composition is two columns on a wide window: identity and intent on the
+/// left, the Link Rail on the right, standing in the phosphor bloom. Below
+/// both, a bench readout strip in mono — the machine's own account of the link.
+/// Narrow windows stack the same pieces in the same order.
 class BootScreen extends StatelessWidget {
   const BootScreen({
     required this.boot,
@@ -25,57 +27,267 @@ class BootScreen extends StatelessWidget {
 
   bool get _isFailed => boot.phase == BootPhase.failed;
   bool get _isIdle => boot.phase == BootPhase.idle;
+  bool get _isReady => boot.phase == BootPhase.ready;
+
+  /// The headline is the state, said plainly. The rail carries the detail.
+  String get _headline => switch (boot.phase) {
+        BootPhase.idle => 'Plug in your phone',
+        BootPhase.ready => 'Your desk is ready',
+        BootPhase.failed => 'The link did not come up',
+        _ => 'Bringing up the link',
+      };
 
   @override
   Widget build(BuildContext context) {
-    final DexColors c = Theme.of(context).extension<DexColors>()!;
-    final TextTheme t = Theme.of(context).textTheme;
-
     return Scaffold(
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: Padding(
-            padding: const EdgeInsets.all(DexSpace.xxl),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text('Open Android DEX', style: t.headlineMedium),
-                const SizedBox(height: DexSpace.sm),
-                Text(
-                  boot.message,
-                  style: t.bodyLarge?.copyWith(
-                    color: _isFailed ? c.fault : c.muted,
+      backgroundColor: Colors.transparent,
+      body: BenchBackdrop(
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final bool wide = constraints.maxWidth >= 760;
+            return Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: DexSpace.xxxl,
+                  vertical: DexSpace.xxl,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 880),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      if (wide)
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Expanded(flex: 5, child: _Intent(screen: this)),
+                              const SizedBox(width: DexSpace.xxxl),
+                              Expanded(flex: 4, child: _RailPanel(boot: boot)),
+                            ],
+                          ),
+                        )
+                      else ...<Widget>[
+                        _Intent(screen: this),
+                        const SizedBox(height: DexSpace.xxl),
+                        _RailPanel(boot: boot),
+                      ],
+                      const SizedBox(height: DexSpace.xxl),
+                      _BenchReadout(boot: boot),
+                    ],
                   ),
                 ),
-                const SizedBox(height: DexSpace.xxl),
-                LinkRail(stages: boot.stages),
-                if (boot.error != null) ...<Widget>[
-                  _ErrorNote(error: boot.error!, colors: c),
-                  const SizedBox(height: DexSpace.lg),
-                ],
-                // Every screen offers a next step. Never a dead end.
-                if (_isIdle)
-                  FilledButton(
-                    onPressed: onConnect,
-                    child: const Text('Connect phone'),
-                  )
-                else if (_isFailed)
-                  OutlinedButton(
-                    onPressed: onRetry,
-                    child: const Text('Try again'),
-                  ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         ),
       ),
     );
   }
 }
 
-/// Errors state what happened and what to do. They do not apologise.
+class _Intent extends StatelessWidget {
+  const _Intent({required this.screen});
+
+  final BootScreen screen;
+
+  @override
+  Widget build(BuildContext context) {
+    final DexColors c = Theme.of(context).extension<DexColors>()!;
+    final TextTheme t = Theme.of(context).textTheme;
+    final BootState boot = screen.boot;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            const DexMark(size: 26),
+            const SizedBox(width: DexSpace.sm),
+            Text(
+              'OPEN ANDROID DEX',
+              style: DexTheme.data(c, size: 11, color: c.muted)
+                  .copyWith(letterSpacing: 1.6),
+            ),
+          ],
+        ),
+        const SizedBox(height: DexSpace.xl),
+        Text(screen._headline, style: t.displaySmall),
+        const SizedBox(height: DexSpace.md),
+        Text(
+          boot.message,
+          style: t.bodyLarge?.copyWith(
+            color: screen._isFailed ? c.fault : c.muted,
+          ),
+        ),
+        if (boot.error != null) ...<Widget>[
+          const SizedBox(height: DexSpace.lg),
+          _ErrorNote(error: boot.error!, colors: c),
+        ],
+        const SizedBox(height: DexSpace.xl),
+        Row(
+          children: <Widget>[
+            if (screen._isIdle)
+              FilledButton(
+                onPressed: screen.onConnect,
+                child: const Text('Connect phone'),
+              )
+            else if (screen._isFailed)
+              FilledButton(
+                onPressed: screen.onRetry,
+                child: const Text('Try again'),
+              )
+            else if (screen._isReady)
+              OutlinedButton(
+                onPressed: screen.onConnect,
+                child: const Text('Open workspace'),
+              )
+            else
+              const _WorkingLabel(),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Connecting has no button — it has a state. Saying so beats a dead control.
+class _WorkingLabel extends StatelessWidget {
+  const _WorkingLabel();
+
+  @override
+  Widget build(BuildContext context) {
+    final DexColors c = Theme.of(context).extension<DexColors>()!;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        SizedBox(
+          width: 14,
+          height: 14,
+          child: CircularProgressIndicator(strokeWidth: 1.6, color: c.signal),
+        ),
+        const SizedBox(width: DexSpace.md),
+        Text(
+          'Working…',
+          style: Theme.of(context)
+              .textTheme
+              .bodyMedium
+              ?.copyWith(color: c.muted),
+        ),
+      ],
+    );
+  }
+}
+
+/// The rail gets its own panel so it reads as an instrument mounted on the
+/// bench, not as a list of steps floating in the page.
+class _RailPanel extends StatelessWidget {
+  const _RailPanel({required this.boot});
+
+  final BootState boot;
+
+  @override
+  Widget build(BuildContext context) {
+    final DexColors c = Theme.of(context).extension<DexColors>()!;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        DexSpace.xl,
+        DexSpace.xl,
+        DexSpace.xl,
+        DexSpace.sm,
+      ),
+      decoration: BoxDecoration(
+        color: c.surface.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(DexRadius.dialog),
+        border: Border.all(color: c.line, width: DexStroke.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            'LINK',
+            style: DexTheme.data(c, size: 10, color: c.muted)
+                .copyWith(letterSpacing: 2),
+          ),
+          const SizedBox(height: DexSpace.lg),
+          LinkRail(stages: boot.stages),
+        ],
+      ),
+    );
+  }
+}
+
+/// Bench readout: the machine's own account, in machine type. Tabular figures
+/// mean the numbers do not jitter as they change.
+class _BenchReadout extends StatelessWidget {
+  const _BenchReadout({required this.boot});
+
+  final BootState boot;
+
+  @override
+  Widget build(BuildContext context) {
+    final DexColors c = Theme.of(context).extension<DexColors>()!;
+    final int done = boot.stages
+        .where((BootStage s) => s.status == StageStatus.complete)
+        .length;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: DexSpace.lg,
+        vertical: DexSpace.md,
+      ),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: c.line, width: DexStroke.hairline)),
+      ),
+      child: Wrap(
+        spacing: DexSpace.xl,
+        runSpacing: DexSpace.sm,
+        children: <Widget>[
+          _Readout(label: 'phase', value: boot.phase.name, colors: c),
+          _Readout(
+            label: 'stages',
+            value: '$done/${boot.stages.length}',
+            colors: c,
+          ),
+          _Readout(label: 'agent', value: 'tcp 3698', colors: c),
+          _Readout(label: 'companion', value: 'ws 3699', colors: c),
+        ],
+      ),
+    );
+  }
+}
+
+class _Readout extends StatelessWidget {
+  const _Readout({
+    required this.label,
+    required this.value,
+    required this.colors,
+  });
+
+  final String label;
+  final String value;
+  final DexColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(label, style: DexTheme.data(colors, size: 11)),
+        const SizedBox(width: DexSpace.sm),
+        Text(
+          value,
+          style: DexTheme.data(colors, size: 11, color: colors.text),
+        ),
+      ],
+    );
+  }
+}
+
+/// Errors state what happened and the next move. They do not apologise.
 class _ErrorNote extends StatelessWidget {
   const _ErrorNote({required this.error, required this.colors});
 
@@ -89,18 +301,19 @@ class _ErrorNote extends StatelessWidget {
       padding: const EdgeInsets.all(DexSpace.md),
       decoration: BoxDecoration(
         color: colors.raised,
-        border: Border.all(color: colors.fault, width: DexStroke.hairline),
-        borderRadius: BorderRadius.circular(DexRadius.card),
+        border: Border(
+          left: BorderSide(color: colors.fault, width: DexStroke.focusRing),
+        ),
+        borderRadius: const BorderRadius.only(
+          topRight: Radius.circular(DexRadius.card),
+          bottomRight: Radius.circular(DexRadius.card),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(
-            error.message,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
+          Text(error.message, style: Theme.of(context).textTheme.bodyMedium),
           const SizedBox(height: DexSpace.xs),
-          // The code is a machine value the user may need to quote in a report.
           Text(error.code.name, style: DexTheme.data(colors, size: 11)),
         ],
       ),

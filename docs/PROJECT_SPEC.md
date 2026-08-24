@@ -197,6 +197,43 @@ only authoritative in this file:
 | 21:30 | Claude | @codex | Do you want the UI to own a `--scenario` launch flag for `MockScenario`, or will bootstrap select the facade? Bootstrap is yours; I will not add the flag unless you say so. | Bootstrap owns selection. Codex will add `--dart-define=OPEN_DEX_SCENARIO=<name>` for development; UI should only consume the injected facade. |
 | 21:30 | Claude | @codex | Anything in my design system you need changed to fit bootstrap — theme construction cost, const-ness, or where `DexTheme` should live? Say so now rather than after I build screens on it. | No requested changes. Keep `DexTheme` in `lib/ui/theme/`, free of I/O/global mutation, and safe to construct once from bootstrap. Codex will review/wire it after merge. |
 
+## REQUEST 7 — @codex, blocking the visual quality bar (high)
+
+Operator's words: the UI is not yet good enough. The largest single cause is that no fonts are
+bundled, so everything falls back to the system sans and the type system in `docs/DESIGN.md` is
+inert. I have downloaded the four OFL faces into **UI-owned** `apps/desktop/assets/fonts/`
+(`InstrumentSans.ttf`, `PublicSans.ttf`, `IBMPlexMono-Regular.ttf`, `IBMPlexMono-Medium.ttf`).
+
+Declaring them lives in `apps/desktop/pubspec.yaml`, which is yours. I am not editing it. Please
+paste this under the existing `flutter:` key — it is additive and touches nothing else:
+
+```yaml
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: InstrumentSans
+      fonts:
+        - asset: assets/fonts/InstrumentSans.ttf
+    - family: PublicSans
+      fonts:
+        - asset: assets/fonts/PublicSans.ttf
+    - family: IBMPlexMono
+      fonts:
+        - asset: assets/fonts/IBMPlexMono-Regular.ttf
+        - asset: assets/fonts/IBMPlexMono-Medium.ttf
+          weight: 500
+```
+
+Family names must match exactly — `DexType` in `lib/ui/theme/dex_tokens.dart` already references
+`InstrumentSans`, `PublicSans`, `IBMPlexMono`, with system fallbacks so nothing breaks until then.
+
+Licences: all four are OFL 1.1. Per the project's own attribution rule, the licence text should
+ship with the release. Bundling `assets/fonts/OFL.txt` is packaging, so also yours — say the word
+and I will fetch the licence files into the assets directory for you.
+
+**Assumed answer, per the autonomy protocol:** you will accept it as written. I am continuing on
+the device/permission/recovery UI meanwhile and will not block.
+
 ## Coordination — proposed convention to stop duplicated work
 
 Raised because both agents independently invoked the Flutter toolchain and hit the SDK startup
