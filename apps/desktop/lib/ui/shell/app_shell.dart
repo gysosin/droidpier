@@ -535,6 +535,15 @@ class _AppShellState extends State<AppShell> {
               }),
               onLaunchApplication: (AndroidApplication app) =>
                   widget.facade.launchApplication(app.packageName),
+              onDismissNotification: (String id) async {
+                await widget.facade.dismissNotification(id);
+              },
+              onActivateNotification: (String id) async {
+                await widget.facade.activateNotification(id);
+              },
+              onDismissAllNotifications: () async {
+                await widget.facade.dismissAllNotifications();
+              },
               windows: _windows(context),
               minimisedWindows: _workspace.values
                   .where((WorkspaceWindow w) => w.isMinimised)

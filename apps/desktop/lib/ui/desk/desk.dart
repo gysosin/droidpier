@@ -38,6 +38,9 @@ class Desk extends StatefulWidget {
     required this.onOpenPermissions,
     required this.onOpenSettings,
     required this.onLaunchApplication,
+    required this.onDismissNotification,
+    required this.onActivateNotification,
+    required this.onDismissAllNotifications,
     required this.windows,
     required this.minimisedWindows,
     super.key,
@@ -59,6 +62,12 @@ class Desk extends StatefulWidget {
   /// Launching from the mirrored phone goes through the same path as launching
   /// from the drawer — there is one way to start an app, not two.
   final ValueChanged<AndroidApplication> onLaunchApplication;
+
+  /// Notification actions. The phone owns the list; these ask it to change and
+  /// resolve when it has answered.
+  final Future<void> Function(String id) onDismissNotification;
+  final Future<void> Function(String id) onActivateNotification;
+  final Future<void> Function() onDismissAllNotifications;
 
   /// Passed through to the dock so a minimised window can be restored from it.
   final List<WorkspaceWindow> windows;
@@ -244,6 +253,9 @@ class _DeskState extends State<Desk> {
               applications: snapshot.applications,
               now: now,
               onClose: () => setState(() => _notificationsOpen = false),
+              onDismiss: widget.onDismissNotification,
+              onActivate: widget.onActivateNotification,
+              onDismissAll: widget.onDismissAllNotifications,
               onOpenPermissions: () {
                 setState(() => _notificationsOpen = false);
                 widget.onOpenPermissions();
