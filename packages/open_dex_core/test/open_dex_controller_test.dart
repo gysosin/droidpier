@@ -225,6 +225,42 @@ void main() {
       OpenDexErrorCode.connectionFailed,
     );
   });
+
+  test('pairs, connects, and forgets a wireless device', () async {
+    final wireless = FakeWirelessDeviceGateway();
+    final controller = OpenDexController(
+      deviceGateway: FakeDeviceGateway(),
+      wirelessDeviceGateway: wireless,
+    );
+    addTearDown(controller.dispose);
+    await controller.discoverDevices();
+
+    final paired = await controller.pairWirelessDevice(
+      host: '192.0.2.20',
+      pairingPort: 37123,
+      pairingCode: '123456',
+    );
+    final connected = await controller.connectWirelessDevice(
+      host: '192.0.2.20',
+      port: 38888,
+    );
+
+    expect(paired.isSuccess, isTrue);
+    expect(connected, isA<CommandSuccess<DeviceSummary>>());
+    expect(
+      controller.snapshot.selectedDevice?.connectionKind,
+      DeviceConnectionKind.wifi,
+    );
+    expect(wireless.pairingPort, 37123);
+
+    final forgotten = await controller.forgetWirelessDevice(
+      controller.snapshot.selectedDevice!.id,
+    );
+
+    expect(forgotten.isSuccess, isTrue);
+    expect(controller.snapshot.selectedDevice, isNull);
+    expect(controller.snapshot.devices, hasLength(1));
+  });
 }
 
 class FakeDeviceGateway implements DeviceGateway {
@@ -335,4 +371,31 @@ class FakeWindowGateway implements WindowGateway {
     await _exits.close();
     await _telemetry.close();
   }
+}
+
+class FakeWirelessDeviceGateway implements WirelessDeviceGateway {
+  int? pairingPort;
+
+  @override
+  Future<void> pair({
+    required String host,
+    required int pairingPort,
+    required String pairingCode,
+  }) async {
+    this.pairingPort = pairingPort;
+  }
+
+  @override
+  Future<DeviceSummary> connect({
+    required String host,
+    required int port,
+  }) async => DeviceSummary(
+    id: '$host:$port',
+    name: 'Wireless phone',
+    connectionKind: DeviceConnectionKind.wifi,
+    status: DeviceStatus.authorized,
+  );
+
+  @override
+  Future<void> forget(String deviceId) async {}
 }

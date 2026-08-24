@@ -34,5 +34,18 @@ abstract interface class OpenDexFacade {
 
   Future<VoidResult> reconnect();
 
+  Future<VoidResult> pairWirelessDevice({
+    required String host,
+    required int pairingPort,
+    required String pairingCode,
+  });
+
+  Future<CommandResult<DeviceSummary>> connectWirelessDevice({
+    required String host,
+    required int port,
+  });
+
+  Future<VoidResult> forgetWirelessDevice(String deviceId);
+
   Future<void> dispose();
 }

@@ -3,7 +3,7 @@ import 'package:open_dex_core/open_dex_core.dart';
 
 import 'adb_client.dart';
 
-class AdbDeviceGateway implements DeviceGateway {
+class AdbDeviceGateway implements DeviceGateway, WirelessDeviceGateway {
   AdbDeviceGateway(this._adb);
 
   final AdbClient _adb;
@@ -45,6 +45,41 @@ class AdbDeviceGateway implements DeviceGateway {
     }
   }
 
+  @override
+  Future<void> pair({
+    required String host,
+    required int pairingPort,
+    required String pairingCode,
+  }) => _translate(
+    () => _adb.pairWireless(_wirelessEndpoint(host, pairingPort), pairingCode),
+  );
+
+  @override
+  Future<DeviceSummary> connect({
+    required String host,
+    required int port,
+  }) async {
+    final address = _wirelessEndpoint(host, port);
+    await _translate(() => _adb.connectWireless(address));
+    final devices = await _translate(_adb.listDevices);
+    final matches = devices.where((device) => device.id == address);
+    if (matches.isEmpty || matches.single.status != DeviceStatus.authorized) {
+      throw const BackendFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.connectionFailed,
+          message: 'ADB paired but could not connect to the wireless device.',
+          retryable: true,
+          capability: 'wireless-connection',
+        ),
+      );
+    }
+    return matches.single;
+  }
+
+  @override
+  Future<void> forget(String deviceId) =>
+      _translate(() => _adb.disconnectWireless(deviceId));
+
   static Future<T> _translate<T>(Future<T> Function() operation) async {
     try {
       return await operation();
@@ -71,6 +106,22 @@ class AdbDeviceGateway implements DeviceGateway {
         technicalDetails: error.toString(),
       );
     }
+    if (error.operation.contains('wireless device')) {
+      final message = switch (error.operation) {
+        final operation when operation.startsWith('pair') =>
+          'ADB could not pair with the wireless device.',
+        final operation when operation.startsWith('disconnect') =>
+          'ADB could not forget the wireless device.',
+        _ => 'ADB could not connect to the wireless device.',
+      };
+      return OpenDexError(
+        code: OpenDexErrorCode.connectionFailed,
+        message: message,
+        retryable: true,
+        capability: 'wireless-connection',
+        technicalDetails: error.toString(),
+      );
+    }
     return OpenDexError(
       code: error.timedOut
           ? OpenDexErrorCode.timeout
@@ -81,5 +132,24 @@ class AdbDeviceGateway implements DeviceGateway {
       retryable: true,
       technicalDetails: error.toString(),
     );
+  }
+
+  static String _wirelessEndpoint(String host, int port) {
+    if (port < 1 || port > 65535) {
+      throw const BackendFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.connectionFailed,
+          message: 'Wireless debugging requires a valid port.',
+          capability: 'wireless-connection',
+        ),
+      );
+    }
+    final normalized = host.trim();
+    if (normalized.contains(':') &&
+        !normalized.startsWith('[') &&
+        !normalized.endsWith(']')) {
+      return '[$normalized]:$port';
+    }
+    return '$normalized:$port';
   }
 }

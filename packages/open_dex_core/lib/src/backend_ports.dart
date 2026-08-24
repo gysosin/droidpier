@@ -16,6 +16,18 @@ abstract interface class DeviceGateway {
   Future<void> disconnectDevice(DeviceSummary device);
 }
 
+abstract interface class WirelessDeviceGateway {
+  Future<void> pair({
+    required String host,
+    required int pairingPort,
+    required String pairingCode,
+  });
+
+  Future<DeviceSummary> connect({required String host, required int port});
+
+  Future<void> forget(String deviceId);
+}
+
 abstract interface class BootComponent {
   String get stageId;
 

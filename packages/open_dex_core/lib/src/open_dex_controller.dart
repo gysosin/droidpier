@@ -10,6 +10,7 @@ class OpenDexController implements OpenDexFacade {
     List<BootComponent> components = const [],
     WindowGateway? windowGateway,
     DeviceCommandGateway? deviceCommandGateway,
+    WirelessDeviceGateway? wirelessDeviceGateway,
     int reconnectAttempts = 3,
     Duration reconnectDelay = const Duration(seconds: 1),
     Future<void> Function(Duration) delay = _defaultDelay,
@@ -17,6 +18,11 @@ class OpenDexController implements OpenDexFacade {
        _components = List.unmodifiable(components),
        _windowGateway = windowGateway,
        _deviceCommandGateway = deviceCommandGateway,
+       _wirelessDeviceGateway =
+           wirelessDeviceGateway ??
+           (deviceGateway is WirelessDeviceGateway
+               ? deviceGateway as WirelessDeviceGateway
+               : null),
        _reconnectAttempts = reconnectAttempts,
        _reconnectDelay = reconnectDelay,
        _delay = delay {
@@ -35,6 +41,7 @@ class OpenDexController implements OpenDexFacade {
   final List<BootComponent> _components;
   final WindowGateway? _windowGateway;
   final DeviceCommandGateway? _deviceCommandGateway;
+  final WirelessDeviceGateway? _wirelessDeviceGateway;
   final int _reconnectAttempts;
   final Duration _reconnectDelay;
   final Future<void> Function(Duration) _delay;
@@ -108,6 +115,9 @@ class OpenDexController implements OpenDexFacade {
           retryable: true,
         ),
       );
+    }
+    if (_snapshot.boot.isReady && _snapshot.selectedDevice?.id != device.id) {
+      await disconnect();
     }
     _emit(_snapshot.copyWith(selectedDevice: device));
     return const CommandSuccess(null);
@@ -416,6 +426,93 @@ class OpenDexController implements OpenDexFacade {
     });
     _activeReconnect = operation;
     return operation;
+  }
+
+  @override
+  Future<VoidResult> pairWirelessDevice({
+    required String host,
+    required int pairingPort,
+    required String pairingCode,
+  }) async {
+    final gateway = _wirelessDeviceGateway;
+    if (gateway == null) return _unsupported('wireless-pairing');
+    try {
+      await gateway.pair(
+        host: host,
+        pairingPort: pairingPort,
+        pairingCode: pairingCode,
+      );
+      return const CommandSuccess(null);
+    } on BackendFailure catch (failure) {
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
+  }
+
+  @override
+  Future<CommandResult<DeviceSummary>> connectWirelessDevice({
+    required String host,
+    required int port,
+  }) async {
+    final gateway = _wirelessDeviceGateway;
+    if (gateway == null) return _unsupported('wireless-connection');
+    try {
+      final device = await gateway.connect(host: host, port: port);
+      final devices = [
+        for (final existing in _snapshot.devices)
+          if (existing.id != device.id) existing,
+        device,
+      ];
+      _emit(
+        _snapshot.copyWith(
+          deviceStatus: LoadStatus.ready,
+          devices: devices,
+          selectedDevice: _snapshot.boot.isReady
+              ? _snapshot.selectedDevice
+              : device,
+        ),
+      );
+      return CommandSuccess(device);
+    } on BackendFailure catch (failure) {
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
+  }
+
+  @override
+  Future<VoidResult> forgetWirelessDevice(String deviceId) async {
+    final gateway = _wirelessDeviceGateway;
+    if (gateway == null) return _unsupported('wireless-connection');
+    final matches = _snapshot.devices.where((device) => device.id == deviceId);
+    if (matches.isEmpty ||
+        matches.single.connectionKind != DeviceConnectionKind.wifi) {
+      return const CommandFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.deviceOffline,
+          message: 'That wireless Android device is no longer available.',
+        ),
+      );
+    }
+    try {
+      final wasSelected = _snapshot.selectedDevice?.id == deviceId;
+      if (wasSelected) await disconnect();
+      await gateway.forget(deviceId);
+      _emit(
+        _snapshot.copyWith(
+          devices: _snapshot.devices
+              .where((device) => device.id != deviceId)
+              .toList(),
+          selectedDevice: wasSelected ? null : _snapshot.selectedDevice,
+        ),
+      );
+      return const CommandSuccess(null);
+    } on BackendFailure catch (failure) {
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
   }
 
   Future<VoidResult> _performReconnect() async {

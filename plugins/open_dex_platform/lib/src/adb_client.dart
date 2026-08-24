@@ -123,6 +123,32 @@ class AdbClient {
     await _checked('connect wireless device', ['connect', address]);
   }
 
+  Future<void> pairWireless(String address, String pairingCode) async {
+    if (!_wirelessAddress.hasMatch(address)) {
+      throw const AdbException(
+        operation: 'pair wireless device',
+        message: 'Wireless address must use host:port format.',
+      );
+    }
+    if (!_pairingCode.hasMatch(pairingCode)) {
+      throw const AdbException(
+        operation: 'pair wireless device',
+        message: 'The pairing code must contain six digits.',
+      );
+    }
+    await _checked('pair wireless device', ['pair', address, pairingCode]);
+  }
+
+  Future<void> disconnectWireless(String address) async {
+    if (!_wirelessAddress.hasMatch(address)) {
+      throw const AdbException(
+        operation: 'disconnect wireless device',
+        message: 'Wireless address must use host:port format.',
+      );
+    }
+    await _checked('disconnect wireless device', ['disconnect', address]);
+  }
+
   Future<ProcessOutput> _checked(
     String operation,
     List<String> arguments, {
@@ -218,4 +244,5 @@ class AdbClient {
   static final _wirelessAddress = RegExp(
     r'^(?:\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+):[0-9]{1,5}$',
   );
+  static final _pairingCode = RegExp(r'^\d{6}$');
 }

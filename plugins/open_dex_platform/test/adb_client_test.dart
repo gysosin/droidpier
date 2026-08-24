@@ -78,6 +78,34 @@ pending unauthorized usb:1-3 transport_id:2
     expect(executor.timeout, const Duration(seconds: 60));
   });
 
+  test('pairs wireless devices with a validated argument array', () async {
+    final executor = FakeProcessExecutor(
+      const ProcessOutput(
+        exitCode: 0,
+        stdout: 'Successfully paired\n',
+        stderr: '',
+      ),
+    );
+    final client = AdbClient(executor: executor);
+
+    await client.pairWireless('192.0.2.20:37123', '123456');
+
+    expect(executor.arguments, ['pair', '192.0.2.20:37123', '123456']);
+  });
+
+  test('rejects malformed pairing codes before invoking ADB', () async {
+    final executor = FakeProcessExecutor(
+      const ProcessOutput(exitCode: 0, stdout: '', stderr: ''),
+    );
+    final client = AdbClient(executor: executor);
+
+    await expectLater(
+      client.pairWireless('192.0.2.20:37123', '12 3456'),
+      throwsA(isA<AdbException>()),
+    );
+    expect(executor.invocations, 0);
+  });
+
   test('rejects invalid reverse ports before invoking ADB', () async {
     final executor = FakeProcessExecutor(
       const ProcessOutput(exitCode: 0, stdout: '', stderr: ''),
