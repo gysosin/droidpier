@@ -30,9 +30,7 @@ Future<void> _loadFonts() async {
       final File file = File(path);
       if (file.existsSync()) {
         loader.addFont(
-          Future<ByteData>.value(
-            ByteData.sublistView(file.readAsBytesSync()),
-          ),
+          Future<ByteData>.value(ByteData.sublistView(file.readAsBytesSync())),
         );
       }
     }

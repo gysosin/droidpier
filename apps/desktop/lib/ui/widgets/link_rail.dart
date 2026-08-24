@@ -277,3 +277,177 @@ class _RailSegment extends StatelessWidget {
     );
   }
 }
+
+/// The Link Rail, collapsed.
+///
+/// Once the link is up the rail stops being a list of stations and becomes a
+/// single live trace: a 4 px band carrying the measurements that say the link
+/// is still there. Same instrument, third state — the one the user sees most,
+/// so it stays quiet.
+class LinkRailTrace extends StatelessWidget {
+  const LinkRailTrace({required this.telemetry, this.live = true, super.key});
+
+  final DeviceTelemetry telemetry;
+
+  /// False while recovering: the trace stops travelling and goes to fault.
+  final bool live;
+
+  /// Units are formatted here, not in the backend — the contract carries the
+  /// value and its unit separately so the UI can say it in the user's terms.
+  static String format(TelemetryMeasurement m) {
+    switch (m.unit) {
+      case TelemetryUnit.milliseconds:
+        // Non-breaking space glues the number to its unit.
+        return '${m.value.round()} ms';
+      case TelemetryUnit.framesPerSecond:
+        return '${m.value.round()} fps';
+      case TelemetryUnit.bytesPerSecond:
+        final double mb = m.value / (1024 * 1024);
+        if (mb >= 1) {
+          return '${mb.toStringAsFixed(1)} MB/s';
+        }
+        return '${(m.value / 1024).round()} kB/s';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final DexColors c = Theme.of(context).extension<DexColors>()!;
+    final Color tint = live ? c.signal : c.fault;
+
+    final List<(String, TelemetryMeasurement?)> readings =
+        <(String, TelemetryMeasurement?)>[
+          ('latency', telemetry.linkLatency),
+          ('throughput', telemetry.throughput),
+          ('fps', telemetry.framesPerSecond),
+        ];
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        _TraceBand(tint: tint, live: live),
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: DexSpace.xxl,
+            vertical: DexSpace.sm,
+          ),
+          child: Row(
+            children: <Widget>[
+              Text(
+                live ? 'linked' : 'link lost',
+                style: DexTheme.data(c, size: 11, color: tint),
+              ),
+              const Spacer(),
+              for (final (String label, TelemetryMeasurement? m) in readings)
+                if (m != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: DexSpace.xl),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(label, style: DexTheme.data(c, size: 11)),
+                        const SizedBox(width: DexSpace.sm),
+                        // Tabular figures: these change constantly and must
+                        // not make the row jitter.
+                        SwapText(
+                          format(m),
+                          style: DexTheme.data(c, size: 11, color: c.text),
+                        ),
+                      ],
+                    ),
+                  ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The 4 px band. A signal travels it while the link is live; it goes flat and
+/// red when the link is lost.
+class _TraceBand extends StatefulWidget {
+  const _TraceBand({required this.tint, required this.live});
+
+  final Color tint;
+  final bool live;
+
+  @override
+  State<_TraceBand> createState() => _TraceBandState();
+}
+
+class _TraceBandState extends State<_TraceBand>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2600),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_TraceBand old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  void _sync() {
+    if (widget.live) {
+      if (!_controller.isAnimating) {
+        _controller.repeat();
+      }
+    } else {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool animate = widget.live && DexMotion.enabled(context);
+
+    if (!animate) {
+      return Container(
+        height: DexStroke.railTrace,
+        color: widget.tint.withValues(alpha: widget.live ? 0.5 : 0.9),
+      );
+    }
+
+    return SizedBox(
+      height: DexStroke.railTrace,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (BuildContext context, Widget? child) {
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: <Color>[
+                  widget.tint.withValues(alpha: 0.25),
+                  widget.tint,
+                  widget.tint.withValues(alpha: 0.25),
+                ],
+                // A soft pulse travels left to right, so the band reads as
+                // carrying something rather than merely being coloured.
+                stops: <double>[
+                  (_controller.value - 0.16).clamp(0.0, 1.0),
+                  _controller.value.clamp(0.0, 1.0),
+                  (_controller.value + 0.16).clamp(0.0, 1.0),
+                ],
+              ),
+            ),
+            child: const SizedBox.expand(),
+          );
+        },
+      ),
+    );
+  }
+}

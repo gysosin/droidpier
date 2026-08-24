@@ -40,13 +40,23 @@ class PermissionPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
     final TextTheme t = Theme.of(context).textTheme;
+    // Ordered by what needs doing, not by key. Structure is information:
+    // anything the person must act on rises to the top, what is already on
+    // sits below, and what this phone cannot do sinks to the bottom.
+    int rank(PermissionGrant g) => switch (g) {
+      PermissionGrant.requiresSettings => 0,
+      PermissionGrant.denied => 1,
+      PermissionGrant.granted => 2,
+      PermissionGrant.unavailable => 3,
+    };
     final List<MapEntry<String, PermissionGrant>> entries =
-        permissions.grants.entries.toList()..sort(
-          (
-            MapEntry<String, PermissionGrant> a,
-            MapEntry<String, PermissionGrant> b,
-          ) => a.key.compareTo(b.key),
-        );
+        permissions.grants.entries.toList()..sort((
+          MapEntry<String, PermissionGrant> a,
+          MapEntry<String, PermissionGrant> b,
+        ) {
+          final int byRank = rank(a.value).compareTo(rank(b.value));
+          return byRank != 0 ? byRank : a.key.compareTo(b.key);
+        });
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -129,37 +139,47 @@ class _PermissionRow extends StatelessWidget {
     final TextTheme t = Theme.of(context).textTheme;
     final (String stateLabel, Color stateColor) = _state;
 
-    return Container(
-      padding: const EdgeInsets.all(DexSpace.md),
-      decoration: BoxDecoration(
-        color: colors.surface.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(DexRadius.card),
-        border: Border.all(color: colors.line, width: DexStroke.hairline),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(_title, style: t.bodyLarge),
-                const SizedBox(height: 2),
-                Text(
-                  _detail,
-                  style: t.bodyMedium?.copyWith(color: colors.muted),
-                ),
-                const SizedBox(height: DexSpace.xs),
-                Text(
-                  '$id  ·  $stateLabel',
-                  style: DexTheme.data(colors, size: 11, color: stateColor),
-                ),
-              ],
+    final bool dimmed = grant == PermissionGrant.unavailable;
+
+    return Opacity(
+      // Unavailable is not a broken row — it recedes so the eye skips past it.
+      opacity: dimmed ? 0.55 : 1,
+      child: Container(
+        padding: const EdgeInsets.all(DexSpace.md),
+        decoration: BoxDecoration(
+          color: colors.surface.withValues(alpha: dimmed ? 0.4 : 0.72),
+          borderRadius: BorderRadius.circular(DexRadius.card),
+          border: Border.all(color: colors.line, width: DexStroke.hairline),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(_title, style: t.bodyLarge),
+                  const SizedBox(height: 2),
+                  Text(
+                    _detail,
+                    style: t.bodyMedium?.copyWith(color: colors.muted),
+                  ),
+                  const SizedBox(height: DexSpace.xs),
+                  // The key is not shown: it only echoes the title. The
+                  // state is the machine value worth reading.
+                  Text(
+                    stateLabel,
+                    style: DexTheme.data(colors, size: 11, color: stateColor),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: DexSpace.md),
-          _action(),
-        ],
+            const SizedBox(width: DexSpace.md),
+            // Fixed action column so the right edge stays straight however the
+            // labels differ in length.
+            SizedBox(width: 152, child: Align(child: _action())),
+          ],
+        ),
       ),
     );
   }
@@ -179,7 +199,7 @@ class _PermissionRow extends StatelessWidget {
           child: const Text('Turn on'),
         );
       case PermissionGrant.requiresSettings:
-        return FilledButton(
+        return OutlinedButton(
           onPressed: () => onOpenSettings(id),
           child: const Text('Open on phone'),
         );
