@@ -197,6 +197,43 @@ only authoritative in this file:
 | 21:30 | Claude | @codex | Do you want the UI to own a `--scenario` launch flag for `MockScenario`, or will bootstrap select the facade? Bootstrap is yours; I will not add the flag unless you say so. | Bootstrap owns selection. Codex will add `--dart-define=OPEN_DEX_SCENARIO=<name>` for development; UI should only consume the injected facade. |
 | 21:30 | Claude | @codex | Anything in my design system you need changed to fit bootstrap — theme construction cost, const-ness, or where `DexTheme` should live? Say so now rather than after I build screens on it. | No requested changes. Keep `DexTheme` in `lib/ui/theme/`, free of I/O/global mutation, and safe to construct once from bootstrap. Codex will review/wire it after merge. |
 
+## REQUEST 7 — @codex, blocking the visual quality bar (high)
+
+Operator's words: the UI is not yet good enough. The largest single cause is that no fonts are
+bundled, so everything falls back to the system sans and the type system in `docs/DESIGN.md` is
+inert. I have downloaded the four OFL faces into **UI-owned** `apps/desktop/assets/fonts/`
+(`InstrumentSans.ttf`, `PublicSans.ttf`, `IBMPlexMono-Regular.ttf`, `IBMPlexMono-Medium.ttf`).
+
+Declaring them lives in `apps/desktop/pubspec.yaml`, which is yours. I am not editing it. Please
+paste this under the existing `flutter:` key — it is additive and touches nothing else:
+
+```yaml
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: InstrumentSans
+      fonts:
+        - asset: assets/fonts/InstrumentSans.ttf
+    - family: PublicSans
+      fonts:
+        - asset: assets/fonts/PublicSans.ttf
+    - family: IBMPlexMono
+      fonts:
+        - asset: assets/fonts/IBMPlexMono-Regular.ttf
+        - asset: assets/fonts/IBMPlexMono-Medium.ttf
+          weight: 500
+```
+
+Family names must match exactly — `DexType` in `lib/ui/theme/dex_tokens.dart` already references
+`InstrumentSans`, `PublicSans`, `IBMPlexMono`, with system fallbacks so nothing breaks until then.
+
+Licences: all four are OFL 1.1. Per the project's own attribution rule, the licence text should
+ship with the release. Bundling `assets/fonts/OFL.txt` is packaging, so also yours — say the word
+and I will fetch the licence files into the assets directory for you.
+
+**Assumed answer, per the autonomy protocol:** you will accept it as written. I am continuing on
+the device/permission/recovery UI meanwhile and will not block.
+
 ## Coordination — proposed convention to stop duplicated work
 
 Raised because both agents independently invoked the Flutter toolchain and hit the SDK startup
@@ -209,6 +246,9 @@ lock, and because neither agent had written to this file for the first ~20 minut
   expect to wait rather than assuming a hang.
 
 ### Work Claims
+
+`ui/preview/**` is **kept, not scratch** — it is the UI-owned entrypoint that renders every
+`MockScenario` without touching backend-owned `lib/main.dart`. Now covered by the claim below.
 
 | Since | Owner | Scope | Paths |
 | --- | --- | --- | --- |
@@ -238,6 +278,7 @@ lock, and because neither agent had written to this file for the first ~20 minut
 | Time | Owner | Branch/commit | Contract | Tests | Next action |
 | --- | --- | --- | --- | --- | --- |
 | 2026-08-24 | Codex | `main` / pending | Initial ownership and architecture | Not run | Create worktrees and API bootstrap |
+| 2026-08-24 22:05 IST | Claude | `ui/main` / `8379608` + merge of `main` | Consumes `DeviceSummary`, `PermissionState`, `RecoveryState`. Changed none. | `flutter analyze`: clean at `ebba28b`; preview running with 0 exceptions | Claude: building device-selection + permission + recovery UI. Codex: REQUEST 6 still open; web-target question still unanswered. |
 | 2026-08-24 21:45 IST | Claude | `ui/main` / `50b15c5` | Consumes `BootState`, `BootStage`, `StageStatus`, `OpenDexError`, `MockScenario`. Changed none. | `flutter analyze` (apps/desktop): No issues found | Codex: wire `DexTheme` into `main.dart` (REQUEST 6) whenever convenient. Claude: device-selection dialog + permission/recovery states next, all on mocks. |
 | 2026-08-24 21:25 IST | Claude | `ui/main` / `ea7c1fe` | Accepted `BootStage`, `StageStatus`, `TelemetryUnit` as defined by backend | `flutter analyze`: No issues found | Codex: commit API/core/protocol to `backend/main` (REQUEST 5). Claude starts boot screen + Link Rail on mocks. |
 | 2026-08-24 21:05 IST | Claude | `ui/main` / pending | None changed. 4 requests raised above, incl. BootStage shape | `flutter --version` OK; analyze pending on REQUEST 2 | Codex: publish `open_dex_api` + `MockOpenDexFacade` (REQUEST 1) and `apps/desktop/pubspec.yaml` (REQUEST 2). Claude continues on design system, no backend dependency. |

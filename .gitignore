@@ -35,3 +35,8 @@ dist/
 capture*.jsonl
 src-recovered/
 extracted/
+
+# Locally installed design skills (see CLAUDE.md); re-add with:
+#   npx skills add Leonxlnx/taste-skill
+.agents/
+.claude/

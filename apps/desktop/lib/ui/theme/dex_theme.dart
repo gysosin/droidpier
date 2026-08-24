@@ -86,23 +86,23 @@ abstract final class DexTheme {
 
   static TextTheme _textTheme(DexColors c) {
     TextStyle display(double size, FontWeight weight) => TextStyle(
-          fontFamily: DexType.display,
-          fontFamilyFallback: DexType.displayFallback,
-          fontSize: size,
-          fontWeight: weight,
-          height: 1.2,
-          letterSpacing: -0.2,
-          color: c.text,
-        );
+      fontFamily: DexType.display,
+      fontFamilyFallback: DexType.displayFallback,
+      fontSize: size,
+      fontWeight: weight,
+      height: 1.2,
+      letterSpacing: -0.2,
+      color: c.text,
+    );
 
     TextStyle body(double size, FontWeight weight, Color color) => TextStyle(
-          fontFamily: DexType.body,
-          fontFamilyFallback: DexType.bodyFallback,
-          fontSize: size,
-          fontWeight: weight,
-          height: 1.45,
-          color: color,
-        );
+      fontFamily: DexType.body,
+      fontFamilyFallback: DexType.bodyFallback,
+      fontSize: size,
+      fontWeight: weight,
+      height: 1.45,
+      color: color,
+    );
 
     return TextTheme(
       displaySmall: display(32, FontWeight.w600),
