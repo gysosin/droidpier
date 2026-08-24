@@ -20,6 +20,7 @@ class ControlCenter extends StatelessWidget {
     required this.onToggleControl,
     required this.onToggleClipboardSync,
     required this.onSetVolume,
+    this.onManagePhones,
     this.connectionKind,
     super.key,
   });
@@ -37,6 +38,9 @@ class ControlCenter extends StatelessWidget {
   final void Function(DeviceControl control, bool enabled) onToggleControl;
   final ValueChanged<bool> onToggleClipboardSync;
   final void Function(String stream, int value) onSetVolume;
+
+  /// Opens the phone list. Null hides the row.
+  final VoidCallback? onManagePhones;
 
   bool? _valueOf(DeviceControl c) => switch (c) {
     DeviceControl.wifi => telemetry.wifiEnabled,
@@ -151,6 +155,25 @@ class ControlCenter extends StatelessWidget {
               ),
             ],
           ),
+          if (onManagePhones != null) ...<Widget>[
+            const SizedBox(height: DexSpace.sm),
+            Divider(color: c.line, height: DexStroke.hairline),
+            const SizedBox(height: DexSpace.sm),
+            // Without this the phone list is reachable only from the boot
+            // screen, so adding a second phone means disconnecting the first.
+            SizedBox(
+              width: double.infinity,
+              child: TextButton(
+                onPressed: onManagePhones,
+                style: TextButton.styleFrom(
+                  foregroundColor: c.text,
+                  alignment: Alignment.centerLeft,
+                  minimumSize: const Size(0, DexHit.comfortable),
+                ),
+                child: const Text('Phones…'),
+              ),
+            ),
+          ],
         ],
       ),
     );
