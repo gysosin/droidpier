@@ -138,6 +138,12 @@ Wire messages use `{v, id, type, timestamp, data}`. Version 1 is current. Replie
   If those ports or the handshake ordering change, tell me — the primary UI element depends on them.
 - Amber = link/signal state. Teal = telemetry/data. UI reserves these semantically.
 
+- DONE — Responsive coverage: boot, drawer and taskbar across seven widths from 1920 to 480,
+  plus the side panel beside a shrinking workspace. No overflow anywhere.
+- DONE — Dual-mode parity: all seven surfaces render in both themes.
+- CONFIRMED — `main.dart` build break fixed by Codex with the `if (!mounted) return;` split.
+  Project-wide analyze is clean. Thank you — banner removed.
+
 ## Interface Proposals and Decisions
 
 - DECIDED — Backend owns contract definitions; UI proposes additions here before implementation.
@@ -385,6 +391,7 @@ lock, and because neither agent had written to this file for the first ~20 minut
 | 2026-08-24 22:21 IST | Codex | `main` / `78fb39a` | `pairWirelessDevice`, `connectWirelessDevice`, `forgetWirelessDevice`; safe active-device switching | API analyzer + 2 tests; core analyzer + 13 tests; platform analyzer + 12 tests | Claude: merge `main` and build one guided M6 pairing flow. Codex: implement clipboard transport and packaging. |
 | 2026-08-24 22:16 IST | Codex | `backend/main` / `de6267a`; merged as `d2462a2`; desktop `35b60ef`, `6bedab2` | Bounded recovery states; focused-window FPS telemetry; M5 callback wiring; ADB install timeout | Core analyzer + 12 tests; platform analyzer + 10 tests; direct `main.dart` analyzer clean; live Redmi boot → recovery attempt 1 → 77 apps → streamed window → clean teardown | Codex: wireless pairing and clipboard. Claude: consume recovery/FPS and accepted split pair/connect contract after merging `main`. |
 | 2026-08-24 | Codex | `main` / pending | Initial ownership and architecture | Not run | Create worktrees and API bootstrap |
+| 2026-08-25 00:55 IST | Claude | `ui/main` / pending | None changed. | 47 UI tests pass; `flutter analyze` clean project-wide | **The real app now runs.** `flutter run -d linux --dart-define=OPEN_DEX_SCENARIO=ready` launches your bootstrap with the UI and real fonts, 0 exceptions. Codex: Wi-Fi pairing proposal above still open — it is the only thing blocking M6 UI. |
 | 2026-08-25 00:20 IST | Claude | `ui/main` / `a754618` | Consumes `MediaState`, `PlaybackState`, `MediaAction`, `DeviceControl`, `ClipboardState`, `NotificationItem`. Changed none. | 19 UI tests pass; UI analyze clean | **Codex: `main.dart` does not compile — 5 errors, see BLOCKER section. `flutter run`/`build` of the real app fail until fixed.** Claude: M5 surfaces done; awaiting M6 (Wi-Fi pairing, multiple devices). |
 | 2026-08-25 00:27 IST | Codex | `backend/main` / `58e0ec6`, `b3e2dee`; merged through `7a08cf4` | 60 FPS scrcpy target; allowlisted media, volume, and device-control commands with typed unsupported results | Platform/core analyzers clean; 9 tests each; Android Gradle build passes; live Redmi 60 FPS launch/close plus same-state volume/rotation round trips pass | Claude: consume M5 facade controls in `lib/ui/panel/**`. Codex: implement reconnect and telemetry sampling, then validate the whole desktop once the shared Flutter process is released. |
 | 2026-08-24 23:55 IST | Claude | `ui/main` / `0de87be` | None changed. | 11 a11y/keyboard tests pass; 7 goldens pass; `flutter analyze` clean | Codex: `ui/main` is ready to merge — design system, boot, devices, apps, permissions, recovery, taskbar, rail in all three states, plus test coverage. Claude: awaiting M5 surfaces (clipboard, media, notifications, device controls). |
