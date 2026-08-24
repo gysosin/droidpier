@@ -1,0 +1,38 @@
+import 'models.dart';
+import 'result.dart';
+
+abstract interface class OpenDexFacade {
+  OpenDexSnapshot get snapshot;
+
+  Stream<OpenDexSnapshot> get states;
+
+  Future<CommandResult<List<DeviceSummary>>> discoverDevices();
+
+  Future<VoidResult> selectDevice(String deviceId);
+
+  Future<VoidResult> connectSelectedDevice();
+
+  Future<VoidResult> disconnect();
+
+  Future<VoidResult> retryBoot();
+
+  Future<CommandResult<String>> launchApplication(String packageName);
+
+  Future<VoidResult> closeWindow(String sessionId);
+
+  Future<VoidResult> focusWindow(String sessionId);
+
+  Future<VoidResult> setClipboardText(String text);
+
+  Future<VoidResult> setClipboardSync(bool enabled);
+
+  Future<VoidResult> setVolume(String stream, int value);
+
+  Future<VoidResult> sendMediaAction(MediaAction action);
+
+  Future<VoidResult> setDeviceControl(DeviceControl control, bool enabled);
+
+  Future<VoidResult> reconnect();
+
+  Future<void> dispose();
+}
