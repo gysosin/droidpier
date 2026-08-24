@@ -32,6 +32,7 @@ class Desk extends StatefulWidget {
     required this.onToggleClipboardSync,
     required this.onSetVolume,
     required this.onManagePhones,
+    required this.onOpenPermissions,
     super.key,
   });
 
@@ -45,6 +46,7 @@ class Desk extends StatefulWidget {
   final ValueChanged<bool> onToggleClipboardSync;
   final void Function(String stream, int value) onSetVolume;
   final VoidCallback onManagePhones;
+  final VoidCallback onOpenPermissions;
 
   @override
   State<Desk> createState() => _DeskState();
@@ -156,7 +158,17 @@ class _DeskState extends State<Desk> {
                 onToggleControl: widget.onToggleControl,
                 onToggleClipboardSync: widget.onToggleClipboardSync,
                 onSetVolume: widget.onSetVolume,
-                onManagePhones: widget.onManagePhones,
+                // Closing the popover is part of the action: leaving it open
+                // behind a full surface means the next click on the status
+                // cluster dismisses it instead of opening it.
+                onManagePhones: () {
+                  setState(() => _controlsOpen = false);
+                  widget.onManagePhones();
+                },
+                onOpenPermissions: () {
+                  setState(() => _controlsOpen = false);
+                  widget.onOpenPermissions();
+                },
               ),
             ),
           ),

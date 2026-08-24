@@ -128,6 +128,10 @@ class _AppShellState extends State<AppShell> {
         });
         return true;
       }
+      if (_deviceDialogOpen) {
+        setState(() => _deviceDialogOpen = false);
+        return true;
+      }
     }
     return false;
   }
@@ -205,6 +209,10 @@ class _AppShellState extends State<AppShell> {
             onToggleClipboardSync: widget.facade.setClipboardSync,
             onSetVolume: widget.facade.setVolume,
             onManagePhones: () => setState(() => _deviceDialogOpen = true),
+            onOpenPermissions: () => setState(() {
+              _permissionsOpen = true;
+              _drawerOpen = false;
+            }),
           ),
         ),
         LinkRailTrace(telemetry: _s.telemetry, live: !_recovering),
@@ -231,11 +239,7 @@ class _AppShellState extends State<AppShell> {
     if (_permissionsOpen) {
       return _Overlay(
         onDismiss: () => setState(() => _permissionsOpen = false),
-        child: PermissionPanel(
-          permissions: _s.permissions,
-          onGrant: (_) {},
-          onOpenSettings: (_) {},
-        ),
+        child: PermissionPanel(permissions: _s.permissions),
       );
     }
     return null;
@@ -252,6 +256,7 @@ class _AppShellState extends State<AppShell> {
           onSelect: (String id) => setState(() => _selectedDeviceId = id),
           onRefresh: () => widget.facade.discoverDevices(),
           onPairWireless: () => setState(() => _wirelessOpen = true),
+          onClose: () => setState(() => _deviceDialogOpen = false),
           onConnect: () {
             final String? id = _selectedDeviceId ?? _s.selectedDevice?.id;
             if (id != null) {

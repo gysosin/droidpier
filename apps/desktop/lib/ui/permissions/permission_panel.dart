@@ -15,14 +15,21 @@ import '../widgets/bench_backdrop.dart';
 class PermissionPanel extends StatelessWidget {
   const PermissionPanel({
     required this.permissions,
-    required this.onGrant,
-    required this.onOpenSettings,
+    this.onGrant,
+    this.onOpenSettings,
     super.key,
   });
 
   final PermissionState permissions;
-  final ValueChanged<String> onGrant;
-  final ValueChanged<String> onOpenSettings;
+
+  /// Grants a capability. Null while `OpenDexFacade` has no command for it —
+  /// see the interface proposal in `docs/PROJECT_SPEC.md`. Null renders
+  /// guidance instead of a button, because a control that does nothing when
+  /// pressed is worse than no control.
+  final ValueChanged<String>? onGrant;
+
+  /// Opens the capability's screen on the phone. Null for the same reason.
+  final ValueChanged<String>? onOpenSettings;
 
   /// UI owns the words. Keys are the contract's; labels are the person's.
   static const Map<String, (String, String)> _copy = <String, (String, String)>{
@@ -112,16 +119,16 @@ class _PermissionRow extends StatelessWidget {
     required this.grant,
     required this.copy,
     required this.colors,
-    required this.onGrant,
-    required this.onOpenSettings,
+    this.onGrant,
+    this.onOpenSettings,
   });
 
   final String id;
   final PermissionGrant grant;
   final (String, String)? copy;
   final DexColors colors;
-  final ValueChanged<String> onGrant;
-  final ValueChanged<String> onOpenSettings;
+  final ValueChanged<String>? onGrant;
+  final ValueChanged<String>? onOpenSettings;
 
   String get _title => copy?.$1 ?? id;
   String get _detail => copy?.$2 ?? 'Capability reported by the phone.';
@@ -177,7 +184,7 @@ class _PermissionRow extends StatelessWidget {
             const SizedBox(width: DexSpace.md),
             // Fixed action column so the right edge stays straight however the
             // labels differ in length.
-            SizedBox(width: 152, child: Align(child: _action())),
+            SizedBox(width: 152, child: Align(child: _action(context))),
           ],
         ),
       ),
@@ -186,21 +193,37 @@ class _PermissionRow extends StatelessWidget {
 
   /// One action per state, named for what it does. `unavailable` is the only
   /// row with no action, and it says why rather than showing a dead control.
-  Widget _action() {
+  /// One action per state, named for what it does.
+  ///
+  /// Where the facade cannot perform the action, the row says what to do on the
+  /// phone instead of showing a button that would do nothing.
+  Widget _action(BuildContext context) {
+    final TextStyle? hint = Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(color: colors.muted);
+
     switch (grant) {
       case PermissionGrant.granted:
+        if (onOpenSettings == null) {
+          return const SizedBox.shrink();
+        }
         return OutlinedButton(
-          onPressed: () => onOpenSettings(id),
+          onPressed: () => onOpenSettings!(id),
           child: const Text('Manage'),
         );
       case PermissionGrant.denied:
+        if (onGrant == null) {
+          return Text('Turn on from the phone', style: hint, softWrap: true);
+        }
         return FilledButton(
-          onPressed: () => onGrant(id),
+          onPressed: () => onGrant!(id),
           child: const Text('Turn on'),
         );
       case PermissionGrant.requiresSettings:
+        if (onOpenSettings == null) {
+          return Text('Allow on the phone', style: hint, softWrap: true);
+        }
         return OutlinedButton(
-          onPressed: () => onOpenSettings(id),
+          onPressed: () => onOpenSettings!(id),
           child: const Text('Open on phone'),
         );
       case PermissionGrant.unavailable:

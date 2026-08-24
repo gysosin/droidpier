@@ -19,6 +19,7 @@ class DeviceSelectionDialog extends StatelessWidget {
     required this.onSelect,
     required this.onRefresh,
     required this.onConnect,
+    this.onClose,
     this.onPairWireless,
     super.key,
   });
@@ -29,6 +30,9 @@ class DeviceSelectionDialog extends StatelessWidget {
   final ValueChanged<String> onSelect;
   final VoidCallback onRefresh;
   final VoidCallback onConnect;
+
+  /// Dismisses the dialog. Null only where there is nowhere to go back to.
+  final VoidCallback? onClose;
 
   /// Opens the guided Wi-Fi flow. Absent where there is nothing to open it
   /// over, such as a golden harness rendering the list on its own.
@@ -76,6 +80,14 @@ class DeviceSelectionDialog extends StatelessWidget {
                         onPressed: onPairWireless,
                         child: const Text('Pair over Wi-Fi'),
                       ),
+                    // A way out that does not require connecting: opened from
+                    // the desk, this dialog would otherwise be a trap.
+                    if (onClose != null)
+                      TextButton(
+                        onPressed: onClose,
+                        child: const Text('Close'),
+                      ),
+                    if (onClose != null) const SizedBox(width: DexSpace.sm),
                     OutlinedButton(
                       onPressed: onRefresh,
                       child: const Text('Look again'),

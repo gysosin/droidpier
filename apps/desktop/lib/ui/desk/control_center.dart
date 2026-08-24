@@ -21,6 +21,7 @@ class ControlCenter extends StatelessWidget {
     required this.onToggleClipboardSync,
     required this.onSetVolume,
     this.onManagePhones,
+    this.onOpenPermissions,
     this.connectionKind,
     super.key,
   });
@@ -41,6 +42,9 @@ class ControlCenter extends StatelessWidget {
 
   /// Opens the phone list. Null hides the row.
   final VoidCallback? onManagePhones;
+
+  /// Opens the capability list. Null hides the row.
+  final VoidCallback? onOpenPermissions;
 
   bool? _valueOf(DeviceControl c) => switch (c) {
     DeviceControl.wifi => telemetry.wifiEnabled,
@@ -155,24 +159,38 @@ class ControlCenter extends StatelessWidget {
               ),
             ],
           ),
-          if (onManagePhones != null) ...<Widget>[
+          if (onManagePhones != null || onOpenPermissions != null) ...<Widget>[
             const SizedBox(height: DexSpace.sm),
             Divider(color: c.line, height: DexStroke.hairline),
             const SizedBox(height: DexSpace.sm),
             // Without this the phone list is reachable only from the boot
             // screen, so adding a second phone means disconnecting the first.
-            SizedBox(
-              width: double.infinity,
-              child: TextButton(
-                onPressed: onManagePhones,
-                style: TextButton.styleFrom(
-                  foregroundColor: c.text,
-                  alignment: Alignment.centerLeft,
-                  minimumSize: const Size(0, DexHit.comfortable),
+            if (onManagePhones != null)
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: onManagePhones,
+                  style: TextButton.styleFrom(
+                    foregroundColor: c.text,
+                    alignment: Alignment.centerLeft,
+                    minimumSize: const Size(0, DexHit.comfortable),
+                  ),
+                  child: const Text('Phones…'),
                 ),
-                child: const Text('Phones…'),
               ),
-            ),
+            if (onOpenPermissions != null)
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: onOpenPermissions,
+                  style: TextButton.styleFrom(
+                    foregroundColor: c.text,
+                    alignment: Alignment.centerLeft,
+                    minimumSize: const Size(0, DexHit.comfortable),
+                  ),
+                  child: const Text('What the desk can use…'),
+                ),
+              ),
           ],
         ],
       ),
