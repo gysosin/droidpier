@@ -47,6 +47,20 @@ class _WorkspaceState extends State<Workspace> {
   WindowSnap? _preview;
   String? _draggingId;
 
+  /// The window with a move or resize gesture in flight.
+  ///
+  /// Its geometry is applied immediately rather than animated. A window frame
+  /// is animated between *discrete* states — snapping, maximising, restoring —
+  /// but a drag produces a geometry echo every few milliseconds, and each one
+  /// restarted a 180 ms curve. The frame then chased the pointer instead of
+  /// following it, which is a large part of what reads as lag.
+  String? _interactingId;
+
+  void _setInteracting(String? id) {
+    if (_interactingId == id) return;
+    setState(() => _interactingId = id);
+  }
+
   void _onDragTo(String id, Offset global, Size size) {
     if (!widget.snapEnabled) {
       return;
@@ -65,12 +79,19 @@ class _WorkspaceState extends State<Workspace> {
     }
   }
 
+  /// Title-bar drags report position through [_onDragTo], which only fires when
+  /// snapping is enabled — so interaction is marked separately, or a drag with
+  /// snapping off would still animate.
+  void _onMoveStart(String id) => _setInteracting(id);
+
   void _onDragEnd(Size size) {
     final WindowSnap? zone = _preview;
     final String? id = _draggingId;
     setState(() {
       _preview = null;
       _draggingId = null;
+      // Released: a snap or restore from here *should* animate.
+      _interactingId = null;
     });
     if (zone == null || id == null) {
       return;
@@ -115,8 +136,14 @@ class _WorkspaceState extends State<Workspace> {
                 window: w,
                 workspaceSize: size,
                 intents: widget.intents,
-                onDragTo: (Offset p) => _onDragTo(w.id, p, size),
+                animated: _interactingId != w.id,
+                onDragTo: (Offset p) {
+                  _onMoveStart(w.id);
+                  _onDragTo(w.id, p, size);
+                },
                 onDragEnd: () => _onDragEnd(size),
+                onResizeStart: () => _setInteracting(w.id),
+                onResizeEnd: () => _setInteracting(null),
               ),
           ],
         );
@@ -130,16 +157,26 @@ class _Positioned extends StatelessWidget {
     required this.window,
     required this.workspaceSize,
     required this.intents,
+    this.animated = true,
     this.onDragTo,
     this.onDragEnd,
+    this.onResizeStart,
+    this.onResizeEnd,
     super.key,
   });
 
   final WorkspaceWindow window;
   final Size workspaceSize;
   final WorkspaceIntents intents;
+
+  /// False while this window is being dragged or resized, so geometry lands
+  /// on the frame in the same frame the pointer moved.
+  final bool animated;
+
   final ValueChanged<Offset>? onDragTo;
   final VoidCallback? onDragEnd;
+  final VoidCallback? onResizeStart;
+  final VoidCallback? onResizeEnd;
 
   /// Maximised fills the workspace it is given; the shell has already reserved
   /// the menu bar and dock, so "the workspace" is exactly this box.
@@ -147,28 +184,46 @@ class _Positioned extends StatelessWidget {
       ? Offset.zero & workspaceSize
       : window.geometry.rect;
 
+  /// Grab margin around the frame.
+  static const double _slop = 8;
+
+  /// How far a handle reaches *inside* the frame.
+  ///
+  /// Small on purpose. The handles were once painted over the window and
+  /// swallowed clicks on the title-bar close button; they were then moved
+  /// underneath it, which made them unreachable instead — the window covered
+  /// their inner half and the outer half fell outside the box, and Flutter
+  /// does not hit-test outside a box. Now the box is grown to contain the
+  /// whole grab margin, and the handles sit on top but reach only this far in,
+  /// which is nowhere near any button.
+  static const double _lip = 2;
+
   @override
   Widget build(BuildContext context) {
     final Rect r = _rect;
+    final bool resizable = window.displayState != WindowDisplayState.maximised;
+    // The positioned box is the frame plus its grab margin, so every handle
+    // has somewhere to be hit. The window is inset back to its real rect, so
+    // none of this changes where it appears.
+    final double pad = resizable ? _slop : 0;
+
     return AnimatedPositioned(
-      duration: DexMotion.enabled(context)
+      duration: DexMotion.enabled(context) && animated
           ? DexDuration.standard
           : Duration.zero,
       curve: DexMotion.arrive,
-      left: r.left,
-      top: r.top,
-      width: r.width,
-      height: r.height,
+      left: r.left - pad,
+      top: r.top - pad,
+      width: r.width + pad * 2,
+      height: r.height + pad * 2,
       child: Stack(
         clipBehavior: Clip.none,
         children: <Widget>[
-          // Handles first, window second. Painted after the window they sit on
-          // top of the title-bar buttons and swallow clicks on close — the
-          // window must win every hit test inside its own frame, leaving the
-          // handles only the slop outside it.
-          if (window.displayState != WindowDisplayState.maximised)
-            ..._resizeHandles(context),
-          Positioned.fill(
+          Positioned(
+            left: pad,
+            top: pad,
+            width: r.width,
+            height: r.height,
             child: AppWindow(
               window: window,
               intents: intents,
@@ -177,6 +232,9 @@ class _Positioned extends StatelessWidget {
               onDragEnd: onDragEnd,
             ),
           ),
+          // Painted last so they win the border, which is what a person aims
+          // at when resizing.
+          if (resizable) ..._resizeHandles(context),
         ],
       ),
     );
@@ -185,7 +243,9 @@ class _Positioned extends StatelessWidget {
   /// Eight handles with hit slop outside the frame, so a hairline border is
   /// still grabbable without making the border itself thick.
   List<Widget> _resizeHandles(BuildContext context) {
-    const double slop = 8;
+    // Offsets are relative to the padded box, so 0 is the outer edge of the
+    // grab margin and `_slop` is the window's own border.
+    const double band = _slop + _lip;
     Widget handle({
       double? left,
       double? top,
@@ -207,7 +267,10 @@ class _Positioned extends StatelessWidget {
           cursor: cursor,
           child: GestureDetector(
             behavior: HitTestBehavior.translucent,
+            onPanStart: (_) => onResizeStart?.call(),
             onPanUpdate: (DragUpdateDetails d) => onDrag(d.delta),
+            onPanEnd: (_) => onResizeEnd?.call(),
+            onPanCancel: () => onResizeEnd?.call(),
           ),
         ),
       );
@@ -242,67 +305,69 @@ class _Positioned extends StatelessWidget {
     }
 
     return <Widget>[
+      // Edges: inset at both ends by the band so the corners own their square
+      // and an edge drag never turns into a diagonal one.
       handle(
-        left: -slop,
-        top: slop,
-        bottom: slop,
-        width: slop * 2,
+        left: 0,
+        top: band,
+        bottom: band,
+        width: band,
         cursor: SystemMouseCursors.resizeLeftRight,
         onDrag: (Offset d) => resize(dx: d.dx, dw: -d.dx),
       ),
       handle(
-        right: -slop,
-        top: slop,
-        bottom: slop,
-        width: slop * 2,
+        right: 0,
+        top: band,
+        bottom: band,
+        width: band,
         cursor: SystemMouseCursors.resizeLeftRight,
         onDrag: (Offset d) => resize(dw: d.dx),
       ),
       handle(
-        top: -slop,
-        left: slop,
-        right: slop,
-        height: slop * 2,
+        top: 0,
+        left: band,
+        right: band,
+        height: band,
         cursor: SystemMouseCursors.resizeUpDown,
         onDrag: (Offset d) => resize(dy: d.dy, dh: -d.dy),
       ),
       handle(
-        bottom: -slop,
-        left: slop,
-        right: slop,
-        height: slop * 2,
+        bottom: 0,
+        left: band,
+        right: band,
+        height: band,
         cursor: SystemMouseCursors.resizeUpDown,
         onDrag: (Offset d) => resize(dh: d.dy),
       ),
       handle(
-        left: -slop,
-        top: -slop,
-        width: slop * 2,
-        height: slop * 2,
+        left: 0,
+        top: 0,
+        width: band,
+        height: band,
         cursor: SystemMouseCursors.resizeUpLeft,
         onDrag: (Offset d) => resize(dx: d.dx, dy: d.dy, dw: -d.dx, dh: -d.dy),
       ),
       handle(
-        right: -slop,
-        top: -slop,
-        width: slop * 2,
-        height: slop * 2,
+        right: 0,
+        top: 0,
+        width: band,
+        height: band,
         cursor: SystemMouseCursors.resizeUpRight,
         onDrag: (Offset d) => resize(dy: d.dy, dw: d.dx, dh: -d.dy),
       ),
       handle(
-        left: -slop,
-        bottom: -slop,
-        width: slop * 2,
-        height: slop * 2,
+        left: 0,
+        bottom: 0,
+        width: band,
+        height: band,
         cursor: SystemMouseCursors.resizeDownLeft,
         onDrag: (Offset d) => resize(dx: d.dx, dw: -d.dx, dh: d.dy),
       ),
       handle(
-        right: -slop,
-        bottom: -slop,
-        width: slop * 2,
-        height: slop * 2,
+        right: 0,
+        bottom: 0,
+        width: band,
+        height: band,
         cursor: SystemMouseCursors.resizeDownRight,
         onDrag: (Offset d) => resize(dw: d.dx, dh: d.dy),
       ),

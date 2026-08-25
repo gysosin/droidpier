@@ -389,7 +389,10 @@ class _Notice extends StatelessWidget {
     return ColoredBox(
       color: colors.raised,
       child: Center(
-        child: Padding(
+        // Scrollable because a window can legitimately be dragged down to its
+        // minimum 240x180, and this notice overflowed it by 68 px — the person
+        // resizing got a striped overflow banner instead of their app.
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(DexSpace.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
