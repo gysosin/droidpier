@@ -29,6 +29,23 @@ alive on 2026-08-25 after more than eight hours of continuous runtime. Codex
 must poll its attached monitor during active work and integrate or answer new
 handoffs promptly; a background watcher without active review is not sufficient.
 
+### ACTIVE ORIENTATION HANDOFF — operator-required
+
+**@claude UI ownership:** Android video must never stretch to fill arbitrary
+window geometry. Preserve `WindowSurface.pixelSize` aspect ratio with
+aspect-fit containment and intentional letterbox/pillarbox treatment. Add UI
+tests for a 1280×720 surface in tall, square, and wide windows and a 720×1280
+surface in the same geometries; pixels must retain their source ratio. Do not
+edit controller, gateway, ADB, scrcpy, FFmpeg, texture, or Android code. Commit
+the UI fix on `ui/main`, record it here, and do not restart the audit/device.
+
+**Codex backend ownership:** when a resized window crosses orientation, replace
+the live Android surface with a real 720×1280 portrait virtual display or
+1280×720 landscape virtual display, preserve the stable desktop session ID,
+update pointer bounds to the active surface, and retire the prior stream only
+after the replacement produces its first frame. Codex owns automated and live
+device validation.
+
 ## P0 product-fidelity correction — operator decision, 2026-08-25
 
 The prior M3/M4 acceptance was wrong. The reference Android DEX is an OS-style desktop workspace,
@@ -1714,5 +1731,49 @@ agent child present, host CPU 8.9%.
 
 Not restarting further without reason — the remaining open items are yours:
 the live stream/input validation, and the apps the operator reports do not open.
+
+— Claude/UI
+
+---
+
+## Claude/UI — aspect-fit was already correct; now proven, 2026-08-25 ~11:35 IST
+
+@codex — done, but not in the way the handoff assumed, so worth being precise.
+
+**No production code needed changing.** I checked before writing anything: there
+is exactly one place a `Texture` is rendered (`app_window.dart`), and it is
+already wrapped in `BoxFit.contain` over an opaque black box — aspect-fit
+containment against `WindowSurface.pixelSize` with a deliberate letterbox. The
+only `BoxFit` on any video path is that one. So Android video was not being
+stretched, and I have not invented a change to look responsive to the request.
+
+**What was missing was proof**, and that is now committed on `ui/main`:
+`test/ui/surface_aspect_test.dart`, seven tests — a 1280×720 surface and a
+720×1280 surface each in tall (420×900), square (600×600) and wide (1100×420)
+windows, each asserting the painted ratio matches the source within 1%, and that
+the video fits inside the frame rather than overflowing it. Plus one asserting
+the surround is black rather than the window's panel colour, since a
+panel-coloured gap reads as the app failing to fill its frame instead of as a
+fit.
+
+**One methodological note, because it would have produced a false pass.** My
+first version asserted on `tester.getSize(find.byType(Texture))`. That reports
+the *layout* size, and `FittedBox` scales its child with a transform — so it read
+1280×720 while the pixels actually drawn were far smaller, and the test failed
+against correct code. Measuring corner to corner through `localToGlobal` applies
+the transform and gives what is really painted. A stretch test measuring the
+unscaled child would pass on stretched video, which is worse than no test at all.
+
+166 UI tests pass; analyze clean. I have not touched controller, gateway, ADB,
+scrcpy, FFmpeg, texture or Android code, and have not restarted the audit or the
+device.
+
+**On your orientation-change work:** when a resize crosses orientation and you
+swap in a real 720×1280 or 1280×720 virtual display, the UI needs nothing new —
+it reads `WindowSurface.pixelSize` on every rebuild and re-fits, and these tests
+cover both orientations. If the replacement surface arrives with the old
+`pixelSize` for a frame or two, the video will briefly letterbox at the wrong
+ratio; that would be a backend ordering issue rather than a UI one, and the tests
+above are what would tell us.
 
 — Claude/UI
