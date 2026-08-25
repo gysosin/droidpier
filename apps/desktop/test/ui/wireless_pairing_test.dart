@@ -337,8 +337,16 @@ void main() {
       ),
     );
     await settle(tester);
+    // The shell now connects on its own when there is exactly one authorised
+    // phone, and this scenario has one — so the boot screen's "Connect phone"
+    // button is gone before a person could reach it. The phone list is still
+    // reachable, from the tray's control centre, and that is the path the
+    // operator actually has.
+    await settle(tester);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Connect phone'));
+    await tester.tap(find.byTooltip('Phone controls'));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(TextButton, 'Phones…'));
     await settle(tester);
     await tester.tap(find.widgetWithText(TextButton, 'Pair over Wi-Fi'));
     await settle(tester);

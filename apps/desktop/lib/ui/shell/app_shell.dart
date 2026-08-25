@@ -117,6 +117,101 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  /// Attempts spent. Auto-connect stops after [_autoConnectLimit] so a phone
+  /// that genuinely cannot connect does not retry forever.
+  int _autoConnectAttempts = 0;
+  static const int _autoConnectLimit = 3;
+
+  /// True once a connection actually succeeded, or once the person has taken
+  /// over. Latching on *success* rather than on the attempt is the difference
+  /// between a transient race resolving itself and the desk never appearing:
+  /// the first cut set the latch before calling, so one failed attempt — an
+  /// adb server still starting, a device that flickered during discovery —
+  /// stranded the app on the boot screen with no retry, which is exactly what
+  /// was observed at runtime.
+  bool _autoConnectDone = false;
+
+  /// Guards against a second attempt starting while one is in flight, since
+  /// this is driven from `build` and several frames can pass before the first
+  /// command resolves.
+  bool _autoConnectInFlight = false;
+
+  /// Long enough that a retry is not a busy loop, short enough that a person
+  /// watching the boot screen does not conclude it has hung.
+  static const Duration _autoConnectBackoff = Duration(seconds: 1);
+  Timer? _autoConnectRetry;
+
+  /// Connects on its own when there is exactly one authorised phone.
+  ///
+  /// The backend already auto-*selects* that phone but never connects, so the
+  /// product always opened on a boot screen with a single button — the
+  /// operator hit that as a connection failure more than once. Approved in
+  /// `docs/PROJECT_SPEC.md` rather than assumed, because when to issue
+  /// `connect` is a product decision.
+  ///
+  /// Deliberately narrow. Zero devices, several devices, or an unauthorised
+  /// one all still require a choice, because in those cases there is a real
+  /// question only the person can answer.
+  void _maybeAutoConnect() {
+    if (_autoConnectDone || _autoConnectInFlight) return;
+    if (_s.boot.isReady) {
+      // Connected by any route — this one, or the person choosing a phone.
+      _autoConnectDone = true;
+      return;
+    }
+    if (_autoConnectAttempts >= _autoConnectLimit) return;
+    if (_s.deviceStatus != LoadStatus.ready) return;
+    final List<DeviceSummary> authorised = _s.devices
+        .where((DeviceSummary d) => d.status == DeviceStatus.authorized)
+        .toList();
+    if (authorised.length != 1) return;
+
+    _autoConnectAttempts++;
+    _autoConnectInFlight = true;
+    // After the frame: this runs from build, and a facade command can emit a
+    // new snapshot synchronously.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      bool connected = false;
+      try {
+        if (!mounted) return;
+        final VoidResult selected = await widget.facade.selectDevice(
+          authorised.single.id,
+        );
+        // Connecting after a failed select would act on whatever was selected
+        // before, which could be nothing or the wrong phone.
+        if (!mounted || selected is! CommandSuccess) return;
+        connected =
+            await widget.facade.connectSelectedDevice() is CommandSuccess;
+      } finally {
+        // Order matters, and every exit path runs through here. The retry is
+        // scheduled only after the in-flight flag is cleared, or the timer
+        // would find the guard still closed and do nothing. Scheduling inside
+        // the `try` also missed the early returns entirely — a failed
+        // `selectDevice` scheduled nothing at all and spent an attempt.
+        _autoConnectInFlight = false;
+        if (connected) {
+          _autoConnectDone = true;
+        } else {
+          _scheduleAutoConnectRetry();
+        }
+      }
+    });
+  }
+
+  /// Re-runs the check after a pause.
+  ///
+  /// `_maybeAutoConnect` is driven from `build`, so without this a retry
+  /// depends on some unrelated snapshot happening to arrive and rebuild the
+  /// shell. On a phone that failed to connect there may be no such snapshot,
+  /// and waiting for one is how a person ends up staring at a boot screen.
+  void _scheduleAutoConnectRetry() {
+    if (_autoConnectDone || _autoConnectAttempts >= _autoConnectLimit) return;
+    _autoConnectRetry?.cancel();
+    _autoConnectRetry = Timer(_autoConnectBackoff, () {
+      if (mounted) setState(() {});
+    });
+  }
+
   /// The time the desk should display.
   DateTime get _now => widget.now ?? _tick;
 
@@ -330,6 +425,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     _clock?.cancel();
+    _autoConnectRetry?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
   }
@@ -454,6 +550,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _content(BuildContext context) {
+    _maybeAutoConnect();
     // Before the link is up the boot screen is the whole window: there is
     // nothing else to do until it finishes.
     if (!_s.boot.isReady) {
@@ -518,46 +615,52 @@ class _AppShellState extends State<AppShell> {
     return Column(
       children: <Widget>[
         Expanded(
-          child: Workspace(
-            windows: _windows(context),
-            intents: _intents,
-            snapEnabled: _snapEnabled,
-            emptyChild: Desk(
-              snapshot: _s,
-              now: _now,
-              onOpenLauncher: _toggleDrawer,
-              onMediaAction: widget.facade.sendMediaAction,
-              onFocusWindow: _focusOrRestore,
-              onCloseWindow: widget.facade.closeWindow,
-              onToggleControl: widget.facade.setDeviceControl,
-              onToggleClipboardSync: widget.facade.setClipboardSync,
-              onSetVolume: widget.facade.setVolume,
-              onManagePhones: () => setState(() => _deviceDialogOpen = true),
-              onOpenPermissions: () => setState(() {
-                _permissionsOpen = true;
-                _drawerOpen = false;
-              }),
-              onOpenSettings: () => setState(() {
-                _settingsOpen = true;
-                _drawerOpen = false;
-              }),
-              onLaunchApplication: (AndroidApplication app) =>
-                  widget.facade.launchApplication(app.packageName),
-              onDismissNotification: (String id) async {
-                await widget.facade.dismissNotification(id);
-              },
-              onActivateNotification: (String id) async {
-                await widget.facade.activateNotification(id);
-              },
-              onDismissAllNotifications: () async {
-                await widget.facade.dismissAllNotifications();
-              },
+          child: Desk(
+            snapshot: _s,
+            now: _now,
+            onOpenLauncher: _toggleDrawer,
+            onMediaAction: widget.facade.sendMediaAction,
+            onFocusWindow: _focusOrRestore,
+            onCloseWindow: widget.facade.closeWindow,
+            onToggleControl: widget.facade.setDeviceControl,
+            onToggleClipboardSync: widget.facade.setClipboardSync,
+            onSetVolume: widget.facade.setVolume,
+            onManagePhones: () => setState(() => _deviceDialogOpen = true),
+            onOpenPermissions: () => setState(() {
+              _permissionsOpen = true;
+              _drawerOpen = false;
+            }),
+            onOpenSettings: () => setState(() {
+              _settingsOpen = true;
+              _drawerOpen = false;
+            }),
+            onLaunchApplication: (AndroidApplication app) =>
+                widget.facade.launchApplication(app.packageName),
+            onDismissNotification: (String id) async {
+              await widget.facade.dismissNotification(id);
+            },
+            onActivateNotification: (String id) async {
+              await widget.facade.activateNotification(id);
+            },
+            onDismissAllNotifications: () async {
+              await widget.facade.dismissAllNotifications();
+            },
+            // The desk hosts the compositor rather than being its
+            // background, so the taskbar can paint above app windows and
+            // reserve the work area from them.
+            workspace: Workspace(
               windows: _windows(context),
-              minimisedWindows: _workspace.values
-                  .where((WorkspaceWindow w) => w.isMinimised)
-                  .map((WorkspaceWindow w) => w.id)
-                  .toSet(),
+              intents: _intents,
+              snapEnabled: _snapEnabled,
+              // The desk is already behind it; a second ground here would
+              // paint over the wallpaper, the icons and the widgets.
+              emptyChild: const SizedBox.shrink(),
             ),
+            windows: _windows(context),
+            minimisedWindows: _workspace.values
+                .where((WorkspaceWindow w) => w.isMinimised)
+                .map((WorkspaceWindow w) => w.id)
+                .toSet(),
           ),
         ),
         LinkRailTrace(telemetry: _s.telemetry, live: !_recovering),
