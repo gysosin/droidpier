@@ -225,6 +225,8 @@ class _StreamBenchState extends State<_StreamBench> {
         'stage': widget.configuration.stage,
         'fps_mean': _round1(fps.mean),
         'fps_min': _round1(fps.minimum),
+        'presented_fps': _round1(fps.presentedMean),
+        'presented_fps_min': _round1(fps.presentedMinimum),
         'dropped': fps.dropped,
         'latency_ms_median': latency == null
             ? null
@@ -267,8 +269,10 @@ class _StreamBenchState extends State<_StreamBench> {
     final clockTicks = await _clockTicksPerSecond();
     final stopwatch = Stopwatch()..start();
     var previousFrames = initial.frames;
+    var previousPresentedFrames = initial.presentedFrames;
     var previousElapsed = Duration.zero;
     var minimum = double.infinity;
+    var presentedMinimum = double.infinity;
     for (var second = 1; second <= duration.inSeconds; second += 1) {
       final target = Duration(seconds: second);
       final remaining = target - stopwatch.elapsed;
@@ -279,8 +283,14 @@ class _StreamBenchState extends State<_StreamBench> {
           (currentElapsed - previousElapsed).inMicroseconds /
           Duration.microsecondsPerSecond;
       final intervalFps = (current.frames - previousFrames) / intervalSeconds;
+      final presentedIntervalFps =
+          (current.presentedFrames - previousPresentedFrames) / intervalSeconds;
       if (intervalFps < minimum) minimum = intervalFps;
+      if (presentedIntervalFps < presentedMinimum) {
+        presentedMinimum = presentedIntervalFps;
+      }
       previousFrames = current.frames;
+      previousPresentedFrames = current.presentedFrames;
       previousElapsed = currentElapsed;
     }
     final finalStats = await _texture.stats(textureId);
@@ -291,6 +301,9 @@ class _StreamBenchState extends State<_StreamBench> {
     return _FpsMeasurement(
       mean: (finalStats.frames - initial.frames) / seconds,
       minimum: minimum,
+      presentedMean:
+          (finalStats.presentedFrames - initial.presentedFrames) / seconds,
+      presentedMinimum: presentedMinimum,
       dropped: finalStats.droppedFrames - initial.droppedFrames,
       cpuPercent: (cpuAfter - cpuBefore) / clockTicks / seconds * 100,
       finalFrameCount: finalStats.frames,
@@ -479,7 +492,7 @@ class _StreamBenchState extends State<_StreamBench> {
     if (!widget.configuration.gate) return true;
     final config = widget.configuration;
     final latency = output['latency_ms_median'] as num?;
-    return (output['fps_mean']! as num) >= config.minimumFps &&
+    return (output['presented_fps']! as num) >= config.minimumFps &&
         (output['dropped']! as num) <= 0 &&
         latency != null &&
         output['latency_status'] == 'ok' &&
@@ -575,6 +588,8 @@ class _FpsMeasurement {
   const _FpsMeasurement({
     required this.mean,
     required this.minimum,
+    required this.presentedMean,
+    required this.presentedMinimum,
     required this.dropped,
     required this.cpuPercent,
     required this.finalFrameCount,
@@ -582,6 +597,8 @@ class _FpsMeasurement {
 
   final double mean;
   final double minimum;
+  final double presentedMean;
+  final double presentedMinimum;
   final int dropped;
   final double cpuPercent;
   final int finalFrameCount;
