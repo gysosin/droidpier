@@ -427,6 +427,7 @@ class FakeTextureHost implements WindowTextureHost {
   Future<WindowTextureStats> stats(int textureId) async =>
       const WindowTextureStats(
         frames: 0,
+        presentedFrames: 0,
         lastFrameMonotonicUs: 0,
         centerLuma: 0,
         probeLuma: 0,

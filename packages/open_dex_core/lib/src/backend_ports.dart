@@ -90,6 +90,7 @@ class WindowBackendTelemetry {
 class WindowTextureStats {
   const WindowTextureStats({
     required this.frames,
+    required this.presentedFrames,
     required this.lastFrameMonotonicUs,
     required this.centerLuma,
     required this.probeLuma,
@@ -97,6 +98,7 @@ class WindowTextureStats {
   });
 
   final int frames;
+  final int presentedFrames;
   final int lastFrameMonotonicUs;
   final int centerLuma;
   final int probeLuma;

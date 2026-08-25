@@ -37,6 +37,7 @@ class LinuxTextureHost implements WindowTextureHost {
     final value = await texture.stats(textureId);
     return WindowTextureStats(
       frames: value.frames,
+      presentedFrames: value.presentedFrames,
       lastFrameMonotonicUs: value.lastFrameMonotonicUs,
       centerLuma: value.centerLuma,
       probeLuma: value.probeLuma,

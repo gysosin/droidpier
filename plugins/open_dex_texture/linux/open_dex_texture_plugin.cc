@@ -32,6 +32,7 @@ struct _OpenDexFrameTexture {
   GThread* reader;
   gint stopping;
   gint frame_count;
+  gint presented_frame_count;
   gint64 last_frame_monotonic_us;
   gint center_luma;
   gint probe_luma;
@@ -58,6 +59,7 @@ static gboolean open_dex_frame_texture_copy_pixels(
   if (self->has_new_frame) {
     self->presenting_buffer = self->ready_buffer;
     self->has_new_frame = FALSE;
+    g_atomic_int_inc(&self->presented_frame_count);
   }
   *out_buffer = self->buffers[self->presenting_buffer];
   *width = self->width;
@@ -332,8 +334,10 @@ static FlMethodResponse* handle_stats(OpenDexTexturePlugin* self,
   gint probe_luma;
   gint dropped_frames;
   gint frames;
+  gint presented_frames;
   g_mutex_lock(&texture->mutex);
   frames = g_atomic_int_get(&texture->frame_count);
+  presented_frames = g_atomic_int_get(&texture->presented_frame_count);
   last_frame_monotonic_us = texture->last_frame_monotonic_us;
   center_luma = texture->center_luma;
   probe_luma = texture->probe_luma;
@@ -342,6 +346,8 @@ static FlMethodResponse* handle_stats(OpenDexTexturePlugin* self,
 
   g_autoptr(FlValue) result = fl_value_new_map();
   fl_value_set_string_take(result, "frames", fl_value_new_int(frames));
+  fl_value_set_string_take(result, "presentedFrames",
+                           fl_value_new_int(presented_frames));
   fl_value_set_string_take(result, "lastFrameMonotonicUs",
                            fl_value_new_int(last_frame_monotonic_us));
   fl_value_set_string_take(result, "centerLuma",
