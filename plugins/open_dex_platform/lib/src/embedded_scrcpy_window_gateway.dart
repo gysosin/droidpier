@@ -477,7 +477,6 @@ class EmbeddedScrcpyWindowGateway
       _telemetry.add(
         WindowBackendTelemetry(
           sessionId: sessionId,
-          framesPerSecond: fps,
           producedFramesPerSecond: fps,
         ),
       );
@@ -496,7 +495,6 @@ class EmbeddedScrcpyWindowGateway
       _telemetry.add(
         WindowBackendTelemetry(
           sessionId: sessionId,
-          framesPerSecond: fps,
           producedFramesPerSecond: fps,
         ),
       );

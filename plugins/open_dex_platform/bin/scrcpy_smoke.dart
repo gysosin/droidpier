@@ -52,7 +52,8 @@ Future<void> main(List<String> arguments) async {
     }
     stdout.writeln(
       'scrcpySession=${session.id} '
-      'fps=${sessionTelemetry.last.framesPerSecond}',
+      'produced_fps=${sessionTelemetry.last.producedFramesPerSecond} '
+      'presented_fps=${sessionTelemetry.last.presentedFramesPerSecond}',
     );
     await gateway.close(session.id);
     stdout.writeln('scrcpySession=${session.id} closed=true');

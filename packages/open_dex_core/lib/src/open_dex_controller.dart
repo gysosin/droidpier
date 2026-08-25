@@ -1235,12 +1235,13 @@ class OpenDexController implements OpenDexFacade {
   void _handleWindowTelemetry(WindowBackendTelemetry update) {
     final window = _window(update.sessionId);
     if (window == null) return;
+    final displayRate =
+        update.presentedFramesPerSecond ?? update.producedFramesPerSecond;
     final windows = [
       for (final candidate in _snapshot.windows)
         candidate.id == update.sessionId
             ? _copyWindow(
                 candidate,
-                framesPerSecond: update.framesPerSecond,
                 producedFramesPerSecond: update.producedFramesPerSecond,
                 presentedFramesPerSecond: update.presentedFramesPerSecond,
                 droppedFramesPerSecond: update.droppedFramesPerSecond,
@@ -1266,13 +1267,12 @@ class OpenDexController implements OpenDexFacade {
           volume: old.volume,
           linkLatency: old.linkLatency,
           throughput: old.throughput,
-          framesPerSecond: TelemetryMeasurement(
-            value:
-                update.presentedFramesPerSecond ??
-                update.producedFramesPerSecond ??
-                update.framesPerSecond,
-            unit: TelemetryUnit.framesPerSecond,
-          ),
+          framesPerSecond: displayRate == null
+              ? old.framesPerSecond
+              : TelemetryMeasurement(
+                  value: displayRate,
+                  unit: TelemetryUnit.framesPerSecond,
+                ),
         ),
       ),
     );
@@ -1354,7 +1354,6 @@ class OpenDexController implements OpenDexFacade {
     WindowDisplayState? displayState,
     int? zOrder,
     WindowSurface? surface,
-    double? framesPerSecond,
     double? producedFramesPerSecond,
     double? presentedFramesPerSecond,
     double? droppedFramesPerSecond,
@@ -1369,7 +1368,6 @@ class OpenDexController implements OpenDexFacade {
     displayState: displayState ?? source.displayState,
     zOrder: zOrder ?? source.zOrder,
     surface: surface ?? source.surface,
-    framesPerSecond: framesPerSecond ?? source.framesPerSecond,
     producedFramesPerSecond:
         producedFramesPerSecond ?? source.producedFramesPerSecond,
     presentedFramesPerSecond:

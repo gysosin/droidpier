@@ -504,7 +504,6 @@ class DirectScrcpyWindowGateway
           _telemetry.add(
             WindowBackendTelemetry(
               sessionId: session.id,
-              framesPerSecond: presented,
               producedFramesPerSecond: produced,
               presentedFramesPerSecond: presented,
               droppedFramesPerSecond: dropped,
