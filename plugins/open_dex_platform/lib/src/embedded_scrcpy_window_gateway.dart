@@ -25,7 +25,7 @@ class EmbeddedScrcpyWindowGateway
     this.startTimeout = const Duration(seconds: 15),
     this.processStopTimeout = const Duration(seconds: 3),
     this.surfaceRetireDelay = const Duration(milliseconds: 34),
-    this.taskMonitorInterval = const Duration(seconds: 2),
+    this.taskMonitorInterval = const Duration(seconds: 5),
     this.pixelSize = const WindowPixelSize(width: 1280, height: 896),
     this.onDisplayCreated,
   }) {
@@ -644,7 +644,11 @@ class EmbeddedScrcpyWindowGateway
   }
 
   Future<void> _checkApplicationTasks() async {
-    if (_taskMonitorActive || _sessions.isEmpty) return;
+    if (_taskMonitorActive ||
+        _sessions.isEmpty ||
+        _sessions.values.any((session) => session.pointerProcess != null)) {
+      return;
+    }
     _taskMonitorActive = true;
     try {
       final outputs = <String, String>{};
