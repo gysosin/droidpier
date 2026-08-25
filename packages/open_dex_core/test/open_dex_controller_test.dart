@@ -140,6 +140,7 @@ void main() {
       windows.addTelemetry(controller.snapshot.windows.single.id, 60);
       expect(controller.snapshot.telemetry.framesPerSecond?.value, 60);
       expect(controller.snapshot.windows.single.framesPerSecond, 60);
+      expect(controller.snapshot.windows.single.producedFramesPerSecond, 60);
       windows.onClose = (_) => expect(controller.snapshot.windows, isEmpty);
       await controller.closeWindow(controller.snapshot.windows.single.id);
       expect(controller.snapshot.windows, isEmpty);
@@ -789,6 +790,7 @@ class FakeWindowGateway
       WindowBackendTelemetry(
         sessionId: sessionId,
         framesPerSecond: framesPerSecond,
+        producedFramesPerSecond: framesPerSecond,
       ),
     );
   }

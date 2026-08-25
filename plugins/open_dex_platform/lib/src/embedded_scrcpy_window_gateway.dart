@@ -475,7 +475,11 @@ class EmbeddedScrcpyWindowGateway
     final fps = fpsMatch == null ? null : double.tryParse(fpsMatch.group(1)!);
     if (fps != null && fps >= 0 && !_telemetry.isClosed) {
       _telemetry.add(
-        WindowBackendTelemetry(sessionId: sessionId, framesPerSecond: fps),
+        WindowBackendTelemetry(
+          sessionId: sessionId,
+          framesPerSecond: fps,
+          producedFramesPerSecond: fps,
+        ),
       );
     }
   });
@@ -490,7 +494,11 @@ class EmbeddedScrcpyWindowGateway
     final fps = match == null ? null : double.tryParse(match.group(1)!);
     if (fps != null && fps >= 0 && !_telemetry.isClosed) {
       _telemetry.add(
-        WindowBackendTelemetry(sessionId: sessionId, framesPerSecond: fps),
+        WindowBackendTelemetry(
+          sessionId: sessionId,
+          framesPerSecond: fps,
+          producedFramesPerSecond: fps,
+        ),
       );
     }
   });

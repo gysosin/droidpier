@@ -140,8 +140,17 @@ class DirectScrcpyWindowGateway
         );
       }
       final meta = await _nextSessionMeta(events).timeout(startTimeout);
-      final config = await _nextConfig(events).timeout(startTimeout);
-      surface = await _startDecoderSurface(meta.pixelSize, config, control);
+      await control.startApp(application.packageName);
+      final configured = await _nextConfiguredSession(
+        events,
+        meta,
+      ).timeout(startTimeout);
+      final config = configured.config;
+      surface = await _startDecoderSurface(
+        configured.meta.pixelSize,
+        config,
+        control,
+      );
 
       ScrcpyVideoPacket? firstKey;
       while (await events.moveNext().timeout(startTimeout)) {
@@ -163,7 +172,6 @@ class DirectScrcpyWindowGateway
         surface.textureId,
         timeout: firstFrameTimeout,
       );
-      await control.startApp(application.packageName);
       final displayId = await server.displayId.timeout(startTimeout);
       final directSession = _DirectSession(
         id: resolvedId,
@@ -271,12 +279,19 @@ class DirectScrcpyWindowGateway
     );
   }
 
-  Future<ScrcpyVideoPacket> _nextConfig(
+  Future<({ScrcpySessionMeta meta, ScrcpyVideoPacket config})>
+  _nextConfiguredSession(
     StreamIterator<ScrcpyVideoEvent> events,
+    ScrcpySessionMeta initialMeta,
   ) async {
+    var meta = initialMeta;
     while (await events.moveNext()) {
       final event = events.current;
-      if (event is ScrcpyVideoPacket && event.isConfig) return event;
+      if (event is ScrcpySessionMeta) {
+        meta = event;
+      } else if (event is ScrcpyVideoPacket && event.isConfig) {
+        return (meta: meta, config: event);
+      }
     }
     throw const ScrcpyVideoStreamException(
       'The scrcpy video stream ended before decoder configuration.',
