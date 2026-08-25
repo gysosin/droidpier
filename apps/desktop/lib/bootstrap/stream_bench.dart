@@ -174,7 +174,7 @@ class _StreamBenchState extends State<_StreamBench> {
       await _waitForFrameAfter(surface.textureId, beforeProbeLaunch.frames);
       openTimer.stop();
 
-      await _waitForSteadyFrameProduction(surface.textureId);
+      final warmup = await _waitForSteadyFrameProduction(surface.textureId);
       final fps = await _measureFpsAndCpu(surface.textureId);
       await _launchProbeProcess(device.id, displayId, 'latency');
       await _waitForFrameAfter(surface.textureId, fps.finalFrameCount);
@@ -182,9 +182,16 @@ class _StreamBenchState extends State<_StreamBench> {
         surface.textureId,
         timeout: const Duration(seconds: 2),
       );
-      final latency = phaseBacklog
-          ? List<double>.filled(20, 3000)
-          : await _measureLatency(sessionId, surface);
+      List<double>? latency;
+      var latencyStatus = 'not_measured_backlog';
+      if (!phaseBacklog) {
+        try {
+          latency = await _measureLatency(sessionId, surface);
+          latencyStatus = 'ok';
+        } on TimeoutException {
+          latencyStatus = 'not_measured_timeout';
+        }
+      }
       final input = await _measureInputThroughput(sessionId, surface);
 
       widget.probeMode.value = 'motion';
@@ -219,13 +226,19 @@ class _StreamBenchState extends State<_StreamBench> {
         'fps_mean': _round1(fps.mean),
         'fps_min': _round1(fps.minimum),
         'dropped': fps.dropped,
-        'latency_ms_median': _round1(_percentile(latency, 50)),
-        'latency_ms_p90': _round1(_percentile(latency, 90)),
+        'latency_ms_median': latency == null
+            ? null
+            : _round1(_percentile(latency, 50)),
+        'latency_ms_p90': latency == null
+            ? null
+            : _round1(_percentile(latency, 90)),
+        'latency_status': latencyStatus,
         'open_ms': _round1(openTimer.elapsedMicroseconds / 1000),
         'resize_ms': _round1(resizeTimer.elapsedMicroseconds / 1000),
         'cpu_pct': _round1(fps.cpuPercent),
         'input_p95_ms': _round1(_percentile(input.durationsMs, 95)),
         'input_queue_max': input.maximumPending,
+        'warmup': warmup,
         'phase_backlog': phaseBacklog ? 1 : 0,
         'leaks': leaks,
       };
@@ -235,7 +248,7 @@ class _StreamBenchState extends State<_StreamBench> {
       output = <String, Object?>{
         'stage': widget.configuration.stage,
         'error': error.toString(),
-        'leaks': -1,
+        'leaks': null,
       };
       stderr.writeln(stackTrace);
     }
@@ -284,25 +297,34 @@ class _StreamBenchState extends State<_StreamBench> {
     );
   }
 
-  Future<void> _waitForSteadyFrameProduction(int textureId) async {
+  Future<String> _waitForSteadyFrameProduction(int textureId) async {
     var previous = await _texture.stats(textureId);
-    var stableIntervals = 0;
-    var lastRate = 0;
-    for (var interval = 0; interval < 15; interval += 1) {
-      await Future<void>.delayed(const Duration(seconds: 1));
+    final stopwatch = Stopwatch()..start();
+    var previousElapsed = Duration.zero;
+    final rates = <double>[];
+    for (var second = 1; second <= 15; second += 1) {
+      final target = Duration(seconds: second);
+      final remaining = target - stopwatch.elapsed;
+      if (remaining > Duration.zero) await Future<void>.delayed(remaining);
       final current = await _texture.stats(textureId);
-      lastRate = current.frames - previous.frames;
+      final currentElapsed = stopwatch.elapsed;
+      final intervalSeconds =
+          (currentElapsed - previousElapsed).inMicroseconds /
+          Duration.microsecondsPerSecond;
+      final rate = (current.frames - previous.frames) / intervalSeconds;
       previous = current;
-      if (lastRate >= 30 && lastRate <= 65) {
-        stableIntervals += 1;
-        if (stableIntervals >= 3) return;
-      } else {
-        stableIntervals = 0;
+      previousElapsed = currentElapsed;
+      rates.add(rate);
+      if (rates.length > 3) rates.removeAt(0);
+      if (rates.length == 3) {
+        final minimum = rates.reduce((a, b) => a < b ? a : b);
+        final maximum = rates.reduce((a, b) => a > b ? a : b);
+        final mean = rates.reduce((a, b) => a + b) / rates.length;
+        final tolerance = (mean * 0.1).clamp(4.0, double.infinity);
+        if (maximum - minimum <= tolerance) return 'stable';
       }
     }
-    throw TimeoutException(
-      'The decoder did not leave its startup burst (last fps=$lastRate).',
-    );
+    return 'unstable';
   }
 
   Future<List<double>> _measureLatency(
@@ -335,9 +357,12 @@ class _StreamBenchState extends State<_StreamBench> {
           pointerId: 0,
         ),
       );
-      await _waitForLumaChange(surface.textureId, before.centerLuma);
-      timer.stop();
-      _requireSuccess(await up, 'latency pointer up');
+      try {
+        await _waitForLumaChange(surface.textureId, before.centerLuma);
+        timer.stop();
+      } finally {
+        _requireSuccess(await up, 'latency pointer up');
+      }
       samples.add(timer.elapsedMicroseconds / 1000);
     }
     return samples;
@@ -453,9 +478,12 @@ class _StreamBenchState extends State<_StreamBench> {
   bool _passesGate(Map<String, Object?> output) {
     if (!widget.configuration.gate) return true;
     final config = widget.configuration;
+    final latency = output['latency_ms_median'] as num?;
     return (output['fps_mean']! as num) >= config.minimumFps &&
         (output['dropped']! as num) <= 0 &&
-        (output['latency_ms_median']! as num) <= config.maximumLatencyMs &&
+        latency != null &&
+        output['latency_status'] == 'ok' &&
+        latency <= config.maximumLatencyMs &&
         (output['open_ms']! as num) <= config.maximumOpenMs &&
         (output['resize_ms']! as num) <= config.maximumResizeMs &&
         (output['cpu_pct']! as num) <= config.maximumCpuPercent &&
