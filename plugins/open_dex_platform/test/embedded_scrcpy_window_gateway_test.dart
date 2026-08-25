@@ -20,6 +20,7 @@ void main() {
       final ffmpeg = File('${runtime.path}/ffmpeg')..createSync();
       final executor = FakeExecutor();
       final launcher = FakeLauncher();
+      final pointers = FakePointerLauncher();
       final textures = FakeTextureHost();
       final gateway = EmbeddedScrcpyWindowGateway(
         executable: scrcpy.path,
@@ -29,6 +30,7 @@ void main() {
         textureHost: textures,
         processExecutor: executor,
         processLauncher: launcher,
+        pointerProcessLauncher: pointers,
         surfaceRetireDelay: Duration.zero,
       );
       addTearDown(gateway.dispose);
@@ -93,23 +95,9 @@ void main() {
           pointerId: 1,
         ),
       );
-      expect(
-        executor.calls.last.arguments,
-        containsAllInOrder([
-          '-s',
-          'device-1',
-          'shell',
-          'input',
-          '-d',
-          '28',
-          'motionevent',
-          'DOWN',
-          '320',
-          '180',
-        ]),
-      );
+      expect(pointers.commands.last, 'input -d 28 motionevent DOWN 320 180');
 
-      executor.blockInput = true;
+      pointers.blockInput = true;
       final queuedInput = [
         gateway.sendPointer(
           session.id,
@@ -149,15 +137,16 @@ void main() {
         ),
       ];
       await Future<void>.delayed(Duration.zero);
-      expect(executor.inputCalls, hasLength(2));
-      expect(executor.maximumConcurrentInputCalls, 1);
-      executor.releaseInput();
+      expect(pointers.commands, hasLength(2));
+      expect(pointers.maximumConcurrentInputCalls, 1);
+      pointers.releaseInput();
       await Future.wait(queuedInput);
-      expect(executor.maximumConcurrentInputCalls, 1);
-      expect(executor.inputCalls.skip(1).map((call) => call.arguments), [
-        containsAllInOrder(['motionevent', 'MOVE', '10', '10']),
-        containsAllInOrder(['motionevent', 'MOVE', '30', '30']),
-        containsAllInOrder(['motionevent', 'UP', '30', '30']),
+      expect(pointers.maximumConcurrentInputCalls, 1);
+      expect(pointers.commands, [
+        'input -d 28 motionevent DOWN 320 180',
+        'input -d 28 motionevent MOVE 10 10',
+        'input -d 28 motionevent MOVE 30 30',
+        'input -d 28 motionevent UP 30 30',
       ]);
 
       final resized = await gateway.resizeSurface(
@@ -189,10 +178,7 @@ void main() {
           pointerId: 2,
         ),
       );
-      expect(
-        executor.calls.last.arguments,
-        containsAllInOrder(['-d', '29', 'motionevent', 'DOWN', '719', '1279']),
-      );
+      expect(pointers.commands.last, 'input -d 29 motionevent DOWN 719 1279');
 
       await gateway.close(session.id);
       expect(textures.closed, [77, 78]);
@@ -489,6 +475,75 @@ class ProcessStart {
   final List<String> arguments;
 }
 
+class FakePointerLauncher implements ManagedProcessLauncher {
+  final commands = <String>[];
+  final processes = <FakePointerProcess>[];
+  bool blockInput = false;
+  int concurrentInputCalls = 0;
+  int maximumConcurrentInputCalls = 0;
+  Completer<void>? _inputGate;
+
+  void releaseInput() => _inputGate?.complete();
+
+  @override
+  Future<ManagedProcess> start(
+    String executable,
+    List<String> arguments, {
+    Map<String, String> environment = const {},
+    String? workingDirectory,
+    bool captureOutput = false,
+    bool lineBufferedOutput = false,
+  }) async {
+    expect(arguments, ['-s', 'device-1', 'shell']);
+    final process = FakePointerProcess(this);
+    processes.add(process);
+    return process;
+  }
+
+  Future<void> record(String data) async {
+    commands.add(data.trim());
+    concurrentInputCalls += 1;
+    if (concurrentInputCalls > maximumConcurrentInputCalls) {
+      maximumConcurrentInputCalls = concurrentInputCalls;
+    }
+    if (blockInput) {
+      _inputGate ??= Completer<void>();
+      await _inputGate!.future;
+    }
+    concurrentInputCalls -= 1;
+  }
+}
+
+class FakePointerProcess implements ManagedProcess {
+  FakePointerProcess(this.owner);
+
+  final FakePointerLauncher owner;
+  final exit = Completer<int>();
+
+  @override
+  Future<int> get exitCode => exit.future;
+
+  @override
+  Stream<List<int>> get stdout => const Stream.empty();
+
+  @override
+  Stream<List<int>> get stderr => const Stream.empty();
+
+  @override
+  Future<void> writeInput(String data) => owner.record(data);
+
+  @override
+  Future<void> closeInput() async {
+    if (!exit.isCompleted) exit.complete(0);
+  }
+
+  @override
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
+    if (!exit.isCompleted) exit.complete(0);
+    return true;
+  }
+}
+
 class FakeLauncher implements ManagedProcessLauncher {
   final starts = <ProcessStart>[];
   final processes = <FakeProcess>[];
@@ -542,6 +597,14 @@ class FakeProcess implements ManagedProcess {
 
   @override
   Stream<List<int>> get stderr => stderrController.stream;
+
+  @override
+  Future<void> writeInput(String data) async {}
+
+  @override
+  Future<void> closeInput() async {
+    if (!exit.isCompleted) exit.complete(0);
+  }
 
   @override
   bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {

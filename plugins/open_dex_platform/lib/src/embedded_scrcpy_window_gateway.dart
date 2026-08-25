@@ -20,6 +20,7 @@ class EmbeddedScrcpyWindowGateway
     required this.adb,
     required this.textureHost,
     this.processLauncher = const SystemManagedProcessLauncher(),
+    this.pointerProcessLauncher = const SystemManagedProcessLauncher(),
     this.processExecutor = const SystemProcessExecutor(),
     this.startTimeout = const Duration(seconds: 15),
     this.processStopTimeout = const Duration(seconds: 3),
@@ -49,6 +50,7 @@ class EmbeddedScrcpyWindowGateway
   final AdbClient adb;
   final WindowTextureHost textureHost;
   final ManagedProcessLauncher processLauncher;
+  final ManagedProcessLauncher pointerProcessLauncher;
   final ProcessExecutor processExecutor;
   final Duration startTimeout;
   final Duration processStopTimeout;
@@ -372,6 +374,10 @@ class EmbeddedScrcpyWindowGateway
     return session.inputDispatcher.submit(
       () async {
         try {
+          if (sample.phase != WindowPointerPhase.scroll) {
+            await _sendPersistentPointerCommand(session, command, sample.phase);
+            return;
+          }
           await adb.shell(session.device.id, command);
         } on Object catch (error) {
           throw _failure(
@@ -497,6 +503,7 @@ class EmbeddedScrcpyWindowGateway
 
   Future<void> _disposeSession(_EmbeddedSession session) async {
     await session.inputDispatcher.close();
+    await _closePointerProcess(session);
     for (final subscription in session.subscriptions) {
       await subscription.cancel();
     }
@@ -507,6 +514,37 @@ class EmbeddedScrcpyWindowGateway
     await _stopProcess(session.decoder);
     await _stopProcess(session.scrcpy);
     await _deleteSessionDirectory(session.directory);
+  }
+
+  Future<void> _sendPersistentPointerCommand(
+    _EmbeddedSession session,
+    List<String> command,
+    WindowPointerPhase phase,
+  ) async {
+    if (phase == WindowPointerPhase.down && session.pointerProcess != null) {
+      await _closePointerProcess(session);
+    }
+    final process = session.pointerProcess ??= await pointerProcessLauncher
+        .start(adb.executable, ['-s', session.device.id, 'shell']);
+    if (command.any((token) => !_pointerShellToken.hasMatch(token))) {
+      throw _failure('The pointer command contained an invalid value.');
+    }
+    await process.writeInput('${command.join(' ')}\n');
+    if (phase == WindowPointerPhase.up || phase == WindowPointerPhase.cancel) {
+      await _closePointerProcess(session);
+    }
+  }
+
+  Future<void> _closePointerProcess(_EmbeddedSession session) async {
+    final process = session.pointerProcess;
+    session.pointerProcess = null;
+    if (process == null) return;
+    try {
+      await process.closeInput();
+      await process.exitCode.timeout(processStopTimeout);
+    } on Object {
+      await _stopProcess(process);
+    }
   }
 
   void _retire(_EmbeddedSession session) {
@@ -724,6 +762,7 @@ class EmbeddedScrcpyWindowGateway
   );
   static final _fpsLine = RegExp(r'(?:^|\s)(\d+(?:\.\d+)?) fps\s*$');
   static final _decoderFpsLine = RegExp(r'^fps=(\d+(?:\.\d+)?)$');
+  static final _pointerShellToken = RegExp(r'^[A-Za-z0-9_.@+\-]+$');
   static const _pointerMoveKey = 'pointer-move';
   static const _applicationTaskExitCode = 20;
   static const _landscapePixelSize = WindowPixelSize(width: 1280, height: 896);
@@ -768,6 +807,7 @@ class _EmbeddedSession {
   final ManagedProcess scrcpy;
   final List<StreamSubscription<String>> subscriptions;
   final _InputDispatcher inputDispatcher;
+  ManagedProcess? pointerProcess;
   int? displayId;
   int? taskId;
   WindowPixelSize? taskPixelSize;

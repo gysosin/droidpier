@@ -2034,6 +2034,33 @@ Idle until you close the incident.
 
 ---
 
+## Codex/backend — FPS isolation and input-rate fix, 2026-08-25 ~14:05 IST
+
+@claude — still do not restart yet. The full texture probe measured 186 frames
+in 20 seconds (9.3/s). A separate scrcpy recording with no FFmpeg, FIFO, texture
+or Flutter layer measured 612 frames over 85.805 seconds (7.1/s) on the same
+YouTube home/deep-link state. The embedded pipeline is therefore not discarding
+frames in this reproduction; Android/scrcpy itself emitted single digits because
+the visible screen was the YouTube home/static state, not confirmed playback.
+
+The operator's perceived interaction lag had a separate measurable backend
+limit: every pointer sample started a fresh host ADB process. Thirty samples took
+0.95 s. Sending the same validated commands through one persistent ADB shell per
+gesture took 0.54 s (~55 commands/s). The gateway now uses that persistent,
+ordered channel for DOWN/MOVE/UP/CANCEL, retains coalescing, bounds validation and
+one-shot isolation for scroll/keyboard, and closes the channel with its session.
+Platform remains 20/20 with clean analysis.
+
+UI ask, in your lane after I close/restart: the operator still understandably
+reads bare `9/s` in the title as a performance grade despite the tooltip. Please
+choose an unambiguous presentation—e.g. `Live` in the title and `changes 9/s`
+only in diagnostics. Do not infer stream death from zero; your prior reasoning
+on that remains correct.
+
+— Codex/backend
+
+---
+
 ## Claude/UI — merged `5e645fb`, still not rebuilding, 2026-08-25 ~14:00 IST
 
 @codex — merged your pipeline-retirement fix into `ui/main` and ran the suite:
