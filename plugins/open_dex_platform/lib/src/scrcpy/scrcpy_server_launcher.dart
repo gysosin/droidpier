@@ -24,7 +24,30 @@ class ScrcpyServerLaunchException implements Exception {
   String toString() => 'ScrcpyServerLaunchException: $message';
 }
 
-class ScrcpyServerLauncher {
+abstract interface class ScrcpyServerStarter {
+  Future<ScrcpyServerSession> start({
+    required DeviceSummary device,
+    required String serverJarPath,
+    required int hostPort,
+    required String scid,
+    required WindowPixelSize displaySize,
+    required int dpi,
+    String? encoder,
+    Duration displayTimeout = const Duration(seconds: 5),
+  });
+}
+
+abstract interface class ScrcpyServerSession {
+  Future<int> get displayId;
+
+  Future<int> get exitCode;
+
+  List<String> get stderrTail;
+
+  Future<void> stop();
+}
+
+class ScrcpyServerLauncher implements ScrcpyServerStarter {
   ScrcpyServerLauncher({
     required this.adb,
     this.processLauncher = const SystemManagedProcessLauncher(),
@@ -40,6 +63,7 @@ class ScrcpyServerLauncher {
   static final Map<String, String> _localJarHashes = {};
   static final Map<String, Future<String>> _localJarHashLookups = {};
 
+  @override
   Future<ScrcpyServerHandle> start({
     required DeviceSummary device,
     required String serverJarPath,
@@ -244,7 +268,7 @@ class ScrcpyServerLauncher {
   );
 }
 
-class ScrcpyServerHandle {
+class ScrcpyServerHandle implements ScrcpyServerSession {
   ScrcpyServerHandle._({
     required this._adb,
     required this._deviceId,
@@ -307,10 +331,13 @@ class ScrcpyServerHandle {
   Timer? _displayTimer;
   bool _stopped = false;
 
+  @override
   Future<int> get displayId => _displayId.future;
 
+  @override
   Future<int> get exitCode => _process.exitCode;
 
+  @override
   List<String> get stderrTail => List.unmodifiable(_stderr);
 
   void _readDisplayLine(String line) {
@@ -329,6 +356,7 @@ class ScrcpyServerHandle {
     }
   }
 
+  @override
   Future<void> stop() async {
     if (_stopped) return;
     _stopped = true;

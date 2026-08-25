@@ -11,6 +11,50 @@ abstract interface class H264DecoderCapabilityProbe {
   Future<bool> supportsVaapiH264(String ffmpegPath);
 }
 
+abstract interface class H264Decoder {
+  Future<int> get exitCode;
+
+  void feed(ScrcpyVideoPacket packet);
+
+  Future<void> get idle;
+
+  Future<void> stop();
+}
+
+abstract interface class H264DecoderStarter {
+  Future<H264Decoder> start({
+    required String ffmpegPath,
+    required String fifoPath,
+    required Future<void> Function() resetVideo,
+    ScrcpyVideoPacket? latestConfig,
+  });
+}
+
+class SystemH264DecoderStarter implements H264DecoderStarter {
+  const SystemH264DecoderStarter({
+    this.processLauncher = const SystemManagedProcessLauncher(),
+    this.capabilityProbe = const SystemH264DecoderCapabilityProbe(),
+  });
+
+  final ManagedProcessLauncher processLauncher;
+  final H264DecoderCapabilityProbe capabilityProbe;
+
+  @override
+  Future<H264Decoder> start({
+    required String ffmpegPath,
+    required String fifoPath,
+    required Future<void> Function() resetVideo,
+    ScrcpyVideoPacket? latestConfig,
+  }) => H264DecoderProcess.start(
+    ffmpegPath: ffmpegPath,
+    fifoPath: fifoPath,
+    resetVideo: resetVideo,
+    processLauncher: processLauncher,
+    capabilityProbe: capabilityProbe,
+    latestConfig: latestConfig,
+  );
+}
+
 class SystemH264DecoderCapabilityProbe implements H264DecoderCapabilityProbe {
   const SystemH264DecoderCapabilityProbe({
     this.executor = const SystemProcessExecutor(),
@@ -23,6 +67,8 @@ class SystemH264DecoderCapabilityProbe implements H264DecoderCapabilityProbe {
   static final Map<String, Future<bool>> _lookups = {};
 
   @override
+  // Safe to cache as a Future because _probe converts every failure to false;
+  // this lookup must never retain a rejected Future.
   Future<bool> supportsVaapiH264(String ffmpegPath) => _lookups.putIfAbsent(
     '$ffmpegPath\u0000$vainfoPath',
     () => _probe(ffmpegPath),
@@ -54,7 +100,7 @@ class SystemH264DecoderCapabilityProbe implements H264DecoderCapabilityProbe {
   static final _h264Decoder = RegExp(r'^ V.*\bh264\s', multiLine: true);
 }
 
-class H264DecoderProcess {
+class H264DecoderProcess implements H264Decoder {
   H264DecoderProcess._(this._process, this._resetVideo);
 
   static Future<H264DecoderProcess> start({
@@ -79,10 +125,10 @@ class H264DecoderProcess {
     );
     final process = await processLauncher.start(ffmpegPath, [
       '-hide_banner',
-        '-nostdin',
-        '-loglevel',
-        'error',
-        '-flags',
+      '-nostdin',
+      '-loglevel',
+      'error',
+      '-flags',
       'low_delay',
       '-probesize',
       '32',
@@ -128,10 +174,12 @@ class H264DecoderProcess {
   bool _recoveryQueued = false;
   bool _closed = false;
 
+  @override
   Future<int> get exitCode => _process.exitCode;
 
   int get pendingBytes => _pendingBytes;
 
+  @override
   void feed(ScrcpyVideoPacket packet) {
     if (_closed) return;
     if (packet.isConfig) _latestConfig = packet;
@@ -202,6 +250,7 @@ class H264DecoderProcess {
     _draining = false;
   }
 
+  @override
   Future<void> get idle async {
     do {
       final currentDrain = _drained;
@@ -213,6 +262,7 @@ class H264DecoderProcess {
     if (error != null) Error.throwWithStackTrace(error, _writeStackTrace!);
   }
 
+  @override
   Future<void> stop() async {
     if (_closed) return;
     _closed = true;
