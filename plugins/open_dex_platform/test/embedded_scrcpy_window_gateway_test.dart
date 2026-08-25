@@ -61,13 +61,26 @@ void main() {
       expect(launcher.starts, hasLength(2));
       expect(
         launcher.starts.first.arguments,
-        containsAll([
-          'rawvideo',
-          'rgba',
+        containsAllInOrder([
           '-progress',
           'pipe:2',
+          '-fflags',
+          'nobuffer',
+          '-flags',
+          'low_delay',
+          '-probesize',
+          '32',
+          '-analyzeduration',
+          '0',
+          '-threads',
+          '1',
+          '-i',
           '-fps_mode',
           'passthrough',
+          '-f',
+          'rawvideo',
+          '-pix_fmt',
+          'rgba',
         ]),
       );
       expect(
