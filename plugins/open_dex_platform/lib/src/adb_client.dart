@@ -113,6 +113,35 @@ class AdbClient {
     ]);
   }
 
+  Future<void> reverseAbstract(
+    String deviceId, {
+    required String deviceSocket,
+    required int hostPort,
+  }) async {
+    _validateDeviceId(deviceId);
+    _validateAbstractSocket(deviceSocket);
+    _validatePort(hostPort);
+    await _checked('create reverse tunnel', [
+      '-s',
+      deviceId,
+      'reverse',
+      'localabstract:$deviceSocket',
+      'tcp:$hostPort',
+    ]);
+  }
+
+  Future<void> removeReverseByName(String deviceId, String deviceSocket) async {
+    _validateDeviceId(deviceId);
+    _validateAbstractSocket(deviceSocket);
+    await _checked('remove reverse tunnel', [
+      '-s',
+      deviceId,
+      'reverse',
+      '--remove',
+      'localabstract:$deviceSocket',
+    ]);
+  }
+
   Future<void> connectWireless(String address) async {
     if (!_wirelessAddress.hasMatch(address)) {
       throw const AdbException(
@@ -246,8 +275,18 @@ class AdbClient {
     }
   }
 
+  static void _validateAbstractSocket(String value) {
+    if (!_abstractSocket.hasMatch(value)) {
+      throw const AdbException(
+        operation: 'configure reverse socket',
+        message: 'The Android abstract socket name is invalid.',
+      );
+    }
+  }
+
   static final _wirelessAddress = RegExp(
     r'^(?:\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+):[0-9]{1,5}$',
   );
   static final _pairingCode = RegExp(r'^\d{6}$');
+  static final _abstractSocket = RegExp(r'^[A-Za-z0-9._-]{1,108}$');
 }
