@@ -184,7 +184,7 @@ class _TitleBar extends StatelessWidget {
               ),
             ),
             if (window.session.status == WindowSessionStatus.streaming)
-              _LiveBadge(rate: window.framesPerSecond),
+              _LiveBadge(rate: window.presentedFramesPerSecond),
           ],
         ),
       ),
@@ -529,7 +529,11 @@ WindowInput _inputFor(WorkspaceWindow window, WorkspaceIntents intents) {
 class _LiveBadge extends StatelessWidget {
   const _LiveBadge({required this.rate});
 
-  /// Screen updates per second, when the backend reports them.
+  /// Frames per second reaching the screen, when the backend reports them.
+  ///
+  /// Presented, never produced. This tooltip called the produced rate "screen
+  /// updates" while the pipeline was putting a fifth of it on screen, which
+  /// made the most visible number in the app the wrong one.
   final double? rate;
 
   @override
@@ -538,7 +542,7 @@ class _LiveBadge extends StatelessWidget {
     final String detail = rate == null
         ? 'Streaming from the phone.'
         : 'Streaming from the phone.\n'
-              'Screen updates: ${rate!.round()} per second — a still screen '
+              'Frames on screen: ${rate!.round()} per second — a still screen '
               'sends few, so this counts changes, not speed.';
 
     return Semantics(

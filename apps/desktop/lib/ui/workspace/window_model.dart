@@ -58,7 +58,7 @@ class WorkspaceWindow {
     this.displayState = WindowDisplayState.normal,
     this.surface,
     this.previewBuilder,
-    this.framesPerSecond,
+    this.presentedFramesPerSecond,
   });
 
   final WindowSessionState session;
@@ -81,7 +81,12 @@ class WorkspaceWindow {
   final WidgetBuilder? previewBuilder;
 
   /// Delivered frames per second for this window, when the backend reports it.
-  final double? framesPerSecond;
+  /// Frames per second actually reaching the screen.
+  ///
+  /// Named for the quantity rather than "frames" because the two gateways once
+  /// disagreed about which rate a bare `framesPerSecond` carried, and the
+  /// difference between produced and presented was five-fold.
+  final double? presentedFramesPerSecond;
 
   String get id => session.id;
   bool get isFocused => session.isFocused;
@@ -94,7 +99,7 @@ class WorkspaceWindow {
     WindowDisplayState? displayState,
     WindowSurface? surface,
     WidgetBuilder? previewBuilder,
-    double? framesPerSecond,
+    double? presentedFramesPerSecond,
   }) {
     return WorkspaceWindow(
       session: session ?? this.session,
@@ -103,7 +108,8 @@ class WorkspaceWindow {
       displayState: displayState ?? this.displayState,
       surface: surface ?? this.surface,
       previewBuilder: previewBuilder ?? this.previewBuilder,
-      framesPerSecond: framesPerSecond ?? this.framesPerSecond,
+      presentedFramesPerSecond:
+          presentedFramesPerSecond ?? this.presentedFramesPerSecond,
     );
   }
 }

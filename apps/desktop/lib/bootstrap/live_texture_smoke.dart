@@ -41,7 +41,7 @@ class _LiveTextureSmokeState extends State<_LiveTextureSmoke> {
     _snapshot = widget.facade.snapshot;
     _states = widget.facade.states.listen((snapshot) {
       for (final window in snapshot.windows) {
-        final fps = window.framesPerSecond;
+        final fps = window.presentedFramesPerSecond;
         if (fps != null && fps > (_peakFps[window.id] ?? 0)) {
           _peakFps[window.id] = fps;
         }

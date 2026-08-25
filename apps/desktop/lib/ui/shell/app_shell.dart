@@ -258,7 +258,7 @@ class _AppShellState extends State<AppShell> {
           zOrder: session.zOrder,
           displayState: session.displayState,
           surface: session.surface,
-          framesPerSecond: session.framesPerSecond,
+          presentedFramesPerSecond: session.presentedFramesPerSecond,
         );
         if (placed != session.geometry) {
           // Deferred to after the frame on purpose. `_windows` runs during
@@ -277,7 +277,7 @@ class _AppShellState extends State<AppShell> {
           zOrder: session.zOrder,
           displayState: session.displayState,
           surface: session.surface,
-          framesPerSecond: session.framesPerSecond,
+          presentedFramesPerSecond: session.presentedFramesPerSecond,
         );
       }
     }

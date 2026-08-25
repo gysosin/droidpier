@@ -49,7 +49,7 @@ void main() {
                   textureId: 1,
                   pixelSize: WindowPixelSize(width: 1280, height: 720),
                 ),
-                framesPerSecond: rate,
+                presentedFramesPerSecond: rate,
               ),
               intents: WorkspaceIntents(
                 focus: (_) {},
@@ -113,6 +113,14 @@ void main() {
       tip.message,
       contains('counts changes, not speed'),
       reason: 'the number needs its meaning attached wherever it appears',
+    );
+    expect(
+      tip.message,
+      contains('Frames on screen'),
+      reason:
+          'this is the presented rate. It read "Screen updates" while it was '
+          'fed the produced rate, which was five times larger — the most '
+          'visible number in the app naming the wrong quantity.',
     );
   });
 

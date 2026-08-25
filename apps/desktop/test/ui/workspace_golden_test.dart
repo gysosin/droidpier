@@ -81,7 +81,7 @@ void main() {
       previewBuilder: withSurface
           ? mockSurface(app(label), DexColors.dark)
           : null,
-      framesPerSecond: withSurface ? 60 : null,
+      presentedFramesPerSecond: withSurface ? 60 : null,
     );
 
     await tester.pumpWidget(
