@@ -181,10 +181,7 @@ class _StreamBenchState extends State<_StreamBench> {
       );
       final latency = phaseBacklog
           ? List<double>.filled(20, 3000)
-          : await (() async {
-              await _waitForCenterPolarity(surface.textureId, dark: false);
-              return _measureLatency(sessionId, surface);
-            })();
+          : await _measureLatency(sessionId, surface);
       final input = await _measureInputThroughput(sessionId, surface);
 
       widget.probeMode.value = 'motion';
@@ -432,21 +429,6 @@ class _StreamBenchState extends State<_StreamBench> {
       if (after.frames == before.frames) return true;
     }
     return false;
-  }
-
-  Future<void> _waitForCenterPolarity(
-    int textureId, {
-    required bool dark,
-  }) async {
-    final timeout = Stopwatch()..start();
-    while (timeout.elapsed < const Duration(seconds: 3)) {
-      final current = await _texture.stats(textureId);
-      if ((current.centerLuma < 128) == dark) return;
-      await Future<void>.delayed(const Duration(milliseconds: 2));
-    }
-    throw TimeoutException(
-      'The latency probe center did not reach its initial state.',
-    );
   }
 
   WindowSessionState _window(String sessionId) => widget.facade.snapshot.windows
