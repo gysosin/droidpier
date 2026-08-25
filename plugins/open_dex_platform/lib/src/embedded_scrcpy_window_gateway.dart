@@ -148,8 +148,6 @@ class EmbeddedScrcpyWindowGateway
         '1',
         '-nostats',
         '-y',
-        '-fflags',
-        'nobuffer',
         '-flags',
         'low_delay',
         '-probesize',
