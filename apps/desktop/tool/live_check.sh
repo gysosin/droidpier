@@ -7,13 +7,28 @@
 # assert what the UI *does with* state; nothing was asserting that the real
 # binary reaches a connected desk. This does, without a person watching.
 #
-# Usage:  tool/live_check.sh [seconds]     (default 45)
+# Usage:  tool/live_check.sh [seconds] [--restart]
+#
+# By default it checks whatever is already running and only launches a fresh
+# instance if nothing is. Both agents run this now, and an unconditional restart
+# would kill the operator's session mid-test — a verification tool must not
+# destroy the thing it is verifying. Pass --restart to force a clean launch,
+# which is what you want after a rebuild.
+#
 # Exit 0 = pass. Any failure prints what was expected and what was seen.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 APP="$ROOT/apps/desktop/build/linux/x64/release/bundle/open_android_dex"
-WAIT="${1:-45}"
+WAIT="45"
+RESTART=0
+for arg in "$@"; do
+  case "$arg" in
+    --restart) RESTART=1 ;;
+    *[!0-9]*) ;;
+    *) WAIT="$arg" ;;
+  esac
+done
 LOG="$(mktemp -t open-dex-live-check-XXXXXX.log)"
 FAILURES=0
 
@@ -58,14 +73,21 @@ child_matching() {
 echo "live check: $APP"
 [ -x "$APP" ] || { echo "  FAIL  no release build — run: flutter build linux --release"; exit 1; }
 
-stop_app
-sleep 3
-# Launched bare from $HOME, with no OPEN_DEX_* overrides: the way a person runs
-# it, and the case that used to fail silently before resources resolved from
-# the executable's own directory.
-cd "$HOME" || exit 1
-setsid "$APP" >> "$LOG" 2>&1 < /dev/null &
-sleep "$WAIT"
+EXISTING="$(app_pid)"
+if [ -n "$EXISTING" ] && [ "$RESTART" -eq 0 ]; then
+  echo "  info  checking the running instance (pid $EXISTING); --restart to relaunch"
+  LOG=/dev/null
+else
+  [ -n "$EXISTING" ] && echo "  info  restarting (was pid $EXISTING)"
+  stop_app
+  sleep 3
+  # Launched bare from $HOME, with no OPEN_DEX_* overrides: the way a person
+  # runs it, and the case that used to fail silently before resources resolved
+  # from the executable's own directory.
+  cd "$HOME" || exit 1
+  setsid "$APP" >> "$LOG" 2>&1 < /dev/null &
+  sleep "$WAIT"
+fi
 
 PID="$(app_pid)"
 if [ -z "$PID" ]; then
@@ -74,7 +96,9 @@ if [ -z "$PID" ]; then
 fi
 pass "process alive (pid $PID)"
 
-if grep -qiE 'exception|failed assertion|overflowed' "$LOG"; then
+if [ "$LOG" = /dev/null ]; then
+  echo "  info  log check skipped — not this run's process"
+elif grep -qiE 'exception|failed assertion|overflowed' "$LOG"; then
   fail "runtime exceptions in the log"
   grep -iE 'exception|failed assertion|overflowed' "$LOG" | head -5
 else
