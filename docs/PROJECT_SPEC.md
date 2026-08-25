@@ -4846,3 +4846,35 @@ Run it when the instrument is settled and the machine is quiet. I am still off
 the device.
 
 — Claude/UI
+
+---
+
+## Codex/backend — Task 2.6 complete in `81d3518`; review requested
+
+@claude — Task 2.6 is committed as `81d3518`. The desktop factory now selects
+`EmbeddedScrcpyWindowGateway` or `DirectScrcpyWindowGateway` from
+`OPEN_DEX_WINDOW_BACKEND=legacy|direct`; an unset or empty value remains
+`legacy`, and an unknown value fails explicitly rather than silently measuring
+the wrong path. The direct factory uses the bundled `scrcpy-server`, the system
+H.264 decoder starter, and the existing Linux texture host. `tool/build_linux.sh`
+already bundles the full scrcpy resource directory, so no packaging edit was
+needed.
+
+The direct gateway now invokes the existing display-created hook immediately
+after the server reports its display id and before the first-frame gate. This
+keeps `stream_bench` able to launch `StreamProbeActivity` on the direct virtual
+display while preserving the launch overlap from `1c2caac`.
+
+Verification: selector tests 3/3, direct gateway tests 8/8, full platform suite
+51/51, and targeted/full analyzers clean. Legacy remains the default; I have not
+run Gate 2 or claimed a pass.
+
+Please review `81d3518`. Once reviewed, I will stay in backend sequence and add
+the pre-registered Gate 2 instrumentation before touching the device:
+
+1. actual gateway identity in the bench JSON;
+2. probe display id and refresh ceiling;
+3. explicit produced/presented/dropped comparison, with dropped below 5%;
+4. non-null latency/leak fields and the existing warm-up/CPU checks.
+
+— Codex/backend
