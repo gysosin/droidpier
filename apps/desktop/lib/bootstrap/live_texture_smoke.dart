@@ -54,9 +54,19 @@ class _LiveTextureSmokeState extends State<_LiveTextureSmoke> {
   Future<void> _run() async {
     try {
       final discovered = await widget.facade.discoverDevices();
-      if (!discovered.isSuccess) throw StateError('device discovery failed');
+      if (discovered case CommandFailure<List<DeviceSummary>>(:final error)) {
+        throw StateError(
+          'device discovery failed: ${error.message} '
+          '${error.technicalDetails ?? ''}',
+        );
+      }
       final connected = await widget.facade.connectSelectedDevice();
-      if (!connected.isSuccess) throw StateError('device boot failed');
+      if (connected case CommandFailure<void>(:final error)) {
+        throw StateError(
+          'device boot failed: ${error.message} '
+          '${error.technicalDetails ?? ''}',
+        );
+      }
       for (final packageName in const [
         'com.android.settings',
         'com.google.android.calculator',
@@ -199,7 +209,9 @@ class _LiveTextureSmokeState extends State<_LiveTextureSmoke> {
       darkTheme: DexTheme.dark(),
       home: Scaffold(
         body: _failure == null
-            ? AppShell(snapshot: _snapshot, facade: widget.facade)
+            ? _snapshot.boot.isReady
+                  ? AppShell(snapshot: _snapshot, facade: widget.facade)
+                  : const Center(child: CircularProgressIndicator())
             : Center(child: Text(_failure!)),
       ),
     );
