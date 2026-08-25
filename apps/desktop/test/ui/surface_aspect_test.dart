@@ -116,6 +116,42 @@ void main() {
     ('wide window', Size(1100, 420)),
   ];
 
+  /// Codex's `80e10cd` derives each Android display from the settled window
+  /// ratio rather than picking one of two presets — long edge 1280, quantised
+  /// to 16 pixels — so a surface can now be almost any shape. Tests that only
+  /// covered 16:9 and 9:16 would not have caught a stretch on these.
+  const List<(String, int, int)> adaptive = <(String, int, int)>[
+    ('768x1280 from a 400x700 window', 768, 1280),
+    ('1280x752 from an 800x500 window', 1280, 752),
+    ('1280x1280 from a square window', 1280, 1280),
+    ('608x1280 from a very tall window', 608, 1280),
+  ];
+
+  for (final (String name, int w, int h) in adaptive) {
+    testWidgets('an adaptive surface keeps its ratio — $name', (
+      WidgetTester tester,
+    ) async {
+      // Deliberately fitted into a frame of a *different* shape: the point is
+      // that the guard holds when the backend's chosen size and the window
+      // disagree, which is exactly what happens between a resize and the
+      // debounced surface replacement.
+      final Size painted = await pumpSurface(
+        tester,
+        pixelWidth: w,
+        pixelHeight: h,
+        window: const Size(640, 480),
+      );
+      expectAspectFit(
+        painted: painted,
+        pixelWidth: w,
+        pixelHeight: h,
+        label: name,
+      );
+      expect(painted.width, lessThanOrEqualTo(640.5));
+      expect(painted.height, lessThanOrEqualTo(480.5));
+    });
+  }
+
   for (final (String name, Size window) in shapes) {
     testWidgets('a 1280x720 surface keeps its ratio in a $name', (
       WidgetTester tester,
