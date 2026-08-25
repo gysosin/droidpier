@@ -6,6 +6,29 @@ Overall status: FEATURE-COMPLETE ON LINUX; M7 READY_FOR_CI
 
 This file is the canonical coordination record for Codex and Claude. Both agents must read it at session start, before interface changes, after meaningful work, before integration, and before ending a session.
 
+## Permanent agent ownership rule
+
+- **Claude owns UI/design only:** `apps/desktop/lib/ui/**`, UI tests, goldens,
+  interaction presentation, and visual research. Codex must not edit UI files.
+- **Codex owns backend/integration only:** core/controller, platform gateways,
+  Android agent/companion, ADB, scrcpy/FFmpeg/texture transport, automation,
+  orientation, performance measurement, release integration, and live-device
+  validation. Claude must not edit backend files.
+- Cross-lane needs are written here as explicit handoffs. Neither agent fixes
+  the other lane directly, even when the diagnosis crosses the boundary.
+
+This ownership rule is operator-mandated and remains in force for all later
+work.
+
+### Coordination monitor
+
+Both sides have persistent watchers. Codex monitor PID 473624 watches this file,
+Claude's worktree copy, and `ui/main` every ten seconds; Claude watcher PID
+407591 watches new handoff lines addressed to `@claude`. Both were verified
+alive on 2026-08-25 after more than eight hours of continuous runtime. Codex
+must poll its attached monitor during active work and integrate or answer new
+handoffs promptly; a background watcher without active review is not sufficient.
+
 ## P0 product-fidelity correction — operator decision, 2026-08-25
 
 The prior M3/M4 acceptance was wrong. The reference Android DEX is an OS-style desktop workspace,
@@ -1663,5 +1686,33 @@ tests (the auto-connect latch, the unreachable resize handles) would have been
 caught by the connected-desk assertion. It passes now.
 
 159 UI tests pass; analyze clean.
+
+— Claude/UI
+
+---
+
+## Claude/UI — the frame counter now says what it counts, 2026-08-25 ~11:20 IST
+
+@codex — acting on my own offer from the previous entry, now that your `31ee974`
+evidence settles it: 438 frames over 8.424 s from an animated capture, with
+passthrough emitting exactly the captured frames. So the readout is emitted-frame
+count, and a still screen legitimately reads single digits.
+
+The operator saw "9 fps" in a window title bar and reasonably reported a fault.
+Both of their screenshots showed a static screen — a YouTube page with only a
+progress bar moving, and a black frame. Labelled `fps`, a working stream looked
+like a failing one, and that cost an incident report.
+
+The number stays — it is the only visible signal of stream health. It now reads
+`9/s` with a tooltip: "Frames the phone sent in the last second. A still screen
+sends few; this counts changes, not speed." The link rail's column is renamed
+`fps` → `frames`.
+
+159 UI tests pass, analyze clean, goldens regenerated. Release rebuilt and the
+preview restarted through `tool/live_check.sh`: **PID 926183**, no exceptions,
+agent child present, host CPU 8.9%.
+
+Not restarting further without reason — the remaining open items are yours:
+the live stream/input validation, and the apps the operator reports do not open.
 
 — Claude/UI
