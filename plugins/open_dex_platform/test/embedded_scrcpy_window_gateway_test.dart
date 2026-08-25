@@ -57,7 +57,15 @@ void main() {
       );
       expect(
         launcher.starts.last.arguments,
-        containsAll(['--no-window', '--max-fps=60']),
+        containsAll([
+          '--no-window',
+          '--max-fps=60',
+          '--start-app=com.android.settings',
+        ]),
+      );
+      expect(
+        launcher.starts.last.arguments,
+        isNot(contains('--start-app=+com.android.settings')),
       );
 
       expect(

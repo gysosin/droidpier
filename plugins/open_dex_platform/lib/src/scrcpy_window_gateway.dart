@@ -36,8 +36,9 @@ class ScrcpyWindowGateway implements WindowGateway {
   @override
   Future<WindowBackendSession> launch(
     DeviceSummary device,
-    AndroidApplication application,
-  ) async {
+    AndroidApplication application, {
+    String? sessionId,
+  }) async {
     if (!File(executable).existsSync() || !File(serverPath).existsSync()) {
       throw _failure('The scrcpy 4.1 runtime is missing.');
     }
@@ -48,7 +49,8 @@ class ScrcpyWindowGateway implements WindowGateway {
       throw _failure('The Android device identifier is invalid.');
     }
 
-    final sessionId =
+    final resolvedSessionId =
+        sessionId ??
         'scrcpy-${DateTime.now().toUtc().microsecondsSinceEpoch.toRadixString(36)}-${++_sequence}';
     try {
       final process = await processLauncher.start(
@@ -58,7 +60,7 @@ class ScrcpyWindowGateway implements WindowGateway {
           '--new-display=1280x720/240',
           '--max-fps=60',
           '--print-fps',
-          '--start-app=+${application.packageName}',
+          '--start-app=${application.packageName}',
           '--window-title=${application.label} — Open Android DEX',
           '--disable-screensaver',
           '--no-terminal-title',
@@ -68,22 +70,25 @@ class ScrcpyWindowGateway implements WindowGateway {
         captureOutput: true,
         lineBufferedOutput: true,
       );
-      _sessions[sessionId] = process;
-      _outputSubscriptions[sessionId] = [
-        _listenToOutput(sessionId, process.stdout),
-        _listenToOutput(sessionId, process.stderr),
+      _sessions[resolvedSessionId] = process;
+      _outputSubscriptions[resolvedSessionId] = [
+        _listenToOutput(resolvedSessionId, process.stdout),
+        _listenToOutput(resolvedSessionId, process.stderr),
       ];
       unawaited(
         process.exitCode.then((exitCode) async {
-          await _cancelOutput(sessionId);
-          if (_sessions.remove(sessionId) != null && !_exits.isClosed) {
+          await _cancelOutput(resolvedSessionId);
+          if (_sessions.remove(resolvedSessionId) != null && !_exits.isClosed) {
             _exits.add(
-              WindowBackendExit(sessionId: sessionId, exitCode: exitCode),
+              WindowBackendExit(
+                sessionId: resolvedSessionId,
+                exitCode: exitCode,
+              ),
             );
           }
         }),
       );
-      return WindowBackendSession(id: sessionId);
+      return WindowBackendSession(id: resolvedSessionId);
     } on BackendFailure {
       rethrow;
     } on Object catch (error) {

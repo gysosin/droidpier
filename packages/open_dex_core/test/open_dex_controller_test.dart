@@ -119,9 +119,19 @@ void main() {
       await controller.discoverDevices();
       await controller.connectSelectedDevice();
 
-      final launched = await controller.launchApplication('com.example.demo');
+      windows.launchGate = Completer<void>();
+      final launchFuture = controller.launchApplication('com.example.demo');
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        controller.snapshot.windows.single.status,
+        WindowSessionStatus.starting,
+      );
+      windows.launchGate!.complete();
+      final launched = await launchFuture;
 
       expect(launched, isA<CommandSuccess<String>>());
+      final launchedId = (launched as CommandSuccess<String>).value;
       expect(
         controller.snapshot.windows.single.status,
         WindowSessionStatus.streaming,
@@ -133,7 +143,7 @@ void main() {
       await controller.closeWindow(controller.snapshot.windows.single.id);
       expect(controller.snapshot.windows, isEmpty);
       expect(controller.snapshot.telemetry.framesPerSecond, isNull);
-      expect(windows.closed, ['window-1']);
+      expect(windows.closed, [launchedId]);
     },
   );
 
@@ -628,6 +638,7 @@ class FakeWindowGateway implements WindowGateway {
   final pointers = <(String, WindowPointerSample)>[];
   final keys = <(String, WindowKeySample)>[];
   void Function(String sessionId)? onClose;
+  Completer<void>? launchGate;
   int _sequence = 0;
 
   @override
@@ -648,11 +659,13 @@ class FakeWindowGateway implements WindowGateway {
   @override
   Future<WindowBackendSession> launch(
     DeviceSummary device,
-    AndroidApplication application,
-  ) async {
+    AndroidApplication application, {
+    String? sessionId,
+  }) async {
     final sequence = ++_sequence;
+    await launchGate?.future;
     return WindowBackendSession(
-      id: 'window-$sequence',
+      id: sessionId ?? 'window-$sequence',
       displayId: 11 + sequence,
       surface: WindowSurface(
         textureId: sequence,

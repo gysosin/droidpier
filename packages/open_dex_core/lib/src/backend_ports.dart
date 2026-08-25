@@ -105,8 +105,9 @@ abstract interface class WindowGateway {
 
   Future<WindowBackendSession> launch(
     DeviceSummary device,
-    AndroidApplication application,
-  );
+    AndroidApplication application, {
+    String? sessionId,
+  });
 
   Future<void> close(String sessionId);
 
