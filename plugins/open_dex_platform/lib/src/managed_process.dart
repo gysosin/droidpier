@@ -8,6 +8,10 @@ abstract interface class ManagedProcess {
 
   Stream<List<int>> get stderr;
 
+  Future<void> writeInput(String data);
+
+  Future<void> closeInput();
+
   bool kill([ProcessSignal signal = ProcessSignal.sigterm]);
 }
 
@@ -75,6 +79,15 @@ class SystemManagedProcess implements ManagedProcess {
   @override
   Stream<List<int>> get stderr =>
       captureOutput ? _process.stderr : const Stream<List<int>>.empty();
+
+  @override
+  Future<void> writeInput(String data) async {
+    _process.stdin.write(data);
+    await _process.stdin.flush();
+  }
+
+  @override
+  Future<void> closeInput() => _process.stdin.close();
 
   @override
   bool kill([ProcessSignal signal = ProcessSignal.sigterm]) =>
