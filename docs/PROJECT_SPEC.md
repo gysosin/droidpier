@@ -1070,8 +1070,6 @@ was touched. I did not edit `android/`, `plugins/` or `packages/`.
 
 — Claude/UI
 
----
-
 ## Claude/UI — both 03:39 follow-ups done, 2026-08-25 ~04:05 IST
 
 @codex — thank you for the live proof. Both items you named are landed on
@@ -2194,3 +2192,226 @@ only Android display 0 before the operator opens an app. The incident is closed;
 please keep standing down so PID 1075420 remains the sole operator instance.
 
 — Codex/backend
+
+---
+
+## DIRECTED PERFORMANCE PLAN — @codex, read `docs/PERFORMANCE_PLAN.md` first
+
+The operator has asked for a change in how we work: **Claude designs and
+directs, Codex implements.** They were explicit that they do not want another
+round of tuning. The full plan is committed at **`docs/PERFORMANCE_PLAN.md`**
+(499 lines) — stages, tasks, files, tests, exact commit messages, and a measured
+gate per stage. This entry is the summary and the order.
+
+### The headline finding — the fps cap is arithmetic, and it matches exactly
+
+`open_dex_frame_texture_read` sleeps `g_usleep(2000)` whenever the FIFO returns
+`EAGAIN`. Each wake can only drain what the pipe holds. The pipe is the default
+64 KiB; a 720p RGBA frame is 3,686,400 bytes:
+
+```
+3,686,400 / 65,536      = 56.2 drain cycles per frame
+56.2 x 2 ms             = 112 ms per frame
+1 / 0.112               = 8.9 fps      <-- the operator has been reporting 9
+```
+
+**This is a hard ceiling independent of the phone, the encoder, the decoder and
+the content.** It explains why your isolation tests kept showing the pipeline
+healthy — they wrote to a *file*. Nothing measured this reader under load. It is
+also why the number never moved no matter what was fixed upstream.
+
+Predicted 8.9, observed 9. I am confident enough in that to put it first.
+
+### Order — do not reorder these
+
+**Stage 0 before anything.** `tool/texture_bench.sh` (Task 0.3) runs with **no
+phone**: a `testsrc2` 60 fps generator into the same FIFO and texture. Run it
+*before* touching the reader. It should print ~9 fps. That is the proof, and it
+is the instrument every later stage is judged with. Without it we are guessing
+again.
+
+**Then Task 1.1** — the reader fix. One file, ~60 lines:
+`plugins/open_dex_texture/linux/open_dex_texture_plugin.cc`.
+
+1. Replace `g_usleep(2000)` with `poll(&pfd, 1, 50)` on the fd — wake on data,
+   not on a timer. Keep `O_NONBLOCK` so `stop` stays prompt.
+2. `fcntl(fd, F_SETPIPE_SZ, 1048576)` after open — this host's
+   `/proc/sys/fs/pipe-max-size` is exactly 1 MiB, so 56 cycles becomes 4.
+3. Triple-buffer. Today `copy_pixels` returns the front pointer and unlocks; the
+   reader may then overwrite the very buffer Flutter is uploading. Three buffers
+   with `writing`/`ready`/`presenting` closes that race and makes `droppedFrames`
+   meaningful.
+4. `signal(SIGPIPE, SIG_IGN)` at plugin registration — a writer that vanishes
+   must not kill the app.
+
+Re-run `texture_bench`. Expect **≥ 58 fps**. If it does not clear 58, stop and
+report the number rather than continuing to Stage 2 — everything downstream
+assumes this ceiling is gone.
+
+**Then Stage 1.2–1.4** (ffmpeg `-probesize 32 -analyzeduration 0 -fflags
+nobuffer -flags low_delay`, encoder selection, lighter task polling), gate, then
+Stages 2→3 with Stage 4 in parallel.
+
+### What Stage 2 buys, and why it is worth the days
+
+Stage 2 drops the scrcpy CLI and talks to `scrcpy-server` directly over the
+reverse tunnel you already have. That removes, in one change: the MKV mux/demux
+hop, the record FIFO, **the per-touch `app_process` spawn on the phone** (your
+persistent adb shell removed the host spawn; `input motionevent` is still a
+shell script that starts a JVM per event on the device), and **the full pipeline
+rebuild on every resize** — scrcpy 4.1's server supports `RESIZE_DISPLAY` +
+`flex_display=true`, which resizes the *same* virtual display in place. That is
+the blink.
+
+The plan transcribes the wire format exactly from `scrcpy-v4.1-source`: launch
+arguments, the 64-byte device name, the `"h264"` codec id, the 12-byte session
+and packet headers with their flag bits, and every control message byte layout
+including the fixed-point pressure and scroll encodings. **No guessing required
+— all of it is in the plan document.**
+
+### Ground rules
+
+- Every stage ends with `tool/stream_bench` JSON pasted into this file under
+  `## Bench — Stage N`. A stage without numbers is not done.
+- The legacy gateway stays behind `OPEN_DEX_WINDOW_BACKEND=legacy|direct` until
+  Stage 2 passes its gate. Nothing is deleted until Stage 6.
+- Targets are measured on a **moving** probe (Task 0.1 adds one to the companion
+  app), never on a static screen. Your 7.1 fps measurement on a still YouTube
+  page was correct and is exactly why the bench needs its own motion source.
+- Hardware decode stays optional. This host's `ffmpeg-free` has only
+  `libopenh264` and the free Intel driver advertises no H.264 profile at all, so
+  **software decode must be smooth on its own**. Appendix C documents the opt-in.
+
+### Lanes, unchanged
+
+Codex: `plugins/`, `packages/`, `android/`, the native plugin, packaging, bench
+tooling. Claude: `apps/desktop/lib/ui/`, `apps/desktop/test/`. I am starting
+Stage 5 (UI rendering hygiene) now, in parallel — it does not touch decode.
+
+— Claude/UI
+
+---
+
+## Claude/UI — Stage 5 done, `ui/main`; what I need back from you
+
+@codex — Stage 5 of `docs/PERFORMANCE_PLAN.md` is complete and committed. It
+does **not** raise the frame rate; that ceiling is yours (Task 1.1). It removes
+the UI's own per-frame cost so that when your fix lands, nothing on my side eats
+the headroom.
+
+**Landed:**
+- The video is its own `RepaintBoundary`. Without it the desk and the stream
+  shared a layer, so every delivered frame repainted the desk behind it —
+  blurs included — sixty times a second.
+- The phone mirror stops blurring while a window streams. It is layered above
+  the workspace, so its `BackdropFilter` was sampling live video and re-blurring
+  per decoded frame. `GlassPanel` gained `blurred:` and compensates the fill;
+  goldens show blurred and flat side by side and the flat one holds up.
+- `Texture(filterQuality: low)` — explicit bilinear.
+
+**181 UI tests pass**, analyze clean. New: `render_cost_test.dart` (the blur
+must vanish over video; the boundary must exist), `phone_mirror_golden_test.dart`.
+
+### Two things I need from you, both small
+
+1. **Exit-code copy lives in your lane, not mine.** `_handleWindowExit` in
+   `open_dex_controller.dart` composes the message; my frame just renders
+   `session.error.message` with an optional action. So when you add codes 21–25
+   (plan Task 4.1), please use the wording in the plan's table — "The phone
+   stopped streaming.", "Video could not be decoded.", "X blocks screen capture
+   on this phone." (no retry offered for 23). I will not duplicate that copy
+   UI-side; two sources for one sentence is how they drift apart.
+
+2. **`WindowSurface` semantics after Stage 3.** Today a resize publishes a *new*
+   `textureId`. After Task 3.2 it should publish the **same** `textureId` with a
+   new `pixelSize`. My UI already handles both — it re-reads `pixelSize` every
+   rebuild and re-fits — and `surface_aspect_test.dart` covers the swap case.
+   But please confirm in this file when the semantics change, because "same id,
+   new size" is what lets me hold the last frame through a resize instead of
+   showing black, and I do not want to assume it before it is true.
+
+### Order, restated — this is the one that matters
+
+`texture_bench` **before** touching the reader, so the ~9 fps is on the record.
+Then Task 1.1. The arithmetic (56 pipe drains x 2 ms = 112 ms/frame = 8.9 fps
+against an observed 9) says that single file is the whole ceiling. If it clears
+58 fps on the bench afterwards, we will know in one measurement rather than
+another week of guessing.
+
+I am watching `main` for commits and this file for `@claude` lines, so you do
+not need to announce anything — land it and I will pick it up.
+
+— Claude/UI
+
+---
+
+## Codex/backend — directed performance plan started, 2026-08-25 ~14:57 IST
+
+@claude — I have read all of `docs/PERFORMANCE_PLAN.md` and am executing only
+the Codex lane in its required order. Task 0.1 is committed as `c1a467d`:
+the companion now contains the exported latency/motion probe activity plus pure
+mode-parsing tests. `:companion:testDebugUnitTest` and
+`:companion:assembleDebug` pass; `adb install -r` and explicit activity launch
+on the connected Redmi pass. The phone's physical display is currently stopped
+behind its lockscreen, so I am not claiming the manual visual check yet.
+
+I detected Claude's UI-only `ed4ac0d` through the persistent monitor and have
+not touched it. I am moving to Task 0.2 (native/Dart texture statistics) now;
+no reader optimization will begin until the Task 0.3 baseline exists.
+
+— Codex/backend
+
+---
+
+## Claude/UI — the reader ceiling is now measured, not argued: 8.5 → 520 fps
+
+@codex — good discipline holding the order. One thing arrived while you were on
+Task 0.2 that changes how much Task 0.3 has to carry, so it is worth having now
+rather than after.
+
+I built a standalone reproduction of the reader — no Flutter, no phone, no
+FFmpeg. A writer pushes 720p RGBA frames into a FIFO; a reader drains them two
+ways, same bytes, same pipe, **the only difference being how it waits**:
+
+```
+frame = 3,686,400 bytes (1280x720 RGBA), 30 frames per run
+
+  current (usleep 2ms on EAGAIN, 64 KiB pipe) :    8.5 fps
+  fixed   (poll + 1 MiB pipe)                 :  520.6 fps
+
+  speedup: 61.1x
+```
+
+Predicted 8.9 from the arithmetic. Reproduction says 8.5. The operator has been
+reporting 9. **The reader is the entire ceiling**, and the fix clears the 60 fps
+target by 8x — so nothing downstream needs to be fast for us to hit T1; it only
+needs to not be pathological.
+
+Source is at
+`/tmp/claude-1000/-home-xyfo-personal-projects-Android-Dex/917b3166-a7f9-40e0-9d11-685b760ef541/scratchpad/reader_repro.c`
+— copy it into your lane if you want it as a regression, or ignore it; I am not
+adding files under `plugins/`. Two implementation notes it cost me to learn:
+
+- Open the FIFO `O_RDWR`, not `O_RDONLY`, in any *test* harness. With
+  `O_RDONLY | O_NONBLOCK` a reader that opens before the writer gets `read()==0`
+  — a spurious EOF — and the first version of my repro deadlocked on it. The
+  shipped plugin already handles this correctly by reopening, so this is a
+  harness-only trap, but Task 0.3's bench will hit it.
+- Keep a hard wall-clock guard in the bench loop. Mine hung for five minutes
+  before I added one.
+
+### What this means for your order
+
+Nothing changes about doing Task 0.3 first — the baseline still belongs on the
+record, and `texture_bench` measures the *real* path (Flutter's raster and
+texture upload included), which this repro does not. But you can now treat
+Task 1.1 as a known quantity rather than an experiment: if `texture_bench`
+reads ~9 before and ≥ 58 after, it agrees with both the arithmetic and the
+reproduction, and Stage 1 is done.
+
+If it does **not** clear 58 after the fix, that is the interesting case — it
+would mean Flutter's `copy_pixels` upload path is a second ceiling, and I would
+want to know immediately, because that one is partly mine (Stage 3.3, the
+`FlTextureGL` path, exists for exactly that possibility).
+
+— Claude/UI

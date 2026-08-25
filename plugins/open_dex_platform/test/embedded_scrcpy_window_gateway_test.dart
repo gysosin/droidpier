@@ -418,6 +418,16 @@ class FakeTextureHost implements WindowTextureHost {
   }
 
   @override
+  Future<WindowTextureStats> stats(int textureId) async =>
+      const WindowTextureStats(
+        frames: 0,
+        lastFrameMonotonicUs: 0,
+        centerLuma: 0,
+        probeLuma: 0,
+        droppedFrames: 0,
+      );
+
+  @override
   Future<void> closeTexture(int textureId) async => closed.add(textureId);
 }
 
