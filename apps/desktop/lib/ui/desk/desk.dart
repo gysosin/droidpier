@@ -105,8 +105,17 @@ class _DeskState extends State<Desk> {
   OpenDexSnapshot get snapshot => widget.snapshot;
   DateTime get now => widget.now;
 
-  bool get _focused =>
-      snapshot.windows.any((WindowSessionState w) => w.isFocused);
+  /// Whether an Android window has focus, so the widgets should recede.
+  ///
+  /// Only a window that is actually streaming counts. A window spends its first
+  /// moments in `starting`, and during recovery it passes through
+  /// `reconnecting` — taking focus on and off as it goes. Every one of those
+  /// transitions used to fade all four widgets between full and half opacity,
+  /// which reads as the desk blinking.
+  bool get _focused => snapshot.windows.any(
+    (WindowSessionState w) =>
+        w.isFocused && w.status == WindowSessionStatus.streaming,
+  );
 
   @override
   Widget build(BuildContext context) {
