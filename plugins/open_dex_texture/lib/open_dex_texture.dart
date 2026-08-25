@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 class OpenDexTextureStats {
   const OpenDexTextureStats({
     required this.frames,
+    required this.presentedFrames,
     required this.lastFrameMonotonicUs,
     required this.centerLuma,
     required this.probeLuma,
@@ -10,6 +11,7 @@ class OpenDexTextureStats {
   });
 
   final int frames;
+  final int presentedFrames;
   final int lastFrameMonotonicUs;
   final int centerLuma;
   final int probeLuma;
@@ -71,6 +73,7 @@ class OpenDexTexture {
 
     return OpenDexTextureStats(
       frames: readInt('frames'),
+      presentedFrames: readInt('presentedFrames'),
       lastFrameMonotonicUs: readInt('lastFrameMonotonicUs'),
       centerLuma: readInt('centerLuma'),
       probeLuma: readInt('probeLuma'),

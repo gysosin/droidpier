@@ -4,18 +4,20 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:open_dex_texture/open_dex_texture.dart';
 
-const _width = 1280;
-const _height = 720;
 const _sampleDuration = Duration(seconds: 10);
-const _hardTimeout = Duration(seconds: 30);
+const _hardTimeout = Duration(seconds: 35);
 
-Future<void> main() async {
+Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const _TextureBench());
+  final size = _BenchSize.parse(arguments);
+  runApp(_TextureBench(width: size.width, height: size.height));
 }
 
 class _TextureBench extends StatefulWidget {
-  const _TextureBench();
+  const _TextureBench({required this.width, required this.height});
+
+  final int width;
+  final int height;
 
   @override
   State<_TextureBench> createState() => _TextureBenchState();
@@ -53,16 +55,13 @@ class _TextureBenchState extends State<_TextureBench> {
 
       final textureId = await _texture.create(
         fifoPath: fifoPath,
-        width: _width,
-        height: _height,
+        width: widget.width,
+        height: widget.height,
       );
       if (!mounted) return;
       setState(() => _textureId = textureId);
       await WidgetsBinding.instance.endOfFrame;
 
-      final clockTicksPerSecond = await _clockTicksPerSecond();
-      final cpuBefore = await _processCpuTicks();
-      final elapsed = Stopwatch()..start();
       ffmpeg = await Process.start('ffmpeg', [
         '-hide_banner',
         '-loglevel',
@@ -73,9 +72,9 @@ class _TextureBenchState extends State<_TextureBench> {
         '-f',
         'lavfi',
         '-i',
-        'testsrc2=size=${_width}x$_height:rate=60',
+        'testsrc2=size=${widget.width}x${widget.height}:rate=60',
         '-t',
-        '${_sampleDuration.inSeconds}',
+        '${_sampleDuration.inSeconds + 5}',
         '-f',
         'rawvideo',
         '-pix_fmt',
@@ -87,6 +86,11 @@ class _TextureBenchState extends State<_TextureBench> {
           .transform(systemEncoding.decoder)
           .join();
 
+      await _waitForFirstFrame(textureId);
+      final initial = await _texture.stats(textureId);
+      final clockTicksPerSecond = await _clockTicksPerSecond();
+      final cpuBefore = await _processCpuTicks();
+      final elapsed = Stopwatch()..start();
       await Future<void>.delayed(_sampleDuration);
       final stats = await _texture.stats(textureId);
       final cpuAfter = await _processCpuTicks();
@@ -94,15 +98,25 @@ class _TextureBenchState extends State<_TextureBench> {
 
       final seconds =
           elapsed.elapsedMicroseconds / Duration.microsecondsPerSecond;
-      final fps = stats.frames / _sampleDuration.inSeconds;
+      final producedFrames = stats.frames - initial.frames;
+      final presentedFrames = stats.presentedFrames - initial.presentedFrames;
+      final droppedFrames = stats.droppedFrames - initial.droppedFrames;
+      final producedFps = producedFrames / seconds;
+      final presentedFps = presentedFrames / seconds;
       final cpuPercent =
           (cpuAfter - cpuBefore) / clockTicksPerSecond / seconds * 100;
       stdout.writeln(
-        'texture_bench fps=${fps.toStringAsFixed(1)} '
-        'dropped=${stats.droppedFrames} '
+        'texture_bench size=${widget.width}x${widget.height} '
+        'produced_fps=${producedFps.toStringAsFixed(1)} '
+        'presented_fps=${presentedFps.toStringAsFixed(1)} '
+        'dropped=$droppedFrames '
         'cpu_pct=${cpuPercent.toStringAsFixed(1)}',
       );
-      resultCode = fps >= 58 ? 0 : 1;
+      resultCode =
+          presentedFps >= 55 &&
+              (producedFrames == 0 || droppedFrames / producedFrames < .05)
+          ? 0
+          : 1;
 
       ffmpeg.kill(ProcessSignal.sigterm);
       await ffmpeg.exitCode.timeout(
@@ -113,7 +127,7 @@ class _TextureBenchState extends State<_TextureBench> {
         },
       );
       final ffmpegError = await errorOutput;
-      if (stats.frames == 0 && ffmpegError.trim().isNotEmpty) {
+      if (producedFrames == 0 && ffmpegError.trim().isNotEmpty) {
         stderr.writeln(ffmpegError.trim());
       }
       ffmpeg = null;
@@ -142,6 +156,15 @@ class _TextureBenchState extends State<_TextureBench> {
       throw StateError('Could not read CLK_TCK from getconf.');
     }
     return ticks;
+  }
+
+  Future<void> _waitForFirstFrame(int textureId) async {
+    final timeout = Stopwatch()..start();
+    while (timeout.elapsed < const Duration(seconds: 5)) {
+      if ((await _texture.stats(textureId)).frames > 0) return;
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+    }
+    throw TimeoutException('The texture source produced no first frame.');
   }
 
   Future<int> _processCpuTicks() async {
@@ -174,4 +197,34 @@ class _TextureBenchState extends State<_TextureBench> {
       ),
     );
   }
+}
+
+class _BenchSize {
+  const _BenchSize(this.width, this.height);
+
+  factory _BenchSize.parse(List<String> arguments) {
+    String? argument;
+    for (final value in arguments) {
+      if (value.startsWith('--size=')) {
+        argument = value.substring('--size='.length);
+        break;
+      }
+    }
+    final match = RegExp(r'^(\d{2,4})x(\d{2,4})$')
+        .firstMatch(argument ?? '1280x720');
+    if (match == null) {
+      throw const FormatException('Expected --size=WIDTHxHEIGHT.');
+    }
+    final width = int.parse(match.group(1)!);
+    final height = int.parse(match.group(2)!);
+    if (width > 4096 || height > 4096) {
+      throw const FormatException(
+        'Texture benchmark dimensions are too large.',
+      );
+    }
+    return _BenchSize(width, height);
+  }
+
+  final int width;
+  final int height;
 }

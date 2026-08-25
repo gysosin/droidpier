@@ -18,6 +18,7 @@ void main() {
           received = call;
           return <String, int>{
             'frames': 601,
+            'presentedFrames': 590,
             'lastFrameMonotonicUs': 123456789,
             'centerLuma': 91,
             'probeLuma': 255,
@@ -30,6 +31,7 @@ void main() {
     expect(received?.method, 'stats');
     expect(received?.arguments, <String, int>{'textureId': 42});
     expect(stats.frames, 601);
+    expect(stats.presentedFrames, 590);
     expect(stats.lastFrameMonotonicUs, 123456789);
     expect(stats.centerLuma, 91);
     expect(stats.probeLuma, 255);
