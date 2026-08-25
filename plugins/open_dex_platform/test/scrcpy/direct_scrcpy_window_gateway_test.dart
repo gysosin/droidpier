@@ -332,7 +332,6 @@ void main() {
     expect(sample.producedFramesPerSecond, greaterThan(0));
     expect(sample.presentedFramesPerSecond, greaterThan(0));
     expect(sample.droppedFramesPerSecond, greaterThan(0));
-    expect(sample.framesPerSecond, sample.presentedFramesPerSecond);
     expect(
       sample.producedFramesPerSecond,
       greaterThan(sample.presentedFramesPerSecond!),

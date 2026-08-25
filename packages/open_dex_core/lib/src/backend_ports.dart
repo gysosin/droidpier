@@ -85,16 +85,12 @@ class WindowBackendExit {
 class WindowBackendTelemetry {
   const WindowBackendTelemetry({
     required this.sessionId,
-    required this.framesPerSecond,
     this.producedFramesPerSecond,
     this.presentedFramesPerSecond,
     this.droppedFramesPerSecond,
   });
 
   final String sessionId;
-
-  /// Operator-facing rate; direct gateways report presented frames here.
-  final double framesPerSecond;
   final double? producedFramesPerSecond;
   final double? presentedFramesPerSecond;
   final double? droppedFramesPerSecond;

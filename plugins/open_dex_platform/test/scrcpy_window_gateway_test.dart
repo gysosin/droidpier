@@ -53,7 +53,7 @@ void main() {
 
       final sample = gateway.telemetry.first;
       launcher.process.addStdout('INFO: 59.8 fps\n');
-      expect((await sample).framesPerSecond, 59.8);
+      expect((await sample).producedFramesPerSecond, 59.8);
     },
   );
 

@@ -43,7 +43,6 @@ void main() {
         textureId: 42,
         pixelSize: WindowPixelSize(width: 1280, height: 720),
       ),
-      framesPerSecond: 59.8,
       producedFramesPerSecond: 60,
       presentedFramesPerSecond: 59.8,
       droppedFramesPerSecond: 0.2,
@@ -53,7 +52,6 @@ void main() {
     expect(session.displayState, WindowDisplayState.normal);
     expect(session.surface?.textureId, 42);
     expect(session.surfaceSize?.height, 720);
-    expect(session.framesPerSecond, 59.8);
     expect(session.producedFramesPerSecond, 60);
     expect(session.presentedFramesPerSecond, 59.8);
     expect(session.droppedFramesPerSecond, 0.2);
