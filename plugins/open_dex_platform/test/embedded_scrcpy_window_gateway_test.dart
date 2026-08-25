@@ -88,6 +88,8 @@ void main() {
         containsAll([
           '--no-window',
           '--max-fps=60',
+          '--video-bit-rate=8M',
+          '--no-vd-system-decorations',
           '--capture-orientation=@',
           '--start-app=com.android.settings',
         ]),
@@ -270,6 +272,71 @@ RootTask id=42 bounds=[0,0][720,1280] displayId=29 userId=0
 
     await gateway.close(session.id);
     expect(textures.closed, [77, 78]);
+  });
+
+  test('selects and caches a preferred hardware AVC encoder', () async {
+    final runtime = await Directory.systemTemp.createTemp(
+      'open-dex-embedded-encoder-test-',
+    );
+    addTearDown(() async => runtime.delete(recursive: true));
+    final scrcpy = File('${runtime.path}/scrcpy')..createSync();
+    final server = File('${runtime.path}/scrcpy-server')..createSync();
+    final ffmpeg = File('${runtime.path}/ffmpeg')..createSync();
+    final executor = FakeExecutor()
+      ..encoderOutput = '''
+[server] INFO: List of video encoders:
+    --video-codec=h264 --video-encoder=OMX.qcom.video.encoder.avc     (hw) [vendor]
+    --video-codec=h264 --video-encoder=c2.android.avc.encoder         (sw)
+    --video-codec=h264 --video-encoder=OMX.google.h264.encoder        (sw)
+''';
+    final launcher = FakeLauncher();
+    final gateway = EmbeddedScrcpyWindowGateway(
+      executable: scrcpy.path,
+      serverPath: server.path,
+      ffmpegExecutable: ffmpeg.path,
+      adb: AdbClient(executable: 'adb', executor: executor),
+      textureHost: FakeTextureHost(),
+      processExecutor: executor,
+      processLauncher: launcher,
+      surfaceRetireDelay: Duration.zero,
+      taskMonitorInterval: const Duration(days: 1),
+    );
+    addTearDown(gateway.dispose);
+
+    final session = await gateway.launch(
+      const DeviceSummary(
+        id: 'device-1',
+        name: 'Phone',
+        connectionKind: DeviceConnectionKind.usb,
+        status: DeviceStatus.authorized,
+      ),
+      const AndroidApplication(
+        packageName: 'com.example.encoder',
+        label: 'Encoder',
+      ),
+    );
+    await gateway.resizeSurface(
+      session.id,
+      const WindowPixelSize(width: 720, height: 1280),
+    );
+
+    expect(
+      executor.calls.where(
+        (call) => call.arguments.contains('--list-encoders'),
+      ),
+      hasLength(1),
+    );
+    expect(
+      launcher.starts.where((start) => start.executable == scrcpy.path),
+      everyElement(
+        predicate<ProcessStart>(
+          (start) => start.arguments.contains(
+            '--video-encoder=OMX.qcom.video.encoder.avc',
+          ),
+        ),
+      ),
+    );
+    await gateway.close(session.id);
   });
 
   test('closes the stream when its Android application task exits', () async {
@@ -466,6 +533,7 @@ class FakeExecutor implements ProcessExecutor {
   var maximumConcurrentInputCalls = 0;
   Completer<void>? _inputGate;
   String stackOutput = '';
+  String encoderOutput = '';
 
   void releaseInput() => _inputGate?.complete();
 
@@ -492,7 +560,11 @@ class FakeExecutor implements ProcessExecutor {
     }
     return ProcessOutput(
       exitCode: 0,
-      stdout: arguments.contains('stack') ? stackOutput : '',
+      stdout: arguments.contains('stack')
+          ? stackOutput
+          : arguments.contains('--list-encoders')
+          ? encoderOutput
+          : '',
       stderr: '',
     );
   }
