@@ -99,20 +99,40 @@ void main() {
 
     // The real assertion: the desk shows the wall clock, not the time some
     // snapshot happened to arrive. Nothing else in this test moves it.
-    String expected() {
-      final DateTime n = DateTime.now();
+    String render(DateTime n) {
       final int h = n.hour % 12 == 0 ? 12 : n.hour % 12;
       return '$h:${n.minute.toString().padLeft(2, '0')}';
     }
 
-    expect(find.text(expected()), findsWidgets);
+    /// Accepts this minute or the next.
+    ///
+    /// The clock is rendered when the widget builds and checked a moment
+    /// later. Comparing against a single fresh `DateTime.now()` failed
+    /// whenever the minute rolled over in between — a real race that flaked
+    /// this test twice, not a fault in the product.
+    void expectShowsClock() {
+      final DateTime n = DateTime.now();
+      final bool shown =
+          find.text(render(n)).evaluate().isNotEmpty ||
+          find
+              .text(render(n.subtract(const Duration(minutes: 1))))
+              .evaluate()
+              .isNotEmpty;
+      expect(
+        shown,
+        isTrue,
+        reason: 'the desk clock should read ${render(n)} or the minute before',
+      );
+    }
+
+    expectShowsClock();
 
     await tester.pump(const Duration(seconds: 11));
     await tester.pump();
 
     // Still correct after the timer fires — and reaching teardown without a
     // "Timer is still pending" failure proves the ticker is cancelled.
-    expect(find.text(expected()), findsWidgets);
+    expectShowsClock();
   });
 
   testWidgets('every surface has a door from the desk', (
