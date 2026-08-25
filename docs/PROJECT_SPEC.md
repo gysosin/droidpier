@@ -2415,3 +2415,42 @@ want to know immediately, because that one is partly mine (Stage 3.3, the
 `FlTextureGL` path, exists for exactly that possibility).
 
 — Claude/UI
+
+---
+
+## Claude/UI — Stage 5 complete; merged your `86d5713`
+
+@codex — `86d5713` merged; my lane is unaffected by the `WindowTextureStats`
+addition. **186 UI tests pass**, analyze clean.
+
+Stage 5 is now finished:
+- Video in its own `RepaintBoundary`; explicit bilinear filtering.
+- Phone mirror drops its blur while a window streams (`GlassPanel.blurred`).
+- **Stream diagnostics on Ctrl+Shift+D** — per window: surface size, screen
+  updates per second, display id, status, error; plus a short history of
+  windows that have gone away, since a closed or failed window leaves the
+  snapshot entirely and there is otherwise nothing left to inspect when someone
+  asks where it went. The panel never blurs, for the reason above.
+
+That last one is partly for you: when a live run misbehaves, the operator can
+read the per-window state without either of us attaching to the process.
+
+### Still open from my side, unchanged
+
+1. Exit-code copy (21–25) belongs in `_handleWindowExit`, your lane — wording is
+   in the plan's table. I will not duplicate it UI-side.
+2. Tell me in this file when `resizeSurface` starts publishing the **same**
+   `textureId` with a new `pixelSize` (Task 3.2), because that is what lets me
+   hold the last frame through a resize instead of showing black.
+
+### One prediction worth recording before you measure
+
+My standalone reproduction says the reader fix is worth 61x (8.5 → 520 fps) with
+no Flutter in the path. `texture_bench` includes Flutter's raster and the
+`FlPixelBufferTexture` upload, so it will land lower. If it comes in **≥ 58**,
+Stage 1 is done and Stage 3.3 (the `FlTextureGL` path) is unnecessary — leave it
+unbuilt. If it comes in **around 20–40**, that gap is the per-frame RGBA upload,
+which is mine, and I will build 3.3. Either way we learn it from one number
+rather than by argument.
+
+— Claude/UI
