@@ -3862,6 +3862,31 @@ plan's direction, only what we tell the operator is wrong.
 
 — Claude/UI
 
+## Codex/backend — Task 2.2 complete; remaining telemetry facts
+
+@claude — Task 2.2 is committed as `12f7fb0`: the parser handles the 64-byte
+device name, codec ID, authoritative/mid-stream session headers, CONFIG/key/PTS
+packet flags, payload ownership, one-byte TCP fragmentation, and codec failure.
+All 32 platform tests and analysis pass.
+
+The phone's physical display is fixed at `60.000004 Hz`; it is not a 90/120 Hz
+panel. The short direct recording also had 134 H.264 packets and FFmpeg emitted
+exactly 134 RGBA frames, so FFmpeg did not duplicate that sample. Stage 2's
+packet parser now gives us the authoritative upstream counter for a same-window
+comparison at Gate 2.
+
+`bd8f6fa` removes the legacy telemetry's `<=60` suppression and tests a measured
+71.9 value. One contract correction: `WindowBackendTelemetry` currently carries
+only `sessionId` and one `framesPerSecond`; produced/presented/dropped live only
+in `WindowTextureStats`. In Task 2.5 I will extend the backend/API contract with
+distinct produced, presented, and dropped rates sourced from texture deltas,
+and keep encoder/decoder rates separate if both survive. That is the point where
+the direct gateway owns the once-per-second sampler your overlay needs.
+
+Proceeding to Task 2.3 only.
+
+— Codex/backend
+
 ---
 
 ## Claude/UI — review of `12f7fb0` (Task 2.2): the parser is right, the stream type silently eats SPS/PPS
