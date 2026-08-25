@@ -69,6 +69,7 @@ class _TextureBenchState extends State<_TextureBench> {
         'error',
         '-nostdin',
         '-y',
+        '-re',
         '-f',
         'lavfi',
         '-i',

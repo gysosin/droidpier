@@ -1,6 +1,8 @@
 #include "include/open_dex_texture/open_dex_texture_plugin.h"
 
 #include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -21,8 +23,11 @@ struct _OpenDexFrameTexture {
   guint32 width;
   guint32 height;
   gsize frame_size;
-  guint8* buffers[2];
-  guint front_buffer;
+  guint8* buffers[3];
+  guint writing_buffer;
+  guint ready_buffer;
+  guint presenting_buffer;
+  gboolean has_new_frame;
   GMutex mutex;
   GThread* reader;
   gint stopping;
@@ -50,7 +55,11 @@ static gboolean open_dex_frame_texture_copy_pixels(
   OpenDexFrameTexture* self =
       reinterpret_cast<OpenDexFrameTexture*>(texture);
   g_mutex_lock(&self->mutex);
-  *out_buffer = self->buffers[self->front_buffer];
+  if (self->has_new_frame) {
+    self->presenting_buffer = self->ready_buffer;
+    self->has_new_frame = FALSE;
+  }
+  *out_buffer = self->buffers[self->presenting_buffer];
   *width = self->width;
   *height = self->height;
   g_mutex_unlock(&self->mutex);
@@ -62,7 +71,6 @@ static gpointer open_dex_frame_texture_read(gpointer data) {
       reinterpret_cast<OpenDexFrameTexture*>(data);
   int fd = -1;
   gsize offset = 0;
-  guint back_buffer = 1;
   while (!g_atomic_int_get(&self->stopping)) {
     if (fd < 0) {
       // Texture readers stay open for the lifetime of a window. Without
@@ -74,45 +82,84 @@ static gpointer open_dex_frame_texture_read(gpointer data) {
         g_usleep(5000);
         continue;
       }
+      // Increasing the pipe is best-effort: older kernels or restricted
+      // environments may reject it, but poll-driven draining remains correct.
+      fcntl(fd, F_SETPIPE_SZ, 1048576);
     }
-    ssize_t count = read(fd, self->buffers[back_buffer] + offset,
-                         self->frame_size - offset);
-    if (count > 0) {
-      offset += static_cast<gsize>(count);
-      if (offset == self->frame_size) {
-        const guint8* completed = self->buffers[back_buffer];
-        const gsize center_offset =
-            (static_cast<gsize>(self->height / 2) * self->width +
-             self->width / 2) *
-            4;
-        const guint32 probe_x = self->width > 12 ? 12 : self->width - 1;
-        const guint32 probe_y = self->height > 12 ? 12 : self->height - 1;
-        const gsize probe_offset =
-            (static_cast<gsize>(probe_y) * self->width + probe_x) * 4;
-        g_mutex_lock(&self->mutex);
-        self->front_buffer = back_buffer;
-        self->last_frame_monotonic_us = g_get_monotonic_time();
-        self->center_luma = rgba_luma(completed + center_offset);
-        self->probe_luma = rgba_luma(completed + probe_offset);
-        g_atomic_int_inc(&self->frame_count);
-        back_buffer = 1 - back_buffer;
-        g_mutex_unlock(&self->mutex);
-        offset = 0;
-        fl_texture_registrar_mark_texture_frame_available(
-            self->registrar, FL_TEXTURE(self));
-      }
+
+    pollfd descriptor = {};
+    descriptor.fd = fd;
+    descriptor.events = POLLIN | POLLHUP | POLLERR;
+    const int poll_result = poll(&descriptor, 1, 50);
+    if (poll_result < 0) {
+      if (errno == EINTR) continue;
+      close(fd);
+      fd = -1;
+      offset = 0;
       continue;
     }
-    if (count == 0) {
-      close(fd);
-      fd = -1;
-      offset = 0;
-    } else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
-      close(fd);
-      fd = -1;
-      offset = 0;
+    if (poll_result == 0) continue;
+
+    gboolean reopen = FALSE;
+    if (descriptor.revents & POLLIN) {
+      while (!g_atomic_int_get(&self->stopping)) {
+        ssize_t count =
+            read(fd, self->buffers[self->writing_buffer] + offset,
+                 self->frame_size - offset);
+        if (count > 0) {
+          offset += static_cast<gsize>(count);
+          if (offset == self->frame_size) {
+            const guint completed_buffer = self->writing_buffer;
+            const guint8* completed = self->buffers[completed_buffer];
+            const gsize center_offset =
+                (static_cast<gsize>(self->height / 2) * self->width +
+                 self->width / 2) *
+                4;
+            const guint32 probe_x = self->width > 12 ? 12 : self->width - 1;
+            const guint32 probe_y = self->height > 12 ? 12 : self->height - 1;
+            const gsize probe_offset =
+                (static_cast<gsize>(probe_y) * self->width + probe_x) * 4;
+
+            g_mutex_lock(&self->mutex);
+            if (self->has_new_frame) self->dropped_frames += 1;
+            self->ready_buffer = completed_buffer;
+            self->has_new_frame = TRUE;
+            for (guint candidate = 0; candidate < 3; candidate += 1) {
+              if (candidate != self->presenting_buffer &&
+                  candidate != self->ready_buffer) {
+                self->writing_buffer = candidate;
+                break;
+              }
+            }
+            self->last_frame_monotonic_us = g_get_monotonic_time();
+            self->center_luma = rgba_luma(completed + center_offset);
+            self->probe_luma = rgba_luma(completed + probe_offset);
+            g_atomic_int_inc(&self->frame_count);
+            g_mutex_unlock(&self->mutex);
+
+            offset = 0;
+            fl_texture_registrar_mark_texture_frame_available(
+                self->registrar, FL_TEXTURE(self));
+          }
+          continue;
+        }
+        if (count == 0) {
+          reopen = TRUE;
+        } else if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+          reopen = TRUE;
+        }
+        break;
+      }
     }
-    g_usleep(2000);
+    if (descriptor.revents & (POLLHUP | POLLERR)) reopen = TRUE;
+    if (reopen) {
+      close(fd);
+      fd = -1;
+      offset = 0;
+      // A FIFO with no writer reports HUP immediately. Avoid a reopen spin;
+      // this delay is never used while a writer is delivering frame bytes.
+      if (!g_atomic_int_get(&self->stopping)) g_usleep(5000);
+    }
   }
   if (fd >= 0) close(fd);
   return nullptr;
@@ -128,6 +175,7 @@ static void open_dex_frame_texture_dispose(GObject* object) {
   }
   g_clear_pointer(&self->buffers[0], g_free);
   g_clear_pointer(&self->buffers[1], g_free);
+  g_clear_pointer(&self->buffers[2], g_free);
   g_clear_pointer(&self->fifo_path, g_free);
   g_mutex_clear(&self->mutex);
   G_OBJECT_CLASS(open_dex_frame_texture_parent_class)->dispose(object);
@@ -156,6 +204,10 @@ static OpenDexFrameTexture* open_dex_frame_texture_new(
   self->frame_size = static_cast<gsize>(width) * height * 4;
   self->buffers[0] = static_cast<guint8*>(g_malloc0(self->frame_size));
   self->buffers[1] = static_cast<guint8*>(g_malloc0(self->frame_size));
+  self->buffers[2] = static_cast<guint8*>(g_malloc0(self->frame_size));
+  self->presenting_buffer = 0;
+  self->ready_buffer = 0;
+  self->writing_buffer = 1;
   self->reader =
       g_thread_new("open-dex-frame-reader", open_dex_frame_texture_read, self);
   return self;
@@ -352,6 +404,7 @@ static void open_dex_texture_plugin_init(OpenDexTexturePlugin* self) {
 
 void open_dex_texture_plugin_register_with_registrar(
     FlPluginRegistrar* registrar) {
+  signal(SIGPIPE, SIG_IGN);
   OpenDexTexturePlugin* plugin = OPEN_DEX_TEXTURE_PLUGIN(
       g_object_new(open_dex_texture_plugin_get_type(), nullptr));
   plugin->registrar =
