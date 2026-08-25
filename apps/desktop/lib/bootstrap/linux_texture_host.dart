@@ -33,5 +33,17 @@ class LinuxTextureHost implements WindowTextureHost {
   }
 
   @override
+  Future<WindowTextureStats> stats(int textureId) async {
+    final value = await texture.stats(textureId);
+    return WindowTextureStats(
+      frames: value.frames,
+      lastFrameMonotonicUs: value.lastFrameMonotonicUs,
+      centerLuma: value.centerLuma,
+      probeLuma: value.probeLuma,
+      droppedFrames: value.droppedFrames,
+    );
+  }
+
+  @override
   Future<void> closeTexture(int textureId) => texture.close(textureId);
 }

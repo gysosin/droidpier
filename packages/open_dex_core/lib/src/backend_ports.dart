@@ -87,6 +87,22 @@ class WindowBackendTelemetry {
   final double framesPerSecond;
 }
 
+class WindowTextureStats {
+  const WindowTextureStats({
+    required this.frames,
+    required this.lastFrameMonotonicUs,
+    required this.centerLuma,
+    required this.probeLuma,
+    required this.droppedFrames,
+  });
+
+  final int frames;
+  final int lastFrameMonotonicUs;
+  final int centerLuma;
+  final int probeLuma;
+  final int droppedFrames;
+}
+
 abstract interface class WindowTextureHost {
   Future<int> createRawRgbaTexture({
     required String fifoPath,
@@ -94,6 +110,8 @@ abstract interface class WindowTextureHost {
   });
 
   Future<void> waitForFirstFrame(int textureId, {required Duration timeout});
+
+  Future<WindowTextureStats> stats(int textureId);
 
   Future<void> closeTexture(int textureId);
 }

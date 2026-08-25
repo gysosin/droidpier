@@ -1,5 +1,21 @@
 import 'package:flutter/services.dart';
 
+class OpenDexTextureStats {
+  const OpenDexTextureStats({
+    required this.frames,
+    required this.lastFrameMonotonicUs,
+    required this.centerLuma,
+    required this.probeLuma,
+    required this.droppedFrames,
+  });
+
+  final int frames;
+  final int lastFrameMonotonicUs;
+  final int centerLuma;
+  final int probeLuma;
+  final int droppedFrames;
+}
+
 /// Owns native Flutter textures backed by raw RGBA frame FIFOs.
 class OpenDexTexture {
   const OpenDexTexture();
@@ -33,4 +49,32 @@ class OpenDexTexture {
         'textureId': textureId,
       }) ??
       0;
+
+  Future<OpenDexTextureStats> stats(int textureId) async {
+    final result = await _channel.invokeMethod<Map<Object?, Object?>>('stats', {
+      'textureId': textureId,
+    });
+    if (result == null) {
+      throw PlatformException(
+        code: 'texture-stats-failed',
+        message: 'The Linux texture plugin returned no frame statistics.',
+      );
+    }
+    int readInt(String key) {
+      final value = result[key];
+      if (value is int) return value;
+      throw PlatformException(
+        code: 'texture-stats-invalid',
+        message: 'Texture statistic $key was not an integer.',
+      );
+    }
+
+    return OpenDexTextureStats(
+      frames: readInt('frames'),
+      lastFrameMonotonicUs: readInt('lastFrameMonotonicUs'),
+      centerLuma: readInt('centerLuma'),
+      probeLuma: readInt('probeLuma'),
+      droppedFrames: readInt('droppedFrames'),
+    );
+  }
 }

@@ -27,6 +27,10 @@ struct _OpenDexFrameTexture {
   GThread* reader;
   gint stopping;
   gint frame_count;
+  gint64 last_frame_monotonic_us;
+  gint center_luma;
+  gint probe_luma;
+  gint dropped_frames;
 };
 
 struct _OpenDexFrameTextureClass {
@@ -35,6 +39,10 @@ struct _OpenDexFrameTextureClass {
 
 G_DEFINE_TYPE(OpenDexFrameTexture, open_dex_frame_texture,
               fl_pixel_buffer_texture_get_type())
+
+static gint rgba_luma(const guint8* pixel) {
+  return (77 * pixel[0] + 150 * pixel[1] + 29 * pixel[2]) >> 8;
+}
 
 static gboolean open_dex_frame_texture_copy_pixels(
     FlPixelBufferTexture* texture, const uint8_t** out_buffer,
@@ -72,12 +80,24 @@ static gpointer open_dex_frame_texture_read(gpointer data) {
     if (count > 0) {
       offset += static_cast<gsize>(count);
       if (offset == self->frame_size) {
+        const guint8* completed = self->buffers[back_buffer];
+        const gsize center_offset =
+            (static_cast<gsize>(self->height / 2) * self->width +
+             self->width / 2) *
+            4;
+        const guint32 probe_x = self->width > 12 ? 12 : self->width - 1;
+        const guint32 probe_y = self->height > 12 ? 12 : self->height - 1;
+        const gsize probe_offset =
+            (static_cast<gsize>(probe_y) * self->width + probe_x) * 4;
         g_mutex_lock(&self->mutex);
         self->front_buffer = back_buffer;
+        self->last_frame_monotonic_us = g_get_monotonic_time();
+        self->center_luma = rgba_luma(completed + center_offset);
+        self->probe_luma = rgba_luma(completed + probe_offset);
+        g_atomic_int_inc(&self->frame_count);
         back_buffer = 1 - back_buffer;
         g_mutex_unlock(&self->mutex);
         offset = 0;
-        g_atomic_int_inc(&self->frame_count);
         fl_texture_registrar_mark_texture_frame_available(
             self->registrar, FL_TEXTURE(self));
       }
@@ -240,6 +260,47 @@ static FlMethodResponse* handle_frame_count(OpenDexTexturePlugin* self,
   return FL_METHOD_RESPONSE(fl_method_success_response_new(result));
 }
 
+static FlMethodResponse* handle_stats(OpenDexTexturePlugin* self,
+                                      FlMethodCall* call) {
+  FlValue* id_value = map_value(fl_method_call_get_args(call), "textureId");
+  if (id_value == nullptr || fl_value_get_type(id_value) != FL_VALUE_TYPE_INT) {
+    return FL_METHOD_RESPONSE(fl_method_error_response_new(
+        "invalid-arguments", "Expected textureId.", nullptr));
+  }
+  gint64 texture_id = fl_value_get_int(id_value);
+  OpenDexFrameTexture* texture = reinterpret_cast<OpenDexFrameTexture*>(
+      g_hash_table_lookup(self->textures, &texture_id));
+  if (texture == nullptr) {
+    return FL_METHOD_RESPONSE(fl_method_error_response_new(
+        "texture-not-found", "That video texture has closed.", nullptr));
+  }
+
+  gint64 last_frame_monotonic_us;
+  gint center_luma;
+  gint probe_luma;
+  gint dropped_frames;
+  gint frames;
+  g_mutex_lock(&texture->mutex);
+  frames = g_atomic_int_get(&texture->frame_count);
+  last_frame_monotonic_us = texture->last_frame_monotonic_us;
+  center_luma = texture->center_luma;
+  probe_luma = texture->probe_luma;
+  dropped_frames = texture->dropped_frames;
+  g_mutex_unlock(&texture->mutex);
+
+  g_autoptr(FlValue) result = fl_value_new_map();
+  fl_value_set_string_take(result, "frames", fl_value_new_int(frames));
+  fl_value_set_string_take(result, "lastFrameMonotonicUs",
+                           fl_value_new_int(last_frame_monotonic_us));
+  fl_value_set_string_take(result, "centerLuma",
+                           fl_value_new_int(center_luma));
+  fl_value_set_string_take(result, "probeLuma",
+                           fl_value_new_int(probe_luma));
+  fl_value_set_string_take(result, "droppedFrames",
+                           fl_value_new_int(dropped_frames));
+  return FL_METHOD_RESPONSE(fl_method_success_response_new(result));
+}
+
 static void method_call_cb(FlMethodChannel* channel, FlMethodCall* call,
                            gpointer user_data) {
   OpenDexTexturePlugin* self = OPEN_DEX_TEXTURE_PLUGIN(user_data);
@@ -251,6 +312,8 @@ static void method_call_cb(FlMethodChannel* channel, FlMethodCall* call,
     response = handle_close(self, call);
   } else if (g_str_equal(method, "frameCount")) {
     response = handle_frame_count(self, call);
+  } else if (g_str_equal(method, "stats")) {
+    response = handle_stats(self, call);
   } else {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
   }
