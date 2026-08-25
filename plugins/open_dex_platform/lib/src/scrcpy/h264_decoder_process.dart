@@ -79,12 +79,10 @@ class H264DecoderProcess {
     );
     final process = await processLauncher.start(ffmpegPath, [
       '-hide_banner',
-      '-nostdin',
-      '-loglevel',
-      'error',
-      '-fflags',
-      'nobuffer',
-      '-flags',
+        '-nostdin',
+        '-loglevel',
+        'error',
+        '-flags',
       'low_delay',
       '-probesize',
       '32',

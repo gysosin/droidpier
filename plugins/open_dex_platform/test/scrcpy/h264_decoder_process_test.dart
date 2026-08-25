@@ -23,8 +23,6 @@ void main() {
       '-nostdin',
       '-loglevel',
       'error',
-      '-fflags',
-      'nobuffer',
       '-flags',
       'low_delay',
       '-probesize',
