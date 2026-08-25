@@ -10,6 +10,7 @@ import '../desk/desk.dart';
 import '../theme/dex_colors.dart';
 import '../devices/device_selection_dialog.dart';
 import '../permissions/permission_panel.dart';
+import '../motion/sustained.dart';
 import '../recovery/recovery_overlay.dart';
 import '../settings/desk_settings.dart';
 import '../theme/dex_tokens.dart';
@@ -475,12 +476,19 @@ class _AppShellState extends State<AppShell> {
         ?_overlay(),
         // Recovery covers everything: nothing else is usable while the link is
         // down, and pretending otherwise would invite dead clicks.
-        if (_recovering)
-          RecoveryOverlay(
+        // Held back rather than toggled on the raw phase. This overlay covers
+        // the whole desk at 92% opacity, and it was appearing and vanishing
+        // the instant `recovery.phase` moved — so a transport that dips in and
+        // out of recovery flashes the entire screen. That is the operator's
+        // reported blinking, from the UI side.
+        Sustained(
+          visible: _recovering,
+          child: RecoveryOverlay(
             recovery: _s.recovery,
             onReconnect: () => widget.facade.reconnect(),
             onDisconnect: () => widget.facade.disconnect(),
           ),
+        ),
         if (_deviceDialogOpen) _deviceDialog(),
         if (_wirelessOpen) _wirelessDialog(),
         // Above the dialogs: Alt+Tab is held down, so it is the most immediate
