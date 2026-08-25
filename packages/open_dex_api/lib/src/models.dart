@@ -192,6 +192,9 @@ class WindowSessionState {
     this.zOrder = 0,
     this.surface,
     this.framesPerSecond,
+    this.producedFramesPerSecond,
+    this.presentedFramesPerSecond,
+    this.droppedFramesPerSecond,
     this.error,
   });
 
@@ -204,7 +207,11 @@ class WindowSessionState {
   final WindowDisplayState displayState;
   final int zOrder;
   final WindowSurface? surface;
+  // Compatibility field removed after the desktop migrates to explicit rates.
   final double? framesPerSecond;
+  final double? producedFramesPerSecond;
+  final double? presentedFramesPerSecond;
+  final double? droppedFramesPerSecond;
   final OpenDexError? error;
 
   WindowPixelSize? get surfaceSize => surface?.pixelSize;

@@ -44,6 +44,9 @@ void main() {
         pixelSize: WindowPixelSize(width: 1280, height: 720),
       ),
       framesPerSecond: 59.8,
+      producedFramesPerSecond: 60,
+      presentedFramesPerSecond: 59.8,
+      droppedFramesPerSecond: 0.2,
     );
 
     expect(session.geometry.width, 640);
@@ -51,5 +54,8 @@ void main() {
     expect(session.surface?.textureId, 42);
     expect(session.surfaceSize?.height, 720);
     expect(session.framesPerSecond, 59.8);
+    expect(session.producedFramesPerSecond, 60);
+    expect(session.presentedFramesPerSecond, 59.8);
+    expect(session.droppedFramesPerSecond, 0.2);
   });
 }

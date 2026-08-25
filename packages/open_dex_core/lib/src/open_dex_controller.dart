@@ -1238,7 +1238,13 @@ class OpenDexController implements OpenDexFacade {
     final windows = [
       for (final candidate in _snapshot.windows)
         candidate.id == update.sessionId
-            ? _copyWindow(candidate, framesPerSecond: update.framesPerSecond)
+            ? _copyWindow(
+                candidate,
+                framesPerSecond: update.framesPerSecond,
+                producedFramesPerSecond: update.producedFramesPerSecond,
+                presentedFramesPerSecond: update.presentedFramesPerSecond,
+                droppedFramesPerSecond: update.droppedFramesPerSecond,
+              )
             : candidate,
     ];
     if (!window.isFocused) {
@@ -1261,7 +1267,10 @@ class OpenDexController implements OpenDexFacade {
           linkLatency: old.linkLatency,
           throughput: old.throughput,
           framesPerSecond: TelemetryMeasurement(
-            value: update.framesPerSecond,
+            value:
+                update.presentedFramesPerSecond ??
+                update.producedFramesPerSecond ??
+                update.framesPerSecond,
             unit: TelemetryUnit.framesPerSecond,
           ),
         ),
@@ -1346,6 +1355,9 @@ class OpenDexController implements OpenDexFacade {
     int? zOrder,
     WindowSurface? surface,
     double? framesPerSecond,
+    double? producedFramesPerSecond,
+    double? presentedFramesPerSecond,
+    double? droppedFramesPerSecond,
     OpenDexError? error,
   }) => WindowSessionState(
     id: source.id,
@@ -1358,6 +1370,12 @@ class OpenDexController implements OpenDexFacade {
     zOrder: zOrder ?? source.zOrder,
     surface: surface ?? source.surface,
     framesPerSecond: framesPerSecond ?? source.framesPerSecond,
+    producedFramesPerSecond:
+        producedFramesPerSecond ?? source.producedFramesPerSecond,
+    presentedFramesPerSecond:
+        presentedFramesPerSecond ?? source.presentedFramesPerSecond,
+    droppedFramesPerSecond:
+        droppedFramesPerSecond ?? source.droppedFramesPerSecond,
     error: error ?? source.error,
   );
 

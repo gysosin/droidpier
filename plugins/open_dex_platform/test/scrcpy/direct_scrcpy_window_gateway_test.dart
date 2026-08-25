@@ -33,7 +33,14 @@ void main() {
         sessionId: 'direct-test-1',
       );
       await _waitUntil(() => textures.waited.contains(91));
-      expect(server.controlBytes, isEmpty);
+      expect(
+        await server.firstControlMessage.timeout(const Duration(seconds: 1)),
+        ScrcpyControlMessages.startApp(_application.packageName),
+      );
+      var launchCompleted = false;
+      unawaited(launch.then((_) => launchCompleted = true));
+      await Future<void>.delayed(Duration.zero);
+      expect(launchCompleted, isFalse);
       firstFrame.complete();
       final session = await launch;
 

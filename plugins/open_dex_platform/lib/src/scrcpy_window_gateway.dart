@@ -146,7 +146,11 @@ class ScrcpyWindowGateway implements WindowGateway {
       return;
     }
     _telemetry.add(
-      WindowBackendTelemetry(sessionId: sessionId, framesPerSecond: value),
+      WindowBackendTelemetry(
+        sessionId: sessionId,
+        framesPerSecond: value,
+        producedFramesPerSecond: value,
+      ),
     );
   }
 

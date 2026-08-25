@@ -600,6 +600,9 @@ class MockOpenDexFacade implements OpenDexFacade {
     zOrder: zOrder ?? source.zOrder,
     surface: source.surface,
     framesPerSecond: source.framesPerSecond,
+    producedFramesPerSecond: source.producedFramesPerSecond,
+    presentedFramesPerSecond: source.presentedFramesPerSecond,
+    droppedFramesPerSecond: source.droppedFramesPerSecond,
     error: source.error,
   );
 
