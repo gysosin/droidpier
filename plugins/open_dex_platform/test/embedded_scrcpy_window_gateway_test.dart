@@ -64,8 +64,6 @@ void main() {
         containsAllInOrder([
           '-progress',
           'pipe:2',
-          '-fflags',
-          'nobuffer',
           '-flags',
           'low_delay',
           '-probesize',
