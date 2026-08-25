@@ -5,12 +5,16 @@ import 'package:open_android_dex/ui/workspace/app_window.dart';
 import 'package:open_android_dex/ui/workspace/window_model.dart';
 import 'package:open_android_dex/ui/workspace/workspace.dart';
 import 'package:open_dex_api/open_dex_api.dart';
+import 'package:open_dex_core/open_dex_core.dart';
+import 'package:open_android_dex/ui/shell/app_shell.dart';
 
 /// The operator reported that windows cannot be resized by dragging their
 /// chrome. These drag every supported edge and corner to a size that is not a
 /// preset, and assert the geometry that reaches `intents.move` — which is what
 /// the shell forwards to `facade.moveWindow`.
 void main() {
+  group('backend throttle', _throttleTests);
+
   const Size workspace = Size(1200, 800);
   const WindowGeometry start = WindowGeometry(
     x: 300,
@@ -293,4 +297,91 @@ void main() {
       reason: 'pressing a title-bar button must not resize the window',
     );
   });
+}
+
+/// The shell forwards geometry to the backend on a throttle while the frame
+/// tracks the pointer immediately. Every `moveWindow` makes the controller
+/// publish a snapshot, which rebuilds the whole shell — desk, widgets, taskbar
+/// and every BackdropFilter behind them. At pointer rate that was sixty to a
+/// hundred full-tree repaints a second on top of a live video texture.
+void _throttleTests() {
+  testWidgets('a drag does not send one backend move per pointer event', (
+    WidgetTester tester,
+  ) async {
+    final List<String> sent = <String>[];
+    final _CountingFacade facade = _CountingFacade(sent: sent);
+    addTearDown(facade.dispose);
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DexTheme.dark(),
+        home: StreamBuilder<OpenDexSnapshot>(
+          stream: facade.states,
+          initialData: facade.snapshot,
+          builder: (BuildContext context, AsyncSnapshot<OpenDexSnapshot> s) =>
+              AppShell(
+                snapshot: s.data ?? facade.snapshot,
+                facade: facade,
+                now: DateTime.utc(2026, 8, 25, 11),
+              ),
+        ),
+      ),
+    );
+    for (int i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+
+    // A window has to exist before there is a title bar to drag.
+    await facade.launchApplication(
+      facade.snapshot.applications
+          .firstWhere((AndroidApplication a) => !a.isSystemApp)
+          .packageName,
+    );
+    for (int i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+
+    final Finder frame = find.byType(AppWindow);
+    expect(frame, findsOneWidget, reason: 'the launch should open one window');
+    sent.clear();
+
+    // Thirty pointer moves inside a single throttle window.
+    final Offset from = tester.getCenter(find.byType(AppWindow));
+    final TestGesture g = await tester.startGesture(
+      Offset(from.dx, tester.getTopLeft(frame).dy + 10),
+    );
+    for (int i = 0; i < 30; i++) {
+      await g.moveBy(const Offset(2, 0));
+      await tester.pump(const Duration(milliseconds: 1));
+    }
+    await g.up();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(
+      sent.length,
+      lessThan(10),
+      reason: 'thirty pointer events must not become thirty backend commands',
+    );
+    expect(
+      sent,
+      isNotEmpty,
+      reason: 'but the final position must still reach the backend',
+    );
+  });
+}
+
+/// Counts `moveWindow` calls and otherwise behaves like the mock.
+class _CountingFacade extends MockOpenDexFacade {
+  _CountingFacade({required this.sent}) : super(scenario: MockScenario.ready);
+
+  final List<String> sent;
+
+  @override
+  Future<VoidResult> moveWindow(String sessionId, WindowGeometry geometry) {
+    sent.add(sessionId);
+    return super.moveWindow(sessionId, geometry);
+  }
 }
