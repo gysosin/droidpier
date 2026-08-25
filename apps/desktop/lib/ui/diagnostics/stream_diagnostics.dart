@@ -138,7 +138,9 @@ class _Row extends StatelessWidget {
         ? displayNameFor(window.application.packageName)
         : window.application.label;
     final WindowPixelSize? size = window.surfaceSize;
-    final double? fps = window.framesPerSecond;
+    final double? presented = window.presentedFramesPerSecond;
+    final double? produced = window.producedFramesPerSecond;
+    final double? dropped = window.droppedFramesPerSecond;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: DexSpace.sm),
@@ -179,19 +181,19 @@ class _Row extends StatelessWidget {
             Text(
               <String>[
                 if (size != null) '${size.width}x${size.height}',
-                // Produced, not presented — the rate frames leave the
-                // decoder, which is not the rate they reach the screen. The
-                // 25 Aug bench measured 72 produced against 15 on screen, so
-                // calling this "screen updates" stated the one number an
-                // operator would most reasonably act on, wrongly, by a factor
-                // of five. It reads above 60 now that the gateway no longer
-                // discards out-of-range values: an impossible rate is a
-                // finding to show, not a value to filter away.
-                if (fps != null) '${fps.round()}/s produced',
                 if (window.displayId != null) 'display ${window.displayId}',
               ].join('  ·  '),
               style: DexTheme.data(colors, size: 11),
             ),
+            if (presented != null || produced != null) ...<Widget>[
+              const SizedBox(height: 4),
+              _Rates(
+                presented: presented,
+                produced: produced,
+                dropped: dropped,
+                colors: colors,
+              ),
+            ],
             if (window.error != null) ...<Widget>[
               const SizedBox(height: 4),
               Text(
@@ -213,4 +215,78 @@ class _Row extends StatelessWidget {
     WindowSessionStatus.failed => 'stopped',
     WindowSessionStatus.closed => 'closed',
   };
+}
+
+/// The three frame rates, shown together so the gap between them is the thing
+/// you read first.
+///
+/// Produced and presented were conflated into a single `framesPerSecond` for
+/// most of this project's life, and the two gateways disagreed about which one
+/// it held. On 25 Aug the pipeline produced 72 frames a second and put 15 of
+/// them on screen; every number anyone quoted was the 72. Showing one rate
+/// invites that mistake again, so this widget will not render a lone figure —
+/// if only one rate is known it still says which one it is.
+class _Rates extends StatelessWidget {
+  const _Rates({
+    required this.presented,
+    required this.produced,
+    required this.dropped,
+    required this.colors,
+  });
+
+  final double? presented;
+  final double? produced;
+  final double? dropped;
+  final DexColors colors;
+
+  /// Whether enough frames are being lost that the gap is the story.
+  ///
+  /// A few dropped frames a second is ordinary — the reader coalesces whatever
+  /// arrives between two rasters. A fifth of everything decoded is a pipeline
+  /// that cannot keep up with itself, and it should not read as calmly as the
+  /// rest of the line.
+  bool get _bleeding {
+    final double? made = produced;
+    final double? lost = dropped;
+    if (made == null || lost == null || made < 1) return false;
+    return lost / made > 0.2;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final List<InlineSpan> spans = <InlineSpan>[];
+
+    void add(String text, {Color? color}) {
+      if (spans.isNotEmpty) {
+        spans.add(
+          TextSpan(
+            text: '  ·  ',
+            style: DexTheme.data(colors, size: 11, color: colors.trace),
+          ),
+        );
+      }
+      spans.add(
+        TextSpan(
+          text: text,
+          style: DexTheme.data(colors, size: 11, color: color),
+        ),
+      );
+    }
+
+    final double? onScreen = presented;
+    if (onScreen != null) {
+      add(
+        '${onScreen.round()}/s on screen',
+        color: _bleeding ? colors.fault : colors.text,
+      );
+    }
+    final double? made = produced;
+    if (made != null) add('${made.round()}/s produced');
+    final double? lost = dropped;
+    if (lost != null && lost >= 0.5) {
+      add('${lost.round()}/s dropped', color: _bleeding ? colors.fault : null);
+    }
+
+    return Text.rich(TextSpan(children: spans));
+  }
 }
