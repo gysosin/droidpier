@@ -57,7 +57,11 @@ static gpointer open_dex_frame_texture_read(gpointer data) {
   guint back_buffer = 1;
   while (!g_atomic_int_get(&self->stopping)) {
     if (fd < 0) {
-      fd = open(self->fifo_path, O_RDONLY | O_NONBLOCK);
+      // Texture readers stay open for the lifetime of a window. Without
+      // close-on-exec, every later FFmpeg and scrcpy process inherits every
+      // older frame FIFO, preventing retired pipelines from observing EOF and
+      // eventually leaving blank virtual displays behind.
+      fd = open(self->fifo_path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
       if (fd < 0) {
         g_usleep(5000);
         continue;

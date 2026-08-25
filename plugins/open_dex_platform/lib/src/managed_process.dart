@@ -8,7 +8,7 @@ abstract interface class ManagedProcess {
 
   Stream<List<int>> get stderr;
 
-  bool kill();
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]);
 }
 
 abstract interface class ManagedProcessLauncher {
@@ -77,5 +77,6 @@ class SystemManagedProcess implements ManagedProcess {
       captureOutput ? _process.stderr : const Stream<List<int>>.empty();
 
   @override
-  bool kill() => _process.kill();
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) =>
+      _process.kill(signal);
 }

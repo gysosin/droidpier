@@ -127,7 +127,7 @@ class _FakeProcess implements ManagedProcess {
   void addStdout(String value) => _stdout.add(value.codeUnits);
 
   @override
-  bool kill() {
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
     if (!_exitCode.isCompleted) _exitCode.complete(0);
     _stdout.close();
     _stderr.close();
