@@ -48,10 +48,12 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
   @override
   Future<WindowBackendSession> launch(
     DeviceSummary device,
-    AndroidApplication application,
-  ) async {
+    AndroidApplication application, {
+    String? sessionId,
+  }) async {
     _validateRuntime(device, application);
-    final sessionId =
+    final resolvedSessionId =
+        sessionId ??
         'embedded-${DateTime.now().toUtc().microsecondsSinceEpoch.toRadixString(36)}-${++_sequence}';
     final directory = await Directory.systemTemp.createTemp('open-dex-window-');
     final encodedFifo = '${directory.path}/video.mkv';
@@ -87,7 +89,9 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
         'rgba',
         rawFifo,
       ], captureOutput: true);
-      subscriptions.add(_listenDecoderTelemetry(sessionId, decoder.stderr));
+      subscriptions.add(
+        _listenDecoderTelemetry(resolvedSessionId, decoder.stderr),
+      );
       final displayId = Completer<int>();
       scrcpy = await processLauncher.start(
         executable,
@@ -102,7 +106,7 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
           '--record=$encodedFifo',
           '--record-format=mkv',
           '--print-fps',
-          '--start-app=+${application.packageName}',
+          '--start-app=${application.packageName}',
           '--no-terminal-title',
         ],
         environment: {'ADB': adb.executable, 'SCRCPY_SERVER_PATH': serverPath},
@@ -111,11 +115,11 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
         lineBufferedOutput: true,
       );
       subscriptions.addAll([
-        _listen(sessionId, scrcpy.stdout, displayId),
-        _listen(sessionId, scrcpy.stderr, displayId),
+        _listen(resolvedSessionId, scrcpy.stdout, displayId),
+        _listen(resolvedSessionId, scrcpy.stderr, displayId),
       ]);
       final session = _EmbeddedSession(
-        id: sessionId,
+        id: resolvedSessionId,
         device: device,
         directory: directory,
         textureId: textureId,
@@ -123,22 +127,26 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
         scrcpy: scrcpy,
         subscriptions: subscriptions,
       );
-      _sessions[sessionId] = session;
+      _sessions[resolvedSessionId] = session;
       unawaited(
-        scrcpy.exitCode.then((code) => _handleUnexpectedExit(sessionId, code)),
+        scrcpy.exitCode.then(
+          (code) => _handleUnexpectedExit(resolvedSessionId, code),
+        ),
       );
       unawaited(
-        decoder.exitCode.then((code) => _handleUnexpectedExit(sessionId, code)),
+        decoder.exitCode.then(
+          (code) => _handleUnexpectedExit(resolvedSessionId, code),
+        ),
       );
       session.displayId = await displayId.future.timeout(startTimeout);
       await textureHost.waitForFirstFrame(textureId, timeout: startTimeout);
       return WindowBackendSession(
-        id: sessionId,
+        id: resolvedSessionId,
         displayId: session.displayId,
         surface: WindowSurface(textureId: textureId, pixelSize: pixelSize),
       );
     } on Object catch (error) {
-      final tracked = _sessions.remove(sessionId);
+      final tracked = _sessions.remove(resolvedSessionId);
       if (tracked != null) {
         await _disposeSession(tracked);
       } else {

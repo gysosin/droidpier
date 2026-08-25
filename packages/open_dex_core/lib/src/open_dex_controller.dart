@@ -65,6 +65,7 @@ class OpenDexController implements OpenDexFacade {
   OpenDexSnapshot _snapshot = const OpenDexSnapshot();
   bool _disposed = false;
   Future<VoidResult>? _activeReconnect;
+  int _windowSequence = 0;
 
   @override
   OpenDexSnapshot get snapshot => _snapshot;
@@ -338,39 +339,83 @@ class OpenDexController implements OpenDexFacade {
       );
     }
     final application = matches.single;
+    final sessionId =
+        'window-${DateTime.now().toUtc().microsecondsSinceEpoch.toRadixString(36)}-${++_windowSequence}';
+    final cascade = _snapshot.windows.length % 6;
+    final topZ = _snapshot.windows.fold<int>(
+      -1,
+      (highest, window) => window.zOrder > highest ? window.zOrder : highest,
+    );
+    final startingWindow = WindowSessionState(
+      id: sessionId,
+      application: application,
+      status: WindowSessionStatus.starting,
+      isFocused: true,
+      geometry: WindowGeometry(
+        x: 64 + cascade * 28,
+        y: 64 + cascade * 28,
+        width: 640,
+        height: 480,
+      ),
+      zOrder: topZ + 1,
+    );
+    _emit(
+      _snapshot.copyWith(
+        windows: [
+          for (final window in _snapshot.windows)
+            _copyWindow(window, isFocused: false),
+          startingWindow,
+        ],
+      ),
+    );
     try {
-      final launched = await gateway.launch(device, application);
-      final cascade = _snapshot.windows.length % 6;
-      final topZ = _snapshot.windows.fold<int>(
-        -1,
-        (highest, window) => window.zOrder > highest ? window.zOrder : highest,
+      final launched = await gateway.launch(
+        device,
+        application,
+        sessionId: sessionId,
       );
+      final current = _window(sessionId);
+      if (current == null) {
+        await gateway.close(launched.id);
+        return CommandSuccess(launched.id);
+      }
       final windows = [
         for (final window in _snapshot.windows)
-          _copyWindow(window, isFocused: false),
-        WindowSessionState(
-          id: launched.id,
-          application: application,
-          status: WindowSessionStatus.streaming,
-          displayId: launched.displayId,
-          isFocused: true,
-          geometry: WindowGeometry(
-            x: 64 + cascade * 28,
-            y: 64 + cascade * 28,
-            width: 640,
-            height: 480,
-          ),
-          zOrder: topZ + 1,
-          surface: launched.surface,
-        ),
+          if (window.id == sessionId)
+            WindowSessionState(
+              id: launched.id,
+              application: application,
+              status: WindowSessionStatus.streaming,
+              displayId: launched.displayId,
+              isFocused: current.isFocused,
+              geometry: current.geometry,
+              displayState: current.displayState,
+              zOrder: current.zOrder,
+              surface: launched.surface,
+            )
+          else
+            window,
       ];
       _emit(_snapshot.copyWith(windows: windows));
       return CommandSuccess(launched.id);
     } on BackendFailure catch (failure) {
+      _removeStartingWindow(sessionId);
       return CommandFailure(failure.error);
     } on Object catch (error) {
+      _removeStartingWindow(sessionId);
       return CommandFailure(_unexpected(error));
     }
+  }
+
+  void _removeStartingWindow(String sessionId) {
+    if (!_snapshot.windows.any((window) => window.id == sessionId)) return;
+    _emit(
+      _snapshot.copyWith(
+        windows: _snapshot.windows
+            .where((window) => window.id != sessionId)
+            .toList(),
+      ),
+    );
   }
 
   @override
