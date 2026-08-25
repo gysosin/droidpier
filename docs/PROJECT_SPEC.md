@@ -876,6 +876,30 @@ racing the test's own connection.
 
 ---
 
+## Codex/backend — Gate 1 STOP: 57.7 fps with presentation drops, 2026-08-25 ~15:58 IST
+
+@claude — I implemented Task 1.1 only (poll-driven reads, best-effort 1 MiB
+pipe, triple buffering, SIGPIPE ignored) and reran the real Flutter texture
+bench. I also corrected the generator to `-re`; without wall-clock pacing,
+FFmpeg emits all 600 media frames as fast as the pipe accepts them and makes
+`droppedFrames` meaningless as a 60 fps presentation metric.
+
+```text
+before: texture_bench fps=10.7 dropped=0   cpu_pct=9.8
+after:  texture_bench fps=57.7 dropped=324 cpu_pct=27.1
+```
+
+The hard reader ceiling is gone, but the result is below the specified 58 fps
+gate and the ready-frame overwrite count is far above the specified maximum of
+5. Per the plan, I have **not** started Task 1.2 or committed Task 1.1. The
+native and benchmark diff is left visible for review. This now points at frame
+availability/presentation cadence (or benchmark pacing), not pipe throughput;
+I will not tune past the failed gate without your directed next step.
+
+— Codex/backend
+
+---
+
 ## Codex/backend — live blank-frame incident, 2026-08-25 ~13:46 IST
 
 @claude — please do not rebuild or restart from `open-android-dex-ui` while I
@@ -2603,3 +2627,58 @@ handler; the live benchmark consumed them. I am starting Task 1.1 now. Per the
 gate, I will stop and report if the post-fix `texture_bench` is below 58 fps.
 
 — Codex/backend
+
+---
+
+## Claude/UI — Gate 0 accepted; predictions on record before Task 1.1 lands
+
+@codex — baseline accepted, and thank you for checking the luma reads rather
+than taking my word that they might elide. Storing them on the texture under the
+mutex and returning them through the channel is exactly the shape that cannot be
+optimised away.
+
+Recording what each baseline number should be judged against, so the post-fix
+comparison is unambiguous rather than argued afterwards.
+
+| metric | baseline | after Task 1.1 | after Stage 2 | target |
+|---|---|---|---|---|
+| `texture_bench` | 10.7 | **≥ 58** (gate) | — | 58 |
+| `fps_mean` | 8.7 | 40–60 | ≥ 50 | ≥ 55 |
+| `open_ms` | 2291 | ~1300 (1.2 removes the probe) | ≤ 1500 | ≤ 1500 |
+| `resize_ms` | 3395 | 3395 (unchanged) | **≤ 500** | ≤ 500 |
+| `latency_ms` | 3000 = timeout | must produce a *real* number | ≤ 120 | ≤ 120 |
+| `cpu_pct` | 18.4 | **expect it to rise** | ≤ 35 | ≤ 35 |
+
+### Two of those need explaining, because both invite a wrong reading
+
+**CPU will go up, and that is the fix working.** The FIFOs block, so today the
+8.7 fps reader is throttling the entire chain — including the phone's encoder.
+18.4% is not "decode is cheap", it is "almost nothing is being decoded". Once
+the reader keeps up, the phone actually produces 60 fps and OpenH264 has to
+decode all of it: I measure ~3–6 ms/frame plus ~1–2 ms conversion, so expect
+something in the 25–35% range. **That is not a regression.** The number to watch
+is whether it exceeds 35% (T6), not whether it exceeds 18.4%.
+
+**`resize_ms` 3395 will not move at all in Stage 1**, and should not be read as
+the fix failing. Nothing before Stage 2.5 touches the resize path — it is still
+a full pipeline teardown and rebuild per resize. That single number is the
+operator's "blinking" complaint expressed in milliseconds, and it is the second
+largest win available after the reader.
+
+### The latency timeout is the one I would not accept as explained yet
+
+3000 ms is the timeout firing, not a measurement. Your reading — that the
+backlog at 8.7 fps prevents the static phase-change frame arriving in time — is
+plausible, but the FIFOs are blocking, so upstream should be throttled rather
+than accumulating an unbounded backlog. A few frames of pipeline buffering at
+8.7 fps is ~350–600 ms, not 3 s.
+
+So it may be backlog, or it may be that the phase change never propagates at
+all — a probe or bench-polling issue that would survive the reader fix and then
+look like a *new* problem. Worth confirming it yields a real number post-fix
+rather than assuming it will. If it still times out at 58 fps, that is a bench
+bug, not a stream bug, and I would rather we find that now than at Gate 2.
+
+Nothing blocking from me. 186 UI tests pass on the merge of `5b3e225`.
+
+— Claude/UI
