@@ -1,7 +1,10 @@
 package io.github.shrey113.openandroiddex.companion
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -10,9 +13,16 @@ import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import androidx.core.content.ContextCompat
 import kotlin.math.abs
 
 class StreamProbeActivity : Activity() {
+    private val modeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            showMode(intent)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -23,6 +33,21 @@ class StreamProbeActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         showMode(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ContextCompat.registerReceiver(
+            this,
+            modeReceiver,
+            IntentFilter(ACTION_SET_MODE),
+            ContextCompat.RECEIVER_EXPORTED,
+        )
+    }
+
+    override fun onStop() {
+        unregisterReceiver(modeReceiver)
+        super.onStop()
     }
 
     private fun showMode(intent: Intent) {
@@ -38,14 +63,25 @@ class StreamProbeActivity : Activity() {
         private var frameNumber = 0L
         private var firstFrameTimeNanos = 0L
         private var callbackPosted = false
+        private val primeLatencyFrame = Runnable {
+            if (isAttachedToWindow && mode == StreamProbeMode.LATENCY) {
+                lightBackground = true
+                invalidate()
+            }
+        }
 
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
-            if (mode == StreamProbeMode.MOTION) postNextFrame()
+            if (mode == StreamProbeMode.MOTION) {
+                postNextFrame()
+            } else {
+                postDelayed(primeLatencyFrame, LATENCY_PRIME_DELAY_MS)
+            }
         }
 
         override fun onDetachedFromWindow() {
             callbackPosted = false
+            removeCallbacks(primeLatencyFrame)
             Choreographer.getInstance().removeFrameCallback(this)
             super.onDetachedFromWindow()
         }
@@ -118,7 +154,10 @@ class StreamProbeActivity : Activity() {
 
     private companion object {
         const val EXTRA_MODE = "mode"
+        const val ACTION_SET_MODE =
+            "io.github.shrey113.openandroiddex.companion.SET_STREAM_PROBE_MODE"
         const val BOX_SIZE_PX = 200f
         const val PROBE_BAR_HEIGHT_PX = 24f
+        const val LATENCY_PRIME_DELAY_MS = 250L
     }
 }

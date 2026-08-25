@@ -8,7 +8,21 @@ import 'package:open_dex_protocol/open_dex_protocol.dart';
 import 'linux_texture_host.dart';
 import 'runtime_resources.dart';
 
-OpenDexFacade createFacade() {
+OpenDexFacade createFacade() => _createFacade();
+
+OpenDexFacade createBenchmarkFacade({
+  required List<AndroidApplication> additionalApplications,
+  required Future<void> Function(DeviceSummary device, int displayId)
+  onDisplayCreated,
+}) => _createFacade(
+  additionalApplications: additionalApplications,
+  onDisplayCreated: onDisplayCreated,
+);
+
+OpenDexFacade _createFacade({
+  List<AndroidApplication> additionalApplications = const [],
+  Future<void> Function(DeviceSummary device, int displayId)? onDisplayCreated,
+}) {
   final scenario = _scenarioFromEnvironment();
   if (scenario != null) return MockOpenDexFacade(scenario: scenario);
 
@@ -34,12 +48,19 @@ OpenDexFacade createFacade() {
   );
   final clipboard = AgentClipboardBootComponent(agent: agent);
   final commands = AgentCommandGateway(agent);
+  final applicationCatalog = ApplicationCatalogBootComponent(agent: agent);
   return OpenDexController(
     deviceGateway: AdbDeviceGateway(adb),
     components: [
       agent,
       companion,
-      ApplicationCatalogBootComponent(agent: agent),
+      if (additionalApplications.isEmpty)
+        applicationCatalog
+      else
+        _AugmentedApplicationCatalog(
+          delegate: applicationCatalog,
+          additionalApplications: additionalApplications,
+        ),
       clipboard,
     ],
     windowGateway: EmbeddedScrcpyWindowGateway(
@@ -48,12 +69,49 @@ OpenDexFacade createFacade() {
       ffmpegExecutable: _ffmpegExecutable(),
       adb: adb,
       textureHost: const LinuxTextureHost(),
+      onDisplayCreated: onDisplayCreated,
     ),
     deviceCommandGateway: commands,
     permissionGateway: commands,
     notificationGateway: companion,
     clipboardGateway: clipboard,
   );
+}
+
+class _AugmentedApplicationCatalog
+    implements BootComponent, ApplicationCatalogProvider {
+  _AugmentedApplicationCatalog({
+    required this.delegate,
+    required this.additionalApplications,
+  });
+
+  final ApplicationCatalogBootComponent delegate;
+  final List<AndroidApplication> additionalApplications;
+  List<AndroidApplication> _applications = const [];
+
+  @override
+  String get stageId => delegate.stageId;
+
+  @override
+  List<AndroidApplication> get applications => _applications;
+
+  @override
+  Future<void> start(DeviceSummary device) async {
+    await delegate.start(device);
+    final merged = <String, AndroidApplication>{
+      for (final application in delegate.applications)
+        application.packageName: application,
+      for (final application in additionalApplications)
+        application.packageName: application,
+    };
+    _applications = List.unmodifiable(merged.values);
+  }
+
+  @override
+  Future<void> stop(DeviceSummary device) async {
+    _applications = const [];
+    await delegate.stop(device);
+  }
 }
 
 String _adbExecutable(String scrcpyDirectory) {

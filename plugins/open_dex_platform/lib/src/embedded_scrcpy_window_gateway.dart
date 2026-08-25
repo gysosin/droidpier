@@ -27,6 +27,7 @@ class EmbeddedScrcpyWindowGateway
     this.surfaceRetireDelay = const Duration(milliseconds: 34),
     this.taskMonitorInterval = const Duration(seconds: 2),
     this.pixelSize = const WindowPixelSize(width: 1280, height: 896),
+    this.onDisplayCreated,
   }) {
     if (taskMonitorInterval <= Duration.zero) {
       throw ArgumentError.value(
@@ -57,6 +58,8 @@ class EmbeddedScrcpyWindowGateway
   final Duration surfaceRetireDelay;
   final Duration taskMonitorInterval;
   final WindowPixelSize pixelSize;
+  final Future<void> Function(DeviceSummary device, int displayId)?
+  onDisplayCreated;
   final StreamController<WindowBackendExit> _exits =
       StreamController<WindowBackendExit>.broadcast(sync: true);
   final StreamController<WindowBackendTelemetry> _telemetry =
@@ -215,6 +218,7 @@ class EmbeddedScrcpyWindowGateway
         ),
       );
       session.displayId = await displayId.future.timeout(startTimeout);
+      await onDisplayCreated?.call(device, session.displayId!);
       await textureHost.waitForFirstFrame(textureId, timeout: startTimeout);
       if (existingTaskId != null) {
         await _bestEffort(

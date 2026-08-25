@@ -22,6 +22,7 @@ void main() {
       final launcher = FakeLauncher();
       final pointers = FakePointerLauncher();
       final textures = FakeTextureHost();
+      final createdDisplays = <int>[];
       final gateway = EmbeddedScrcpyWindowGateway(
         executable: scrcpy.path,
         serverPath: server.path,
@@ -32,6 +33,9 @@ void main() {
         processLauncher: launcher,
         pointerProcessLauncher: pointers,
         surfaceRetireDelay: Duration.zero,
+        onDisplayCreated: (_, displayId) async {
+          createdDisplays.add(displayId);
+        },
       );
       addTearDown(gateway.dispose);
 
@@ -53,6 +57,7 @@ void main() {
       expect(session.surface?.textureId, 77);
       expect(session.surface?.pixelSize.width, 1280);
       expect(textures.waited, [77]);
+      expect(createdDisplays, [28]);
       expect(launcher.starts, hasLength(2));
       expect(
         launcher.starts.first.arguments,
@@ -161,6 +166,7 @@ void main() {
         const WindowPixelSize(width: 720, height: 1280),
       );
       expect(textures.waited, [77, 78]);
+      expect(createdDisplays, [28, 29]);
       expect(launcher.starts, hasLength(4));
       expect(
         launcher.starts.last.arguments,
