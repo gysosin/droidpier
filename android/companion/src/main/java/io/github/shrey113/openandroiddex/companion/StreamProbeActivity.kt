@@ -1,6 +1,7 @@
 package io.github.shrey113.openandroiddex.companion
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -15,6 +16,16 @@ class StreamProbeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        showMode(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        showMode(intent)
+    }
+
+    private fun showMode(intent: Intent) {
         val mode = StreamProbeMode.parse(intent.getStringExtra(EXTRA_MODE))
         setContentView(StreamProbeView(mode))
     }
