@@ -184,9 +184,21 @@ class _TitleBar extends StatelessWidget {
               ),
             ),
             if (window.framesPerSecond != null) ...<Widget>[
-              Text(
-                '${window.framesPerSecond!.round()} fps',
-                style: DexTheme.data(c, size: 10),
+              // The number is kept, because it is the only window into whether
+              // the stream is healthy. What it needed was context: Android
+              // emits a frame when the screen *changes*, and the decoder
+              // passes through exactly those frames — so a still or loading
+              // screen legitimately reads single digits. Shown bare, that made
+              // a working stream look broken, and the operator reasonably read
+              // "9 fps" as a fault.
+              Tooltip(
+                message:
+                    'Frames the phone sent in the last second.\n'
+                    'A still screen sends few; this counts changes, not speed.',
+                child: Text(
+                  '${window.framesPerSecond!.round()}/s',
+                  style: DexTheme.data(c, size: 10),
+                ),
               ),
               const SizedBox(width: DexSpace.sm),
             ],

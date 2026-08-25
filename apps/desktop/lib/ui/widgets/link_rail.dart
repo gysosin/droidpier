@@ -300,7 +300,11 @@ class LinkRailTrace extends StatelessWidget {
         // Non-breaking space glues the number to its unit.
         return '${m.value.round()} ms';
       case TelemetryUnit.framesPerSecond:
-        return '${m.value.round()} fps';
+        // Not "fps": Android emits a frame when the screen changes, and
+        // the decoder passes through exactly those. A still screen reads
+        // single digits legitimately, and calling that "fps" made a
+        // working stream look broken.
+        return '${m.value.round()}/s';
       case TelemetryUnit.bytesPerSecond:
         final double mb = m.value / (1024 * 1024);
         if (mb >= 1) {
@@ -319,7 +323,7 @@ class LinkRailTrace extends StatelessWidget {
         <(String, TelemetryMeasurement?)>[
           ('latency', telemetry.linkLatency),
           ('throughput', telemetry.throughput),
-          ('fps', telemetry.framesPerSecond),
+          ('frames', telemetry.framesPerSecond),
         ];
 
     return Column(
