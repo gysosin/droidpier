@@ -65,6 +65,7 @@ class EmbeddedScrcpyWindowGateway
   final StreamController<WindowBackendTelemetry> _telemetry =
       StreamController<WindowBackendTelemetry>.broadcast(sync: true);
   final Map<String, _EmbeddedSession> _sessions = {};
+  final Map<String, Future<String?>> _videoEncoders = {};
   final Set<Future<void>> _retiring = {};
   final Map<String, Future<void>> _sessionRetirements = {};
   Timer? _taskMonitor;
@@ -121,6 +122,7 @@ class EmbeddedScrcpyWindowGateway
     WindowPixelSize resolvedPixelSize, {
     int? existingTaskId,
   }) async {
+    final videoEncoder = await _videoEncoderFor(device);
     final directory = await Directory.systemTemp.createTemp('open-dex-window-');
     final encodedFifo = '${directory.path}/video.mkv';
     final rawFifo = '${directory.path}/frames.rgba';
@@ -182,7 +184,9 @@ class EmbeddedScrcpyWindowGateway
           '--new-display=${resolvedPixelSize.width}x${resolvedPixelSize.height}/240',
           '--max-fps=60',
           '--video-codec=h264',
-          '--video-bit-rate=12M',
+          '--video-bit-rate=8M',
+          if (videoEncoder != null) '--video-encoder=$videoEncoder',
+          '--no-vd-system-decorations',
           // The RGBA texture has fixed dimensions. Without a locked capture,
           // an app-requested rotation swaps the encoded width and height while
           // preserving the byte count, so the texture misinterprets portrait
@@ -500,6 +504,25 @@ class EmbeddedScrcpyWindowGateway
     }
   }
 
+  Future<String?> _videoEncoderFor(DeviceSummary device) =>
+      _videoEncoders.putIfAbsent(device.id, () async {
+        try {
+          final output = await processExecutor.run(executable, [
+            '--serial=${device.id}',
+            '--list-encoders',
+          ], timeout: startTimeout);
+          if (!output.succeeded) return null;
+          final listing = '${output.stdout}\n${output.stderr}';
+          for (final encoder in _preferredHardwareAvcEncoders) {
+            if (listing.contains('--video-encoder=$encoder')) return encoder;
+          }
+        } on Object {
+          // Encoder discovery is an optimisation. Let scrcpy choose its
+          // default when the device or helper process is temporarily busy.
+        }
+        return null;
+      });
+
   Future<void> _handleUnexpectedExit(
     String sessionId,
     _EmbeddedSession expected,
@@ -777,6 +800,13 @@ class EmbeddedScrcpyWindowGateway
   static final _fpsLine = RegExp(r'(?:^|\s)(\d+(?:\.\d+)?) fps\s*$');
   static final _decoderFpsLine = RegExp(r'^fps=(\d+(?:\.\d+)?)$');
   static final _pointerShellToken = RegExp(r'^[A-Za-z0-9_.@+\-]+$');
+  static const _preferredHardwareAvcEncoders = [
+    'c2.qti.avc.encoder',
+    'OMX.qcom.video.encoder.avc',
+    'c2.mtk.avc.encoder',
+    'OMX.MTK.VIDEO.ENCODER.AVC',
+    'c2.exynos.h264.encoder',
+  ];
   static const _pointerMoveKey = 'pointer-move';
   static const _applicationTaskExitCode = 20;
   static const _landscapePixelSize = WindowPixelSize(width: 1280, height: 896);
