@@ -452,9 +452,13 @@ class _FakeDecoder implements H264Decoder {
   final packets = <ScrcpyVideoPacket>[];
   ScrcpyVideoPacket? initialConfig;
   bool stopped = false;
+  List<String> output = const <String>[];
 
   @override
   Future<int> get exitCode => _exitCode.future;
+
+  @override
+  List<String> get outputTail => output;
 
   @override
   void feed(ScrcpyVideoPacket packet) => packets.add(packet);

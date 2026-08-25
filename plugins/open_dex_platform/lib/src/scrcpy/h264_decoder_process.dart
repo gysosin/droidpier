@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -13,6 +14,13 @@ abstract interface class H264DecoderCapabilityProbe {
 
 abstract interface class H264Decoder {
   Future<int> get exitCode;
+
+  /// The decoder's last lines of diagnostic output, oldest first.
+  ///
+  /// Part of the interface rather than the implementation because the only
+  /// moment this matters is a launch that timed out waiting for a first frame,
+  /// and at that point the gateway holds the interface, not the process.
+  List<String> get outputTail;
 
   void feed(ScrcpyVideoPacket packet);
 
@@ -101,7 +109,44 @@ class SystemH264DecoderCapabilityProbe implements H264DecoderCapabilityProbe {
 }
 
 class H264DecoderProcess implements H264Decoder {
-  H264DecoderProcess._(this._process, this._resetVideo);
+  H264DecoderProcess._(this._process, this._resetVideo) {
+    // Drain both streams. `captureOutput: true` creates the pipes whether or
+    // not anyone reads them, and an unread pipe is two separate faults: the
+    // decoder's own account of why it failed is discarded, and once 64 KiB of
+    // unread output accumulates FFmpeg blocks writing to it and stops decoding
+    // entirely. The first direct Gate 2 run failed as a bare
+    // "produced no frame" timeout for exactly this reason — FFmpeg may well
+    // have said what was wrong and nothing was listening.
+    for (final Stream<List<int>> output in <Stream<List<int>>>[
+      _process.stdout,
+      _process.stderr,
+    ]) {
+      _outputSubscriptions.add(
+        output
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())
+            .listen(_recordOutputLine, onError: (Object _) {}),
+      );
+    }
+  }
+
+  void _recordOutputLine(String line) {
+    if (line.trim().isEmpty) return;
+    _outputTail.addLast(line);
+    if (_outputTail.length > _outputTailLimit) _outputTail.removeFirst();
+  }
+
+  /// The decoder's last lines of diagnostic output, oldest first.
+  ///
+  /// Bounded so a decoder that fails once per frame cannot grow this without
+  /// limit while the session stays alive.
+  @override
+  List<String> get outputTail => List<String>.unmodifiable(_outputTail);
+
+  static const int _outputTailLimit = 40;
+  final Queue<String> _outputTail = Queue<String>();
+  final List<StreamSubscription<String>> _outputSubscriptions =
+      <StreamSubscription<String>>[];
 
   static Future<H264DecoderProcess> start({
     required String ffmpegPath,
@@ -264,6 +309,11 @@ class H264DecoderProcess implements H264Decoder {
 
   @override
   Future<void> stop() async {
+    for (final StreamSubscription<String> subscription
+        in _outputSubscriptions) {
+      unawaited(subscription.cancel());
+    }
+    _outputSubscriptions.clear();
     if (_closed) return;
     _closed = true;
     while (_pending.isNotEmpty) {

@@ -225,9 +225,15 @@ class DirectScrcpyWindowGateway
         control: control,
         surface: surface,
       );
+      final List<String> decoderOutput =
+          surface?.decoder.outputTail ?? const <String>[];
       throw _failure(
         'The direct Android application stream could not start.',
         error,
+        // The decoder's own account of the failure, when it gave one. A
+        // first-frame timeout says only that no frame arrived; FFmpeg usually
+        // knows why and until now nothing was reading what it said.
+        decoderOutput,
       );
     }
   }
@@ -721,16 +727,25 @@ class DirectScrcpyWindowGateway
     r'^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$',
   );
 
-  static BackendFailure _failure(String message, [Object? cause]) =>
-      BackendFailure(
-        OpenDexError(
-          code: OpenDexErrorCode.capabilityUnavailable,
-          message: message,
-          retryable: true,
-          capability: 'application-streaming',
-          technicalDetails: cause?.toString(),
-        ),
-      );
+  static BackendFailure _failure(
+    String message, [
+    Object? cause,
+    List<String> decoderOutput = const <String>[],
+  ]) {
+    final String details = <String>[
+      if (cause != null) cause.toString(),
+      if (decoderOutput.isNotEmpty) 'decoder: ${decoderOutput.join(' | ')}',
+    ].join(' | ');
+    return BackendFailure(
+      OpenDexError(
+        code: OpenDexErrorCode.capabilityUnavailable,
+        message: message,
+        retryable: true,
+        capability: 'application-streaming',
+        technicalDetails: details.isEmpty ? null : details,
+      ),
+    );
+  }
 
   static BackendFailure _closedFailure() =>
       _failure('The Android application stream is closed.');
