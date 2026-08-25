@@ -291,6 +291,42 @@ void main() {
     );
   });
 
+  test('accepts a backend-driven surface change after app rotation', () async {
+    final windows = FakeWindowGateway();
+    final controller = OpenDexController(
+      deviceGateway: FakeDeviceGateway(),
+      components: [
+        FakeBootComponent('agent'),
+        FakeBootComponent('companion'),
+        FakeCatalogComponent(),
+      ],
+      windowGateway: windows,
+    );
+    addTearDown(controller.dispose);
+    await controller.discoverDevices();
+    await controller.connectSelectedDevice();
+    final id =
+        (await controller.launchApplication('com.example.demo')
+                as CommandSuccess<String>)
+            .value;
+
+    windows.emitSurface(
+      WindowBackendSession(
+        id: id,
+        displayId: 12,
+        surface: const WindowSurface(
+          textureId: 91,
+          pixelSize: WindowPixelSize(width: 720, height: 1280),
+        ),
+      ),
+    );
+
+    final window = controller.snapshot.windows.single;
+    expect(window.surface?.textureId, 91);
+    expect(window.surfaceSize?.width, 720);
+    expect(window.surfaceSize?.height, 1280);
+  });
+
   test(
     'shows a stopped state when the Android application task exits',
     () async {
@@ -717,9 +753,16 @@ class NotificationStateComponent extends FakeBootComponent
   Stream<BackendStateUpdate> get updates => const Stream.empty();
 }
 
-class FakeWindowGateway implements WindowGateway, ResizableWindowGateway {
+class FakeWindowGateway
+    implements
+        WindowGateway,
+        ResizableWindowGateway,
+        WindowSurfaceUpdateGateway {
   final _exits = StreamController<WindowBackendExit>.broadcast();
   final _telemetry = StreamController<WindowBackendTelemetry>.broadcast(
+    sync: true,
+  );
+  final _surfaces = StreamController<WindowBackendSession>.broadcast(
     sync: true,
   );
   final closed = <String>[];
@@ -735,6 +778,11 @@ class FakeWindowGateway implements WindowGateway, ResizableWindowGateway {
 
   @override
   Stream<WindowBackendTelemetry> get telemetry => _telemetry.stream;
+
+  @override
+  Stream<WindowBackendSession> get surfaceUpdates => _surfaces.stream;
+
+  void emitSurface(WindowBackendSession session) => _surfaces.add(session);
 
   void addTelemetry(String sessionId, double framesPerSecond) {
     _telemetry.add(
@@ -803,6 +851,7 @@ class FakeWindowGateway implements WindowGateway, ResizableWindowGateway {
   Future<void> dispose() async {
     await _exits.close();
     await _telemetry.close();
+    await _surfaces.close();
   }
 }
 

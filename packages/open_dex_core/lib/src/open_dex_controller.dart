@@ -45,6 +45,11 @@ class OpenDexController implements OpenDexFacade {
     }
     _windowExits = windowGateway?.exits.listen(_handleWindowExit);
     _windowTelemetry = windowGateway?.telemetry.listen(_handleWindowTelemetry);
+    if (windowGateway is WindowSurfaceUpdateGateway) {
+      _windowSurfaces = (windowGateway as WindowSurfaceUpdateGateway)
+          .surfaceUpdates
+          .listen(_handleWindowSurface);
+    }
   }
 
   final DeviceGateway _deviceGateway;
@@ -62,6 +67,7 @@ class OpenDexController implements OpenDexFacade {
   final Future<void> Function(Duration) _delay;
   StreamSubscription<WindowBackendExit>? _windowExits;
   StreamSubscription<WindowBackendTelemetry>? _windowTelemetry;
+  StreamSubscription<WindowBackendSession>? _windowSurfaces;
   final List<StreamSubscription<BackendStateUpdate>> _backendSubscriptions = [];
   final StreamController<OpenDexSnapshot> _states =
       StreamController<OpenDexSnapshot>.broadcast();
@@ -1186,6 +1192,7 @@ class OpenDexController implements OpenDexFacade {
     await disconnect();
     await _windowExits?.cancel();
     await _windowTelemetry?.cancel();
+    await _windowSurfaces?.cancel();
     await _windowGateway?.dispose();
     await _states.close();
   }
@@ -1218,7 +1225,8 @@ class OpenDexController implements OpenDexFacade {
         code: OpenDexErrorCode.connectionFailed,
         message: '${old.application.label} stopped unexpectedly.',
         retryable: true,
-        technicalDetails: 'window backend exit code ${exit.exitCode}',
+        technicalDetails:
+            exit.details ?? 'window backend exit code ${exit.exitCode}',
       ),
     );
     _emit(_snapshot.copyWith(windows: windows, telemetry: telemetry));
@@ -1257,6 +1265,18 @@ class OpenDexController implements OpenDexFacade {
             unit: TelemetryUnit.framesPerSecond,
           ),
         ),
+      ),
+    );
+  }
+
+  void _handleWindowSurface(WindowBackendSession update) {
+    if (_window(update.id) == null || update.surface == null) return;
+    _replaceWindow(
+      update.id,
+      (window) => _copyWindow(
+        window,
+        displayId: update.displayId,
+        surface: update.surface,
       ),
     );
   }

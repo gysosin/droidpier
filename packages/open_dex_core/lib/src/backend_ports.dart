@@ -71,20 +71,33 @@ class WindowBackendSession {
 }
 
 class WindowBackendExit {
-  const WindowBackendExit({required this.sessionId, required this.exitCode});
+  const WindowBackendExit({
+    required this.sessionId,
+    required this.exitCode,
+    this.details,
+  });
 
   final String sessionId;
   final int exitCode;
+  final String? details;
 }
 
 class WindowBackendTelemetry {
   const WindowBackendTelemetry({
     required this.sessionId,
     required this.framesPerSecond,
+    this.producedFramesPerSecond,
+    this.presentedFramesPerSecond,
+    this.droppedFramesPerSecond,
   });
 
   final String sessionId;
+
+  /// Operator-facing rate; direct gateways report presented frames here.
   final double framesPerSecond;
+  final double? producedFramesPerSecond;
+  final double? presentedFramesPerSecond;
+  final double? droppedFramesPerSecond;
 }
 
 class WindowTextureStats {
@@ -145,6 +158,12 @@ abstract interface class ResizableWindowGateway {
     String sessionId,
     WindowPixelSize pixelSize,
   );
+}
+
+/// Optional capability for backend-driven surface changes such as an Android
+/// application forcing a display rotation without a desktop resize request.
+abstract interface class WindowSurfaceUpdateGateway {
+  Stream<WindowBackendSession> get surfaceUpdates;
 }
 
 abstract interface class DeviceCommandGateway {
