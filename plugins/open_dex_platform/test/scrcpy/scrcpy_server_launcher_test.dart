@@ -374,6 +374,12 @@ class _FakeProcess implements ManagedProcess {
   Future<void> writeInput(String data) async {}
 
   @override
+  Future<void> writeBytes(List<int> data) async {}
+
+  @override
+  Future<void> flushInput() async {}
+
+  @override
   Future<void> closeInput() async {}
 
   @override

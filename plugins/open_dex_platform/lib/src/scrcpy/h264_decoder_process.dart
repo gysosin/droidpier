@@ -1,0 +1,243 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:io';
+import 'dart:typed_data';
+
+import '../managed_process.dart';
+import '../process_executor.dart';
+import 'scrcpy_frames.dart';
+
+abstract interface class H264DecoderCapabilityProbe {
+  Future<bool> supportsVaapiH264(String ffmpegPath);
+}
+
+class SystemH264DecoderCapabilityProbe implements H264DecoderCapabilityProbe {
+  const SystemH264DecoderCapabilityProbe({
+    this.executor = const SystemProcessExecutor(),
+    this.vainfoPath = '/usr/bin/vainfo',
+  });
+
+  final ProcessExecutor executor;
+  final String vainfoPath;
+
+  static final Map<String, Future<bool>> _lookups = {};
+
+  @override
+  Future<bool> supportsVaapiH264(String ffmpegPath) => _lookups.putIfAbsent(
+    '$ffmpegPath\u0000$vainfoPath',
+    () => _probe(ffmpegPath),
+  );
+
+  Future<bool> _probe(String ffmpegPath) async {
+    try {
+      final decoders = await executor.run(ffmpegPath, const [
+        '-hide_banner',
+        '-decoders',
+      ]);
+      if (!decoders.succeeded ||
+          !_h264Decoder.hasMatch('${decoders.stdout}\n${decoders.stderr}')) {
+        return false;
+      }
+      final profiles = await executor.run(vainfoPath, const [
+        '--display',
+        'drm',
+        '--device',
+        _vaapiDevice,
+      ]);
+      return profiles.succeeded &&
+          '${profiles.stdout}\n${profiles.stderr}'.contains('VAProfileH264');
+    } on Object {
+      return false;
+    }
+  }
+
+  static final _h264Decoder = RegExp(r'^ V.*\bh264\s', multiLine: true);
+}
+
+class H264DecoderProcess {
+  H264DecoderProcess._(this._process, this._resetVideo);
+
+  static Future<H264DecoderProcess> start({
+    required String ffmpegPath,
+    required String fifoPath,
+    required Future<void> Function() resetVideo,
+    ManagedProcessLauncher processLauncher =
+        const SystemManagedProcessLauncher(),
+    H264DecoderCapabilityProbe capabilityProbe =
+        const SystemH264DecoderCapabilityProbe(),
+    ScrcpyVideoPacket? latestConfig,
+  }) async {
+    if (ffmpegPath.isEmpty) {
+      throw ArgumentError.value(ffmpegPath, 'ffmpegPath', 'must not be empty');
+    }
+    if (fifoPath.isEmpty) {
+      throw ArgumentError.value(fifoPath, 'fifoPath', 'must not be empty');
+    }
+    final useVaapi = await capabilityProbe.supportsVaapiH264(ffmpegPath);
+    stderr.writeln(
+      'open_dex H.264 decoder: ${useVaapi ? 'VA-API' : 'software'}',
+    );
+    final process = await processLauncher.start(ffmpegPath, [
+      '-hide_banner',
+      '-nostdin',
+      '-loglevel',
+      'error',
+      '-fflags',
+      'nobuffer',
+      '-flags',
+      'low_delay',
+      '-probesize',
+      '32',
+      '-analyzeduration',
+      '0',
+      '-threads',
+      '1',
+      if (useVaapi) ...const [
+        '-hwaccel',
+        'vaapi',
+        '-hwaccel_device',
+        _vaapiDevice,
+      ],
+      '-f',
+      'h264',
+      '-i',
+      'pipe:0',
+      '-an',
+      '-fps_mode',
+      'passthrough',
+      '-f',
+      'rawvideo',
+      '-pix_fmt',
+      'rgba',
+      fifoPath,
+    ], captureOutput: true);
+    final decoder = H264DecoderProcess._(process, resetVideo);
+    if (latestConfig != null) decoder.feed(latestConfig);
+    return decoder;
+  }
+
+  final ManagedProcess _process;
+  final Future<void> Function() _resetVideo;
+  final Queue<_DecoderWrite> _pending = Queue<_DecoderWrite>();
+  Future<void> _drained = Future<void>.value();
+  Future<void> _resetCompleted = Future<void>.value();
+  ScrcpyVideoPacket? _latestConfig;
+  Object? _writeError;
+  StackTrace? _writeStackTrace;
+  int _pendingBytes = 0;
+  bool _draining = false;
+  bool _dropping = false;
+  bool _recoveryQueued = false;
+  bool _closed = false;
+
+  Future<int> get exitCode => _process.exitCode;
+
+  int get pendingBytes => _pendingBytes;
+
+  void feed(ScrcpyVideoPacket packet) {
+    if (_closed) return;
+    if (packet.isConfig) _latestConfig = packet;
+
+    if (_dropping) {
+      if (!packet.isKeyFrame || _recoveryQueued) return;
+      _recoveryQueued = true;
+      final config = _latestConfig;
+      if (config != null) _enqueue(config.data);
+      _enqueue(packet.data, completesRecovery: true);
+      return;
+    }
+
+    if (_pendingBytes + packet.data.length > _maximumPendingBytes) {
+      _beginDropping();
+      if (packet.isKeyFrame) {
+        _recoveryQueued = true;
+        final config = _latestConfig;
+        if (config != null) _enqueue(config.data);
+        _enqueue(packet.data, completesRecovery: true);
+      }
+      return;
+    }
+
+    _enqueue(packet.data);
+  }
+
+  void _beginDropping() {
+    _dropping = true;
+    _recoveryQueued = false;
+    while (_pending.isNotEmpty) {
+      _pendingBytes -= _pending.removeFirst().bytes.length;
+    }
+    _resetCompleted = Future<void>.sync(_resetVideo).catchError((Object _) {});
+  }
+
+  void _enqueue(Uint8List bytes, {bool completesRecovery = false}) {
+    _pending.add(
+      _DecoderWrite(bytes: bytes, completesRecovery: completesRecovery),
+    );
+    _pendingBytes += bytes.length;
+    if (_draining) return;
+    _draining = true;
+    _drained = _drain();
+  }
+
+  Future<void> _drain() async {
+    while (_pending.isNotEmpty && !_closed) {
+      final write = _pending.removeFirst();
+      try {
+        await _process.writeBytes(write.bytes);
+        await _process.flushInput();
+      } on Object catch (error, stackTrace) {
+        _writeError = error;
+        _writeStackTrace = stackTrace;
+        _pendingBytes -= write.bytes.length;
+        while (_pending.isNotEmpty) {
+          _pendingBytes -= _pending.removeFirst().bytes.length;
+        }
+        break;
+      }
+      _pendingBytes -= write.bytes.length;
+      if (write.completesRecovery) {
+        _dropping = false;
+        _recoveryQueued = false;
+      }
+    }
+    _draining = false;
+  }
+
+  Future<void> get idle async {
+    do {
+      final currentDrain = _drained;
+      await currentDrain;
+      if (identical(currentDrain, _drained) && !_draining) break;
+    } while (true);
+    await _resetCompleted;
+    final error = _writeError;
+    if (error != null) Error.throwWithStackTrace(error, _writeStackTrace!);
+  }
+
+  Future<void> stop() async {
+    if (_closed) return;
+    _closed = true;
+    while (_pending.isNotEmpty) {
+      _pendingBytes -= _pending.removeFirst().bytes.length;
+    }
+    _process.kill();
+    try {
+      await _process.closeInput().timeout(const Duration(seconds: 1));
+    } on Object {
+      // A decoder that already exited has already closed its stdin.
+    }
+    await _drained.timeout(const Duration(seconds: 1), onTimeout: () {});
+  }
+
+  static const _maximumPendingBytes = 2 * 1024 * 1024;
+}
+
+const _vaapiDevice = '/dev/dri/renderD128';
+
+class _DecoderWrite {
+  const _DecoderWrite({required this.bytes, required this.completesRecovery});
+
+  final Uint8List bytes;
+  final bool completesRecovery;
+}
