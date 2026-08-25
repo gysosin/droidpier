@@ -339,6 +339,81 @@ RootTask id=42 bounds=[0,0][720,1280] displayId=29 userId=0
     await gateway.close(session.id);
   });
 
+  test('pauses task liveness polling during a pointer gesture', () async {
+    final runtime = await Directory.systemTemp.createTemp(
+      'open-dex-embedded-pointer-monitor-test-',
+    );
+    addTearDown(() async => runtime.delete(recursive: true));
+    final scrcpy = File('${runtime.path}/scrcpy')..createSync();
+    final server = File('${runtime.path}/scrcpy-server')..createSync();
+    final ffmpeg = File('${runtime.path}/ffmpeg')..createSync();
+    final executor = FakeExecutor()
+      ..stackOutput = '''
+RootTask id=51 bounds=[0,0][1280,896] displayId=28 userId=0
+  taskId=51: com.example.pointer/com.example.pointer.MainActivity
+''';
+    final pointers = FakePointerLauncher()..blockInput = true;
+    final gateway = EmbeddedScrcpyWindowGateway(
+      executable: scrcpy.path,
+      serverPath: server.path,
+      ffmpegExecutable: ffmpeg.path,
+      adb: AdbClient(executable: 'adb', executor: executor),
+      textureHost: FakeTextureHost(),
+      processExecutor: executor,
+      processLauncher: FakeLauncher(),
+      pointerProcessLauncher: pointers,
+      taskMonitorInterval: const Duration(milliseconds: 5),
+    );
+    addTearDown(gateway.dispose);
+
+    final session = await gateway.launch(
+      const DeviceSummary(
+        id: 'device-1',
+        name: 'Phone',
+        connectionKind: DeviceConnectionKind.usb,
+        status: DeviceStatus.authorized,
+      ),
+      const AndroidApplication(
+        packageName: 'com.example.pointer',
+        label: 'Pointer',
+      ),
+    );
+    executor.calls.clear();
+    final down = gateway.sendPointer(
+      session.id,
+      const WindowPointerSample(
+        phase: WindowPointerPhase.down,
+        x: 100,
+        y: 100,
+        pointerId: 1,
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+    expect(
+      executor.calls.where((call) => call.arguments.contains('stack')),
+      isEmpty,
+    );
+
+    pointers.releaseInput();
+    await down;
+    pointers.blockInput = false;
+    await gateway.sendPointer(
+      session.id,
+      const WindowPointerSample(
+        phase: WindowPointerPhase.up,
+        x: 100,
+        y: 100,
+        pointerId: 1,
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+    expect(
+      executor.calls.any((call) => call.arguments.contains('stack')),
+      isTrue,
+    );
+    await gateway.close(session.id);
+  });
+
   test('closes the stream when its Android application task exits', () async {
     final runtime = await Directory.systemTemp.createTemp(
       'open-dex-embedded-task-test-',
