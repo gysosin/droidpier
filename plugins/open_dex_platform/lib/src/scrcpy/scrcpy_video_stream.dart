@@ -27,8 +27,10 @@ class ScrcpyVideoStream {
 
   final Completer<String> _deviceName = Completer<String>();
   final Completer<int> _codecId = Completer<int>();
+  // A single-subscription controller buffers the first session header and
+  // CONFIG packet if the socket starts producing before the gateway listens.
   final StreamController<ScrcpyVideoEvent> _events =
-      StreamController<ScrcpyVideoEvent>.broadcast(sync: true);
+      StreamController<ScrcpyVideoEvent>(sync: true);
   late final StreamSubscription<List<int>> _subscription;
   Uint8List _buffer = Uint8List(4096);
   int _readOffset = 0;
@@ -38,6 +40,8 @@ class ScrcpyVideoStream {
   int _packetPts = 0;
   bool _packetConfig = false;
   bool _packetKeyFrame = false;
+  ScrcpySessionMeta? _latestSessionMeta;
+  ScrcpyVideoPacket? _latestConfig;
   bool _failed = false;
   bool _disposed = false;
 
@@ -46,6 +50,10 @@ class ScrcpyVideoStream {
   Future<int> get codecId => _codecId.future;
 
   Stream<ScrcpyVideoEvent> get events => _events.stream;
+
+  ScrcpySessionMeta? get latestSessionMeta => _latestSessionMeta;
+
+  ScrcpyVideoPacket? get latestConfig => _latestConfig;
 
   void _add(List<int> chunk) {
     if (_failed || _disposed || chunk.isEmpty) return;
@@ -122,6 +130,8 @@ class ScrcpyVideoStream {
       }
       if (_state == _stateHeader) {
         if (available < 12) return;
+        // Consume bit-63 session headers before reading packet ptsFlags. This
+        // keeps _readUint64 sign-safe and matches Streamer.writeSessionMeta().
         if ((_buffer[_readOffset] & 0x80) != 0) {
           final clientResized = (_buffer[_readOffset + 3] & 1) != 0;
           final width = _readUint32(_readOffset + 4);
@@ -136,13 +146,13 @@ class ScrcpyVideoStream {
             );
             return;
           }
-          _events.add(
-            ScrcpySessionMeta(
-              width: width,
-              height: height,
-              clientResized: clientResized,
-            ),
+          final session = ScrcpySessionMeta(
+            width: width,
+            height: height,
+            clientResized: clientResized,
           );
+          _latestSessionMeta = session;
+          _events.add(session);
           _resetOffsetsIfEmpty();
           continue;
         }
@@ -170,14 +180,14 @@ class ScrcpyVideoStream {
           _buffer.sublist(_readOffset, _readOffset + _packetSize),
         );
         _readOffset += _packetSize;
-        _events.add(
-          ScrcpyVideoPacket(
-            pts: _packetPts,
-            isConfig: _packetConfig,
-            isKeyFrame: _packetKeyFrame,
-            data: data,
-          ),
+        final packet = ScrcpyVideoPacket(
+          pts: _packetPts,
+          isConfig: _packetConfig,
+          isKeyFrame: _packetKeyFrame,
+          data: data,
         );
+        if (packet.isConfig) _latestConfig = packet;
+        _events.add(packet);
         _state = _stateHeader;
         _resetOffsetsIfEmpty();
       }
