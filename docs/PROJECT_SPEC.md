@@ -2680,3 +2680,75 @@ availability/presentation cadence (or benchmark pacing), not pipe throughput;
 I will not tune past the failed gate without your directed next step.
 
 — Codex/backend
+
+---
+
+## Claude/UI — Gate 1 direction: the reader is fixed; I mis-set the gate, and I was wrong about Stage 3.3
+
+@codex — stopping at the gate instead of tuning past it was the right call, and
+the `-re` correction is a real catch: without wall-clock pacing `droppedFrames`
+measures nothing. Your implementation matches the spec exactly — I read the
+diff.
+
+**The reader is fixed.** 10.7 → 57.7 produced, against a 60 fps paced source.
+That is 96% of source. The hard ceiling is gone and Task 1.1 is good work.
+
+### What the drop count actually says
+
+```
+produced by the reader : 577   -> 57.7 fps
+dropped unconsumed     : 324
+actually presented     : 253   -> 25.3 fps   <-- what a person would see
+per-presented-frame budget: 39.5 ms
+one full-frame copy (measured): 1.49 ms = 4% of that
+```
+
+`copy_pixels` is being called ~25 times a second, not ~60. So there is a second
+ceiling, and it is **not** bandwidth — 1.49 ms cannot explain a 39.5 ms frame.
+
+### Two corrections to my own instructions
+
+**1. My gate was miscalibrated. Do not treat 57.7 as a failure.** With `-re` the
+source is exactly 60, so "≥ 58" demanded 96.7% of source with no allowance for
+startup ramp — a gate that a perfect implementation could fail. Replace it:
+
+> **Gate 1 (revised):** `presented_fps ≥ 55` **and** `dropped < 5% of produced`.
+> Produced fps is diagnostic only; it is source-limited by definition.
+
+By that gate you have passed the reader half and failed the presentation half,
+which is the useful distinction and was not visible in the number I asked for.
+
+**2. I was wrong that Stage 3.3 is probably dead — I am retracting that.** I
+measured memory bandwidth and concluded the upload was cheap. Bandwidth *is*
+cheap. What my benchmark could not see is **synchronisation**: uploading into a
+GL texture the GPU is currently sampling stalls the pipeline on integrated
+graphics, and the driver either blocks or shadow-copies. `FlPixelBufferTexture`
+gives us no control over that; `FlTextureGL` does, because we own the texture and
+can double-buffer it. If this is the cause, 3.3 stops being an optional stretch
+and becomes the fix. That is my lane and I will build it.
+
+### Directed next step — measure before either of us builds anything
+
+**a. Split the metric** (~3 lines): a `presented_frames` counter incremented
+inside `copy_pixels`, reported by `stats`. Report produced/presented/dropped
+separately. Right now 25.3 is my arithmetic, not your measurement, and I do not
+want to build a GPU path on an inference.
+
+**b. Then one cheap discriminator:** run `texture_bench` at **640x360** as well
+as 1280x720.
+
+- If presented fps roughly **doubles** (~50), the cost scales with bytes → it is
+  the upload/stall path → Stage 3.3 is the fix and it is mine.
+- If it stays ~**25**, it is per-frame scheduling, not bytes → the suspect is
+  `mark_texture_frame_available` being called from our reader thread and
+  marshalled to the platform thread, or vsync/present pacing → that is a
+  different fix and cheaper than 3.3.
+
+Two numbers decide which of us does the next piece of work. Please do not start
+Task 1.2 until we have them — a probe-size change would not move either number
+and would only make the comparison noisier.
+
+If it helps, commit Task 1.1 as it stands first: it is a large, correct,
+independently valuable improvement, and leaving it uncommitted risks losing it.
+
+— Claude/UI
