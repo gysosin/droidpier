@@ -7,10 +7,14 @@ import 'package:open_dex_api/open_dex_api.dart';
 import 'package:open_dex_texture/open_dex_texture.dart';
 
 import 'facade_factory.dart';
+import 'probe_display_report.dart';
+import 'window_backend_selection.dart';
 
 const _companionPackage = 'io.github.shrey113.openandroiddex.companion';
 const _probeComponent = '$_companionPackage/.StreamProbeActivity';
+const _probeLogTag = 'OpenDexStreamProbe';
 const _texture = OpenDexTexture();
+var _probeReportSequence = 0;
 
 Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,8 +28,9 @@ Future<void> main(List<String> arguments) async {
             label: 'Open Android DEX Stream Probe',
           ),
         ],
-        onDisplayCreated: (device, displayId) =>
-            _launchProbeProcess(device.id, displayId, probeMode.value),
+        onDisplayCreated: (device, displayId) async {
+          await _launchProbeProcess(device.id, displayId, probeMode.value);
+        },
       ),
       configuration: _BenchConfiguration.parse(arguments),
       probeMode: probeMode,
@@ -33,12 +38,14 @@ Future<void> main(List<String> arguments) async {
   );
 }
 
-Future<void> _launchProbeProcess(
+Future<ProbeDisplayReport> _launchProbeProcess(
   String deviceId,
   int displayId,
   String mode,
 ) async {
   final adb = Platform.environment['ADB_PATH'] ?? 'adb';
+  final reportId =
+      '${pid}_${DateTime.now().microsecondsSinceEpoch}_${_probeReportSequence++}';
   final result = await Process.run(adb, [
     '-s',
     deviceId,
@@ -53,10 +60,39 @@ Future<void> _launchProbeProcess(
     '--es',
     'mode',
     mode,
+    '--es',
+    'report_id',
+    reportId,
   ]).timeout(const Duration(seconds: 15));
   if (result.exitCode != 0 || result.stdout.toString().contains('Error:')) {
     throw StateError('Probe launch failed: ${result.stderr}${result.stdout}');
   }
+  final stopwatch = Stopwatch()..start();
+  while (stopwatch.elapsed < const Duration(seconds: 5)) {
+    final logs = await Process.run(adb, [
+      '-s',
+      deviceId,
+      'logcat',
+      '-d',
+      '-v',
+      'brief',
+      '-s',
+      '$_probeLogTag:I',
+      '*:S',
+    ]).timeout(const Duration(seconds: 5));
+    if (logs.exitCode != 0) {
+      throw StateError('Could not read probe display report: ${logs.stderr}');
+    }
+    final report = parseProbeDisplayReport(
+      logs.stdout.toString(),
+      reportId: reportId,
+    );
+    if (report != null) return report;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+  }
+  throw TimeoutException(
+    'Probe did not report display $displayId refresh rate for $reportId.',
+  );
 }
 
 class _BenchConfiguration {
@@ -141,6 +177,7 @@ class _StreamBenchState extends State<_StreamBench> {
 
   Future<void> _run() async {
     final initialTemporaryDirectories = await _windowTemporaryDirectories();
+    final backend = resolveWindowBackend(Platform.environment).name;
     Map<String, Object?> output;
     var resultCode = 2;
     try {
@@ -170,7 +207,16 @@ class _StreamBenchState extends State<_StreamBench> {
         throw StateError('The probe window has no Android display or texture.');
       }
       final beforeProbeLaunch = await _texture.stats(surface.textureId);
-      await _launchProbeProcess(device.id, displayId, 'motion');
+      final probeDisplay = await _launchProbeProcess(
+        device.id,
+        displayId,
+        'motion',
+      );
+      if (probeDisplay.displayId != displayId) {
+        throw StateError(
+          'Probe reported display ${probeDisplay.displayId}, expected $displayId.',
+        );
+      }
       await _waitForFrameAfter(surface.textureId, beforeProbeLaunch.frames);
       openTimer.stop();
 
@@ -223,6 +269,9 @@ class _StreamBenchState extends State<_StreamBench> {
       final leaks = await _countLeaks(initialTemporaryDirectories, device.id);
       output = <String, Object?>{
         'stage': widget.configuration.stage,
+        'backend': backend,
+        'probe_display_id': probeDisplay.displayId,
+        'probe_refresh_hz': _round1(probeDisplay.refreshHz),
         'fps_mean': _round1(fps.mean),
         'fps_min': _round1(fps.minimum),
         'presented_fps': _round1(fps.presentedMean),
@@ -249,6 +298,7 @@ class _StreamBenchState extends State<_StreamBench> {
       await _bestEffortDispose();
       output = <String, Object?>{
         'stage': widget.configuration.stage,
+        'backend': backend,
         'error': error.toString(),
         'leaks': null,
       };

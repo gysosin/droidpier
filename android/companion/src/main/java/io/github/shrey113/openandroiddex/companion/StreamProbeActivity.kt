@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.os.Bundle
+import android.util.Log
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
@@ -53,6 +54,20 @@ class StreamProbeActivity : Activity() {
     private fun showMode(intent: Intent) {
         val mode = StreamProbeMode.parse(intent.getStringExtra(EXTRA_MODE))
         setContentView(StreamProbeView(mode))
+        reportDisplay(intent.getStringExtra(EXTRA_REPORT_ID))
+    }
+
+    private fun reportDisplay(reportId: String?) {
+        if (reportId.isNullOrBlank()) return
+        window.decorView.post {
+            val currentDisplay = window.decorView.display
+            val displayId = currentDisplay?.displayId ?: -1
+            val refreshHz = currentDisplay?.refreshRate ?: 0f
+            Log.i(
+                LOG_TAG,
+                "report_id=$reportId display_id=$displayId refresh_hz=$refreshHz",
+            )
+        }
     }
 
     private inner class StreamProbeView(
@@ -154,6 +169,8 @@ class StreamProbeActivity : Activity() {
 
     private companion object {
         const val EXTRA_MODE = "mode"
+        const val EXTRA_REPORT_ID = "report_id"
+        const val LOG_TAG = "OpenDexStreamProbe"
         const val ACTION_SET_MODE =
             "io.github.shrey113.openandroiddex.companion.SET_STREAM_PROBE_MODE"
         const val BOX_SIZE_PX = 200f
