@@ -174,6 +174,7 @@ class _StreamBenchState extends State<_StreamBench> {
       await _waitForFrameAfter(surface.textureId, beforeProbeLaunch.frames);
       openTimer.stop();
 
+      await _waitForSteadyFrameProduction(surface.textureId);
       final fps = await _measureFpsAndCpu(surface.textureId);
       await _launchProbeProcess(device.id, displayId, 'latency');
       await _waitForFrameAfter(surface.textureId, fps.finalFrameCount);
@@ -280,6 +281,27 @@ class _StreamBenchState extends State<_StreamBench> {
       dropped: finalStats.droppedFrames - initial.droppedFrames,
       cpuPercent: (cpuAfter - cpuBefore) / clockTicks / seconds * 100,
       finalFrameCount: finalStats.frames,
+    );
+  }
+
+  Future<void> _waitForSteadyFrameProduction(int textureId) async {
+    var previous = await _texture.stats(textureId);
+    var stableIntervals = 0;
+    var lastRate = 0;
+    for (var interval = 0; interval < 15; interval += 1) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      final current = await _texture.stats(textureId);
+      lastRate = current.frames - previous.frames;
+      previous = current;
+      if (lastRate >= 30 && lastRate <= 65) {
+        stableIntervals += 1;
+        if (stableIntervals >= 3) return;
+      } else {
+        stableIntervals = 0;
+      }
+    }
+    throw TimeoutException(
+      'The decoder did not leave its startup burst (last fps=$lastRate).',
     );
   }
 
