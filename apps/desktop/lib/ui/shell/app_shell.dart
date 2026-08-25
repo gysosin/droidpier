@@ -380,6 +380,16 @@ class _AppShellState extends State<AppShell> {
           zOrder: _nextZ++,
         );
       });
+      // The backend owns displayState and `_windows` re-reads it on every
+      // rebuild, which fps telemetry triggers constantly. Without this the
+      // facade stays on `minimised`, the next snapshot clobbers the local
+      // restore, and the window snaps shut again — the restore that looked
+      // instant and then undid itself. `_raiseAndFocus` always did this; the
+      // taskbar path did not, which is why Alt-Tab restored and a dock click
+      // did not.
+      unawaited(
+        widget.facade.setWindowDisplayState(id, WindowDisplayState.normal),
+      );
     }
     widget.facade.focusWindow(id);
   }

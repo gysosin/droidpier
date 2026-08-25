@@ -90,15 +90,16 @@ class EmbeddedScrcpyWindowGateway
         sessionId ??
         'embedded-${DateTime.now().toUtc().microsecondsSinceEpoch.toRadixString(36)}-${++_sequence}';
     if (_sessions.containsKey(resolvedSessionId)) throw _closed();
+    final initialSize = await _initialPixelSizeFor(device);
     var started = await _startSession(
       device,
       application,
       resolvedSessionId,
-      pixelSize,
+      initialSize,
     );
     final detectedSize = started.session.taskPixelSize;
     if (detectedSize != null &&
-        _isPortrait(detectedSize) != _isPortrait(pixelSize)) {
+        _isPortrait(detectedSize) != _isPortrait(initialSize)) {
       final correctedSize = _isPortrait(detectedSize)
           ? _portraitPixelSize
           : _landscapePixelSize;
@@ -749,6 +750,43 @@ class EmbeddedScrcpyWindowGateway
   }
 
   static bool _isPortrait(WindowPixelSize size) => size.height > size.width;
+
+  /// The initial display size for a launch, matched to the phone's own
+  /// orientation.
+  ///
+  /// A phone whose launcher is portrait-locked — nearly all of them — renders
+  /// rotated 90° inside a landscape virtual display, because Android composites
+  /// the portrait content sideways to fill it. Creating the display in the
+  /// phone's natural orientation keeps the home screen and portrait apps
+  /// upright. The task-bounds correction below cannot catch this on its own:
+  /// the bounds report the display's orientation, not the content's.
+  ///
+  /// Cached per device, and falls back to the configured default when the query
+  /// fails — a wrong-orientation mirror still beats no mirror, so orientation is
+  /// never worth failing a launch over.
+  Future<WindowPixelSize> _initialPixelSizeFor(DeviceSummary device) async {
+    final cached = _naturalSizeCache[device.id];
+    if (cached != null) return cached;
+    var size = pixelSize;
+    try {
+      final output = await adb.shell(device.id, const ['wm', 'size']);
+      final match = _wmSizeLine.firstMatch(output);
+      if (match != null) {
+        final width = int.parse(match.group(1)!);
+        final height = int.parse(match.group(2)!);
+        size = height >= width ? _portraitPixelSize : _landscapePixelSize;
+      }
+    } on Object {
+      // Keep the default. Orientation is a nicety; a launch is not.
+    }
+    _naturalSizeCache[device.id] = size;
+    return size;
+  }
+
+  final Map<String, WindowPixelSize> _naturalSizeCache =
+      <String, WindowPixelSize>{};
+
+  static final _wmSizeLine = RegExp(r'(\d+)x(\d+)');
 
   Future<void> _stopProcess(ManagedProcess? process) async {
     if (process == null) return;
