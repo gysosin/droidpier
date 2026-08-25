@@ -65,6 +65,7 @@ class OpenDexController implements OpenDexFacade {
   OpenDexSnapshot _snapshot = const OpenDexSnapshot();
   bool _disposed = false;
   Future<VoidResult>? _activeReconnect;
+  final Map<String, Future<VoidResult>> _surfaceOrientationChanges = {};
   int _windowSequence = 0;
 
   @override
@@ -492,7 +493,69 @@ class OpenDexController implements OpenDexFacade {
       sessionId,
       (window) => _copyWindow(window, geometry: geometry),
     );
-    return const CommandSuccess(null);
+    return _synchronizeSurfaceOrientation(sessionId);
+  }
+
+  Future<VoidResult> _synchronizeSurfaceOrientation(String sessionId) async {
+    final windowGateway = _windowGateway;
+    if (windowGateway is! ResizableWindowGateway) {
+      return const CommandSuccess(null);
+    }
+    final gateway = windowGateway as ResizableWindowGateway;
+    final active = _surfaceOrientationChanges[sessionId];
+    if (active != null) return active;
+    final synchronization = _resizeSurfaceUntilCurrent(sessionId, gateway);
+    _surfaceOrientationChanges[sessionId] = synchronization;
+    try {
+      return await synchronization;
+    } finally {
+      if (identical(_surfaceOrientationChanges[sessionId], synchronization)) {
+        _surfaceOrientationChanges.remove(sessionId);
+      }
+    }
+  }
+
+  Future<VoidResult> _resizeSurfaceUntilCurrent(
+    String sessionId,
+    ResizableWindowGateway gateway,
+  ) async {
+    while (true) {
+      final window = _window(sessionId);
+      if (window == null || window.surface == null) {
+        return const CommandSuccess(null);
+      }
+      final desired = _pixelSizeForGeometry(window.geometry, window.surface!);
+      final current = window.surface!.pixelSize;
+      if (desired.width == current.width && desired.height == current.height) {
+        return const CommandSuccess(null);
+      }
+      try {
+        final resized = await gateway.resizeSurface(sessionId, desired);
+        final latest = _window(sessionId);
+        if (latest == null) {
+          try {
+            await _windowGateway?.close(sessionId);
+          } on Object {
+            // A concurrent close already owns cleanup for this session.
+          }
+          return const CommandSuccess(null);
+        }
+        _replaceWindow(
+          sessionId,
+          (source) => _copyWindow(
+            source,
+            displayId: resized.displayId,
+            surface: resized.surface,
+          ),
+        );
+      } on BackendFailure catch (failure) {
+        if (_window(sessionId) == null) return const CommandSuccess(null);
+        return CommandFailure(failure.error);
+      } on Object catch (error) {
+        if (_window(sessionId) == null) return const CommandSuccess(null);
+        return CommandFailure(_unexpected(error));
+      }
+    }
   }
 
   @override
@@ -1240,6 +1303,7 @@ class OpenDexController implements OpenDexFacade {
   static WindowSessionState _copyWindow(
     WindowSessionState source, {
     WindowSessionStatus? status,
+    int? displayId,
     bool? isFocused,
     WindowGeometry? geometry,
     WindowDisplayState? displayState,
@@ -1251,7 +1315,7 @@ class OpenDexController implements OpenDexFacade {
     id: source.id,
     application: source.application,
     status: status ?? source.status,
-    displayId: source.displayId,
+    displayId: displayId ?? source.displayId,
     isFocused: isFocused ?? source.isFocused,
     geometry: geometry ?? source.geometry,
     displayState: displayState ?? source.displayState,
@@ -1289,6 +1353,24 @@ class OpenDexController implements OpenDexFacade {
       geometry.height.isFinite &&
       geometry.width >= WindowGeometry.minimumWidth &&
       geometry.height >= WindowGeometry.minimumHeight;
+
+  static WindowPixelSize _pixelSizeForGeometry(
+    WindowGeometry geometry,
+    WindowSurface surface,
+  ) {
+    final current = surface.pixelSize;
+    final currentlyPortrait = current.height > current.width;
+    final switchToPortrait =
+        !currentlyPortrait && geometry.height > geometry.width * 1.1;
+    final switchToLandscape =
+        currentlyPortrait && geometry.width > geometry.height * 1.1;
+    if (switchToPortrait) return _portraitPixelSize;
+    if (switchToLandscape) return _landscapePixelSize;
+    return current;
+  }
+
+  static const _landscapePixelSize = WindowPixelSize(width: 1280, height: 720);
+  static const _portraitPixelSize = WindowPixelSize(width: 720, height: 1280);
 
   static CommandFailure<void> _missingWindow() => const CommandFailure(
     OpenDexError(

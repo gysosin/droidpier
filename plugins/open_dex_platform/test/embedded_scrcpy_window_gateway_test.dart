@@ -29,6 +29,7 @@ void main() {
         textureHost: textures,
         processExecutor: executor,
         processLauncher: launcher,
+        surfaceRetireDelay: Duration.zero,
       );
       addTearDown(gateway.dispose);
 
@@ -67,6 +68,7 @@ void main() {
         containsAll([
           '--no-window',
           '--max-fps=60',
+          '--capture-orientation=@',
           '--start-app=com.android.settings',
         ]),
       );
@@ -158,8 +160,42 @@ void main() {
         containsAllInOrder(['motionevent', 'UP', '30', '30']),
       ]);
 
-      await gateway.close(session.id);
+      final resized = await gateway.resizeSurface(
+        session.id,
+        const WindowPixelSize(width: 720, height: 1280),
+      );
+      expect(resized.id, session.id);
+      expect(resized.displayId, 29);
+      expect(resized.surface?.textureId, 78);
+      expect(
+        resized.surface?.pixelSize,
+        const WindowPixelSize(width: 720, height: 1280),
+      );
+      expect(textures.waited, [77, 78]);
+      expect(launcher.starts, hasLength(4));
+      expect(
+        launcher.starts.last.arguments,
+        contains('--new-display=720x1280/240'),
+      );
+      await Future<void>.delayed(Duration.zero);
       expect(textures.closed, [77]);
+
+      await gateway.sendPointer(
+        session.id,
+        const WindowPointerSample(
+          phase: WindowPointerPhase.down,
+          x: 900,
+          y: 1400,
+          pointerId: 2,
+        ),
+      );
+      expect(
+        executor.calls.last.arguments,
+        containsAllInOrder(['-d', '29', 'motionevent', 'DOWN', '719', '1279']),
+      );
+
+      await gateway.close(session.id);
+      expect(textures.closed, [77, 78]);
       expect(
         launcher.processes,
         everyElement(predicate<FakeProcess>((p) => p.killed)),
@@ -171,12 +207,13 @@ void main() {
 class FakeTextureHost implements WindowTextureHost {
   final closed = <int>[];
   final waited = <int>[];
+  var _nextTextureId = 77;
 
   @override
   Future<int> createRawRgbaTexture({
     required String fifoPath,
     required WindowPixelSize pixelSize,
-  }) async => 77;
+  }) async => _nextTextureId++;
 
   @override
   Future<void> waitForFirstFrame(
@@ -253,14 +290,17 @@ class FakeLauncher implements ManagedProcessLauncher {
     starts.add(ProcessStart(executable, arguments));
     final process = FakeProcess();
     processes.add(process);
-    if (starts.length == 1) {
+    if (starts.length.isOdd) {
       scheduleMicrotask(
         () => process.stderrController.add(utf8.encode('fps=60.0\n')),
       );
-    } else if (starts.length == 2) {
+    } else {
+      final displayId = 27 + starts.length ~/ 2;
       scheduleMicrotask(
         () => process.stderrController.add(
-          utf8.encode('[server] INFO: New display: 1280x720/240 (id=28)\n'),
+          utf8.encode(
+            '[server] INFO: New display: 1280x720/240 (id=$displayId)\n',
+          ),
         ),
       );
     }

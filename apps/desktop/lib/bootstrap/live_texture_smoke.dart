@@ -54,9 +54,19 @@ class _LiveTextureSmokeState extends State<_LiveTextureSmoke> {
   Future<void> _run() async {
     try {
       final discovered = await widget.facade.discoverDevices();
-      if (!discovered.isSuccess) throw StateError('device discovery failed');
+      if (discovered case CommandFailure<List<DeviceSummary>>(:final error)) {
+        throw StateError(
+          'device discovery failed: ${error.message} '
+          '${error.technicalDetails ?? ''}',
+        );
+      }
       final connected = await widget.facade.connectSelectedDevice();
-      if (!connected.isSuccess) throw StateError('device boot failed');
+      if (connected case CommandFailure<void>(:final error)) {
+        throw StateError(
+          'device boot failed: ${error.message} '
+          '${error.technicalDetails ?? ''}',
+        );
+      }
       for (final packageName in const [
         'com.android.settings',
         'com.google.android.calculator',
@@ -88,6 +98,35 @@ class _LiveTextureSmokeState extends State<_LiveTextureSmoke> {
       stdout.writeln(
         'peak_fps=${_peakFps.values.map((fps) => fps.toStringAsFixed(1)).join(',')}',
       );
+      final orientationWindow = widget.facade.snapshot.windows.first;
+      final portrait = await widget.facade.moveWindow(
+        orientationWindow.id,
+        const WindowGeometry(x: 40, y: 40, width: 400, height: 700),
+      );
+      final portraitSurface = widget.facade.snapshot.windows.first.surface;
+      if (!portrait.isSuccess ||
+          portraitSurface?.pixelSize !=
+              const WindowPixelSize(width: 720, height: 1280) ||
+          portraitSurface?.textureId == orientationWindow.surface?.textureId ||
+          await const OpenDexTexture().frameCount(portraitSurface!.textureId) <
+              1) {
+        throw StateError('portrait surface replacement failed');
+      }
+      final landscape = await widget.facade.moveWindow(
+        orientationWindow.id,
+        const WindowGeometry(x: 40, y: 40, width: 800, height: 500),
+      );
+      final landscapeSurface = widget.facade.snapshot.windows.first.surface;
+      if (!landscape.isSuccess ||
+          landscapeSurface?.pixelSize !=
+              const WindowPixelSize(width: 1280, height: 720) ||
+          landscapeSurface?.textureId == portraitSurface.textureId ||
+          await const OpenDexTexture().frameCount(landscapeSurface!.textureId) <
+              1) {
+        throw StateError('landscape surface replacement failed');
+      }
+      stdout.writeln('portrait_surface=ok landscape_surface=ok');
+
       final windows = widget.facade.snapshot.windows;
       final pointer = await widget.facade.sendPointer(
         windows.first.id,
@@ -170,7 +209,9 @@ class _LiveTextureSmokeState extends State<_LiveTextureSmoke> {
       darkTheme: DexTheme.dark(),
       home: Scaffold(
         body: _failure == null
-            ? AppShell(snapshot: _snapshot, facade: widget.facade)
+            ? _snapshot.boot.isReady
+                  ? AppShell(snapshot: _snapshot, facade: widget.facade)
+                  : const Center(child: CircularProgressIndicator())
             : Center(child: Text(_failure!)),
       ),
     );

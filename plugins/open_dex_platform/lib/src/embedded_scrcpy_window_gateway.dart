@@ -11,7 +11,8 @@ import 'managed_process.dart';
 import 'process_executor.dart';
 
 /// Streams a headless scrcpy recording into a Flutter Linux RGBA texture.
-class EmbeddedScrcpyWindowGateway implements WindowGateway {
+class EmbeddedScrcpyWindowGateway
+    implements WindowGateway, ResizableWindowGateway {
   EmbeddedScrcpyWindowGateway({
     required this.executable,
     required this.serverPath,
@@ -21,6 +22,7 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
     this.processLauncher = const SystemManagedProcessLauncher(),
     this.processExecutor = const SystemProcessExecutor(),
     this.startTimeout = const Duration(seconds: 15),
+    this.surfaceRetireDelay = const Duration(milliseconds: 34),
     this.pixelSize = const WindowPixelSize(width: 1280, height: 720),
   });
 
@@ -32,12 +34,14 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
   final ManagedProcessLauncher processLauncher;
   final ProcessExecutor processExecutor;
   final Duration startTimeout;
+  final Duration surfaceRetireDelay;
   final WindowPixelSize pixelSize;
   final StreamController<WindowBackendExit> _exits =
       StreamController<WindowBackendExit>.broadcast(sync: true);
   final StreamController<WindowBackendTelemetry> _telemetry =
       StreamController<WindowBackendTelemetry>.broadcast(sync: true);
   final Map<String, _EmbeddedSession> _sessions = {};
+  final Set<Future<void>> _retiring = {};
   var _sequence = 0;
 
   @override
@@ -56,6 +60,24 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
     final resolvedSessionId =
         sessionId ??
         'embedded-${DateTime.now().toUtc().microsecondsSinceEpoch.toRadixString(36)}-${++_sequence}';
+    if (_sessions.containsKey(resolvedSessionId)) throw _closed();
+    final started = await _startSession(
+      device,
+      application,
+      resolvedSessionId,
+      pixelSize,
+    );
+    _sessions[resolvedSessionId] = started.session;
+    return started.backend;
+  }
+
+  Future<({WindowBackendSession backend, _EmbeddedSession session})>
+  _startSession(
+    DeviceSummary device,
+    AndroidApplication application,
+    String resolvedSessionId,
+    WindowPixelSize resolvedPixelSize,
+  ) async {
     final directory = await Directory.systemTemp.createTemp('open-dex-window-');
     final encodedFifo = '${directory.path}/video.mkv';
     final rawFifo = '${directory.path}/frames.rgba';
@@ -68,7 +90,7 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
       await _createFifo(rawFifo);
       textureId = await textureHost.createRawRgbaTexture(
         fifoPath: rawFifo,
-        pixelSize: pixelSize,
+        pixelSize: resolvedPixelSize,
       );
       decoder = await processLauncher.start(ffmpegExecutable, [
         '-hide_banner',
@@ -104,10 +126,15 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
         executable,
         [
           '--serial=${device.id}',
-          '--new-display=${pixelSize.width}x${pixelSize.height}/240',
+          '--new-display=${resolvedPixelSize.width}x${resolvedPixelSize.height}/240',
           '--max-fps=60',
           '--video-codec=h264',
           '--video-bit-rate=12M',
+          // The RGBA texture has fixed dimensions. Without a locked capture,
+          // an app-requested rotation swaps the encoded width and height while
+          // preserving the byte count, so the texture misinterprets portrait
+          // rows as landscape pixels and visibly stretches the image.
+          '--capture-orientation=@',
           '--no-window',
           '--no-audio',
           '--record=$encodedFifo',
@@ -128,6 +155,8 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
       final session = _EmbeddedSession(
         id: resolvedSessionId,
         device: device,
+        application: application,
+        pixelSize: resolvedPixelSize,
         directory: directory,
         textureId: textureId,
         decoder: decoder,
@@ -135,42 +164,75 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
         subscriptions: subscriptions,
         inputDispatcher: _InputDispatcher(),
       );
-      _sessions[resolvedSessionId] = session;
       unawaited(
         scrcpy.exitCode.then(
-          (code) => _handleUnexpectedExit(resolvedSessionId, code),
+          (code) => _handleUnexpectedExit(resolvedSessionId, session, code),
         ),
       );
       unawaited(
         decoder.exitCode.then(
-          (code) => _handleUnexpectedExit(resolvedSessionId, code),
+          (code) => _handleUnexpectedExit(resolvedSessionId, session, code),
         ),
       );
       session.displayId = await displayId.future.timeout(startTimeout);
       await textureHost.waitForFirstFrame(textureId, timeout: startTimeout);
-      return WindowBackendSession(
-        id: resolvedSessionId,
-        displayId: session.displayId,
-        surface: WindowSurface(textureId: textureId, pixelSize: pixelSize),
+      return (
+        backend: WindowBackendSession(
+          id: resolvedSessionId,
+          displayId: session.displayId,
+          surface: WindowSurface(
+            textureId: textureId,
+            pixelSize: resolvedPixelSize,
+          ),
+        ),
+        session: session,
       );
     } on Object catch (error) {
-      final tracked = _sessions.remove(resolvedSessionId);
-      if (tracked != null) {
-        await _disposeSession(tracked);
-      } else {
-        for (final subscription in subscriptions) {
-          await subscription.cancel();
-        }
-        await _stopProcess(scrcpy);
-        await _stopProcess(decoder);
-        if (textureId != null) {
-          await _bestEffort(() => textureHost.closeTexture(textureId!));
-        }
-        await _deleteSessionDirectory(directory);
+      for (final subscription in subscriptions) {
+        await subscription.cancel();
       }
+      await _stopProcess(scrcpy);
+      await _stopProcess(decoder);
+      if (textureId != null) {
+        await _bestEffort(() => textureHost.closeTexture(textureId!));
+      }
+      await _deleteSessionDirectory(directory);
       if (error is BackendFailure) rethrow;
       throw _failure('The embedded Android window could not start.', error);
     }
+  }
+
+  @override
+  Future<WindowBackendSession> resizeSurface(
+    String sessionId,
+    WindowPixelSize pixelSize,
+  ) async {
+    final current = _sessions[sessionId];
+    if (current == null) throw _closed();
+    if (current.pixelSize.width == pixelSize.width &&
+        current.pixelSize.height == pixelSize.height) {
+      return WindowBackendSession(
+        id: sessionId,
+        displayId: current.displayId,
+        surface: WindowSurface(
+          textureId: current.textureId,
+          pixelSize: current.pixelSize,
+        ),
+      );
+    }
+    final replacement = await _startSession(
+      current.device,
+      current.application,
+      sessionId,
+      pixelSize,
+    );
+    if (!identical(_sessions[sessionId], current)) {
+      await _disposeSession(replacement.session);
+      throw _closed();
+    }
+    _sessions[sessionId] = replacement.session;
+    _retire(current);
+    return replacement.backend;
   }
 
   @override
@@ -184,8 +246,8 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
     final session = _sessions[sessionId];
     final displayId = session?.displayId;
     if (session == null || displayId == null) throw _closed();
-    final x = sample.x.round().clamp(0, pixelSize.width - 1);
-    final y = sample.y.round().clamp(0, pixelSize.height - 1);
+    final x = sample.x.round().clamp(0, session.pixelSize.width - 1);
+    final y = sample.y.round().clamp(0, session.pixelSize.height - 1);
     final command = switch (sample.phase) {
       WindowPointerPhase.down => [
         'input',
@@ -290,6 +352,7 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
     for (final sessionId in [..._sessions.keys]) {
       await close(sessionId);
     }
+    await Future.wait([..._retiring]);
     await _exits.close();
     await _telemetry.close();
   }
@@ -341,7 +404,12 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
     }
   }
 
-  Future<void> _handleUnexpectedExit(String sessionId, int exitCode) async {
+  Future<void> _handleUnexpectedExit(
+    String sessionId,
+    _EmbeddedSession expected,
+    int exitCode,
+  ) async {
+    if (!identical(_sessions[sessionId], expected)) return;
     final session = _sessions.remove(sessionId);
     if (session == null) return;
     await _disposeSession(session);
@@ -359,6 +427,14 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
     await _stopProcess(session.decoder);
     await _bestEffort(() => textureHost.closeTexture(session.textureId));
     await _deleteSessionDirectory(session.directory);
+  }
+
+  void _retire(_EmbeddedSession session) {
+    late final Future<void> retirement;
+    retirement = Future<void>.delayed(surfaceRetireDelay)
+        .then((_) => _disposeSession(session))
+        .whenComplete(() => _retiring.remove(retirement));
+    _retiring.add(retirement);
   }
 
   static Future<void> _stopProcess(ManagedProcess? process) async {
@@ -454,6 +530,8 @@ class _EmbeddedSession {
   _EmbeddedSession({
     required this.id,
     required this.device,
+    required this.application,
+    required this.pixelSize,
     required this.directory,
     required this.textureId,
     required this.decoder,
@@ -464,6 +542,8 @@ class _EmbeddedSession {
 
   final String id;
   final DeviceSummary device;
+  final AndroidApplication application;
+  final WindowPixelSize pixelSize;
   final Directory directory;
   final int textureId;
   final ManagedProcess decoder;

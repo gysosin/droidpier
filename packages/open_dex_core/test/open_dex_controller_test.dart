@@ -234,6 +234,61 @@ void main() {
     },
   );
 
+  test(
+    'replaces the Android surface when window orientation changes',
+    () async {
+      final windows = FakeWindowGateway();
+      final controller = OpenDexController(
+        deviceGateway: FakeDeviceGateway(),
+        components: [
+          FakeBootComponent('agent'),
+          FakeBootComponent('companion'),
+          FakeCatalogComponent(),
+        ],
+        windowGateway: windows,
+      );
+      addTearDown(controller.dispose);
+      await controller.discoverDevices();
+      await controller.connectSelectedDevice();
+      final id =
+          (await controller.launchApplication('com.example.demo')
+                  as CommandSuccess<String>)
+              .value;
+
+      await controller.moveWindow(
+        id,
+        const WindowGeometry(x: 20, y: 20, width: 400, height: 700),
+      );
+
+      expect(windows.resized, [
+        (id, const WindowPixelSize(width: 720, height: 1280)),
+      ]);
+      var state = controller.snapshot.windows.single;
+      expect(state.id, id);
+      expect(state.displayId, 101);
+      expect(
+        state.surfaceSize,
+        const WindowPixelSize(width: 720, height: 1280),
+      );
+
+      await controller.moveWindow(
+        id,
+        const WindowGeometry(x: 20, y: 20, width: 800, height: 500),
+      );
+
+      expect(windows.resized.last, (
+        id,
+        const WindowPixelSize(width: 1280, height: 720),
+      ));
+      state = controller.snapshot.windows.single;
+      expect(state.displayId, 102);
+      expect(
+        state.surfaceSize,
+        const WindowPixelSize(width: 1280, height: 720),
+      );
+    },
+  );
+
   test('rejects invalid window geometry and out-of-surface input', () async {
     final windows = FakeWindowGateway();
     final controller = OpenDexController(
@@ -629,7 +684,7 @@ class NotificationStateComponent extends FakeBootComponent
   Stream<BackendStateUpdate> get updates => const Stream.empty();
 }
 
-class FakeWindowGateway implements WindowGateway {
+class FakeWindowGateway implements WindowGateway, ResizableWindowGateway {
   final _exits = StreamController<WindowBackendExit>.broadcast();
   final _telemetry = StreamController<WindowBackendTelemetry>.broadcast(
     sync: true,
@@ -637,6 +692,7 @@ class FakeWindowGateway implements WindowGateway {
   final closed = <String>[];
   final pointers = <(String, WindowPointerSample)>[];
   final keys = <(String, WindowKeySample)>[];
+  final resized = <(String, WindowPixelSize)>[];
   void Function(String sessionId)? onClose;
   Completer<void>? launchGate;
   int _sequence = 0;
@@ -678,6 +734,22 @@ class FakeWindowGateway implements WindowGateway {
   Future<void> close(String sessionId) async {
     onClose?.call(sessionId);
     closed.add(sessionId);
+  }
+
+  @override
+  Future<WindowBackendSession> resizeSurface(
+    String sessionId,
+    WindowPixelSize pixelSize,
+  ) async {
+    resized.add((sessionId, pixelSize));
+    return WindowBackendSession(
+      id: sessionId,
+      displayId: 100 + resized.length,
+      surface: WindowSurface(
+        textureId: 100 + resized.length,
+        pixelSize: pixelSize,
+      ),
+    );
   }
 
   @override
