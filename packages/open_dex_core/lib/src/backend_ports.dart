@@ -118,6 +118,15 @@ abstract interface class WindowGateway {
   Future<void> dispose();
 }
 
+/// Optional capability for gateways that can replace a live Android surface
+/// when the desktop window crosses between landscape and portrait.
+abstract interface class ResizableWindowGateway {
+  Future<WindowBackendSession> resizeSurface(
+    String sessionId,
+    WindowPixelSize pixelSize,
+  );
+}
+
 abstract interface class DeviceCommandGateway {
   Future<void> setVolume(String stream, int value);
 
