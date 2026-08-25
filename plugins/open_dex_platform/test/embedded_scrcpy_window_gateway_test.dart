@@ -103,6 +103,16 @@ void main() {
             .having((sample) => sample.sessionId, 'sessionId', session.id)
             .having((sample) => sample.framesPerSecond, 'fps', 60),
       );
+      final outOfRangeTelemetry = gateway.telemetry.first;
+      launcher.processes.first.stderrController.add(utf8.encode('fps=71.9\n'));
+      expect(
+        await outOfRangeTelemetry,
+        isA<WindowBackendTelemetry>().having(
+          (sample) => sample.framesPerSecond,
+          'fps',
+          71.9,
+        ),
+      );
 
       await gateway.sendPointer(
         session.id,

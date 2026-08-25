@@ -473,7 +473,7 @@ class EmbeddedScrcpyWindowGateway
     }
     final fpsMatch = _fpsLine.firstMatch(line);
     final fps = fpsMatch == null ? null : double.tryParse(fpsMatch.group(1)!);
-    if (fps != null && fps >= 0 && fps <= 60 && !_telemetry.isClosed) {
+    if (fps != null && fps >= 0 && !_telemetry.isClosed) {
       _telemetry.add(
         WindowBackendTelemetry(sessionId: sessionId, framesPerSecond: fps),
       );
@@ -488,7 +488,7 @@ class EmbeddedScrcpyWindowGateway
   ) {
     final match = _decoderFpsLine.firstMatch(line.trim());
     final fps = match == null ? null : double.tryParse(match.group(1)!);
-    if (fps != null && fps >= 0 && fps <= 60 && !_telemetry.isClosed) {
+    if (fps != null && fps >= 0 && !_telemetry.isClosed) {
       _telemetry.add(
         WindowBackendTelemetry(sessionId: sessionId, framesPerSecond: fps),
       );
