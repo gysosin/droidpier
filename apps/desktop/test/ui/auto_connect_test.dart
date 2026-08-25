@@ -94,6 +94,129 @@ void main() {
     expect(calls, isEmpty);
   });
 
+  testWidgets('a failed attempt is retried rather than stranding the desk', (
+    WidgetTester tester,
+  ) async {
+    // The first cut latched before calling, so one transient failure — an adb
+    // server still starting, a device that flickered during discovery — left
+    // the app on the boot screen forever with no retry. That is what was
+    // observed at runtime, and it is what this covers.
+    final List<String> calls = <String>[];
+    final _RecordingFacade facade = _RecordingFacade(
+      calls: calls,
+      failConnectTimes: 1,
+      snapshot: OpenDexSnapshot(
+        deviceStatus: LoadStatus.ready,
+        devices: <DeviceSummary>[device('a', DeviceStatus.authorized)],
+      ),
+    );
+    addTearDown(facade.dispose);
+    tester.view.physicalSize = const Size(1100, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DexTheme.dark(),
+        home: AppShell(
+          snapshot: facade.snapshot,
+          facade: facade,
+          now: DateTime.utc(2026, 8, 25, 10),
+        ),
+      ),
+    );
+    // Long enough for the one-second backoff to elapse twice.
+    for (int i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+
+    // Exactly two: the first failed, the second succeeded, and success stops
+    // it. A third would mean success was not being latched.
+    expect(
+      calls.where((String c) => c == 'connect').length,
+      2,
+      reason: 'the failure must not be the end of it, and success must end it',
+    );
+  });
+
+  testWidgets('a failed select spends an attempt but still retries', (
+    WidgetTester tester,
+  ) async {
+    // The early-return path: `selectDevice` failing used to schedule nothing,
+    // so the attempt was spent with no follow-up.
+    final List<String> calls = <String>[];
+    final _RecordingFacade facade = _RecordingFacade(
+      calls: calls,
+      failSelectTimes: 1,
+      snapshot: OpenDexSnapshot(
+        deviceStatus: LoadStatus.ready,
+        devices: <DeviceSummary>[device('a', DeviceStatus.authorized)],
+      ),
+    );
+    addTearDown(facade.dispose);
+    tester.view.physicalSize = const Size(1100, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DexTheme.dark(),
+        home: AppShell(
+          snapshot: facade.snapshot,
+          facade: facade,
+          now: DateTime.utc(2026, 8, 25, 10),
+        ),
+      ),
+    );
+    for (int i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+
+    expect(
+      calls.where((String c) => c == 'connect').length,
+      1,
+      reason: 'the second attempt selected successfully and then connected',
+    );
+  });
+
+  testWidgets('it gives up rather than retrying forever', (
+    WidgetTester tester,
+  ) async {
+    final List<String> calls = <String>[];
+    final _RecordingFacade facade = _RecordingFacade(
+      calls: calls,
+      failConnectTimes: 99,
+      snapshot: OpenDexSnapshot(
+        deviceStatus: LoadStatus.ready,
+        devices: <DeviceSummary>[device('a', DeviceStatus.authorized)],
+      ),
+    );
+    addTearDown(facade.dispose);
+    tester.view.physicalSize = const Size(1100, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DexTheme.dark(),
+        home: AppShell(
+          snapshot: facade.snapshot,
+          facade: facade,
+          now: DateTime.utc(2026, 8, 25, 10),
+        ),
+      ),
+    );
+    for (int i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+
+    expect(
+      calls.where((String c) => c == 'connect').length,
+      lessThanOrEqualTo(3),
+      reason: 'a phone that cannot connect must not be hammered',
+    );
+  });
+
   testWidgets('an already-connected session is left alone', (
     WidgetTester tester,
   ) async {
@@ -110,10 +233,22 @@ void main() {
 
 /// Records the two commands under test and does nothing else.
 class _RecordingFacade implements OpenDexFacade {
-  _RecordingFacade({required this.calls, required OpenDexSnapshot snapshot})
-    : _snapshot = snapshot;
+  _RecordingFacade({
+    required this.calls,
+    required OpenDexSnapshot snapshot,
+    this.failConnectTimes = 0,
+    this.failSelectTimes = 0,
+  }) : _snapshot = snapshot;
 
   final List<String> calls;
+
+  /// How many `connectSelectedDevice` calls fail before one succeeds.
+  final int failConnectTimes;
+  int _connectCalls = 0;
+
+  /// How many `selectDevice` calls fail before one succeeds.
+  final int failSelectTimes;
+  int _selectCalls = 0;
   final OpenDexSnapshot _snapshot;
   final StreamController<OpenDexSnapshot> _controller =
       StreamController<OpenDexSnapshot>.broadcast();
@@ -127,12 +262,27 @@ class _RecordingFacade implements OpenDexFacade {
   @override
   Future<VoidResult> selectDevice(String deviceId) async {
     calls.add('select:$deviceId');
+    _selectCalls++;
+    if (_selectCalls <= failSelectTimes) {
+      return const CommandFailure(
+        OpenDexError(code: OpenDexErrorCode.deviceOffline, message: 'not yet'),
+      );
+    }
     return const CommandSuccess(null);
   }
 
   @override
   Future<VoidResult> connectSelectedDevice() async {
     calls.add('connect');
+    _connectCalls++;
+    if (_connectCalls <= failConnectTimes) {
+      return const CommandFailure(
+        OpenDexError(
+          code: OpenDexErrorCode.connectionFailed,
+          message: 'not yet',
+        ),
+      );
+    }
     return const CommandSuccess(null);
   }
 

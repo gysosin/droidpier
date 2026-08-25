@@ -117,9 +117,29 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  /// True once auto-connect has been attempted, so a failure is not retried in
-  /// a loop and a later disconnect is not immediately undone.
-  bool _autoConnectTried = false;
+  /// Attempts spent. Auto-connect stops after [_autoConnectLimit] so a phone
+  /// that genuinely cannot connect does not retry forever.
+  int _autoConnectAttempts = 0;
+  static const int _autoConnectLimit = 3;
+
+  /// True once a connection actually succeeded, or once the person has taken
+  /// over. Latching on *success* rather than on the attempt is the difference
+  /// between a transient race resolving itself and the desk never appearing:
+  /// the first cut set the latch before calling, so one failed attempt — an
+  /// adb server still starting, a device that flickered during discovery —
+  /// stranded the app on the boot screen with no retry, which is exactly what
+  /// was observed at runtime.
+  bool _autoConnectDone = false;
+
+  /// Guards against a second attempt starting while one is in flight, since
+  /// this is driven from `build` and several frames can pass before the first
+  /// command resolves.
+  bool _autoConnectInFlight = false;
+
+  /// Long enough that a retry is not a busy loop, short enough that a person
+  /// watching the boot screen does not conclude it has hung.
+  static const Duration _autoConnectBackoff = Duration(seconds: 1);
+  Timer? _autoConnectRetry;
 
   /// Connects on its own when there is exactly one authorised phone.
   ///
@@ -133,20 +153,62 @@ class _AppShellState extends State<AppShell> {
   /// one all still require a choice, because in those cases there is a real
   /// question only the person can answer.
   void _maybeAutoConnect() {
-    if (_autoConnectTried || _s.boot.isReady) return;
+    if (_autoConnectDone || _autoConnectInFlight) return;
+    if (_s.boot.isReady) {
+      // Connected by any route — this one, or the person choosing a phone.
+      _autoConnectDone = true;
+      return;
+    }
+    if (_autoConnectAttempts >= _autoConnectLimit) return;
     if (_s.deviceStatus != LoadStatus.ready) return;
     final List<DeviceSummary> authorised = _s.devices
         .where((DeviceSummary d) => d.status == DeviceStatus.authorized)
         .toList();
     if (authorised.length != 1) return;
-    _autoConnectTried = true;
+
+    _autoConnectAttempts++;
+    _autoConnectInFlight = true;
     // After the frame: this runs from build, and a facade command can emit a
     // new snapshot synchronously.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      await widget.facade.selectDevice(authorised.single.id);
-      if (!mounted) return;
-      await widget.facade.connectSelectedDevice();
+      bool connected = false;
+      try {
+        if (!mounted) return;
+        final VoidResult selected = await widget.facade.selectDevice(
+          authorised.single.id,
+        );
+        // Connecting after a failed select would act on whatever was selected
+        // before, which could be nothing or the wrong phone.
+        if (!mounted || selected is! CommandSuccess) return;
+        connected =
+            await widget.facade.connectSelectedDevice() is CommandSuccess;
+      } finally {
+        // Order matters, and every exit path runs through here. The retry is
+        // scheduled only after the in-flight flag is cleared, or the timer
+        // would find the guard still closed and do nothing. Scheduling inside
+        // the `try` also missed the early returns entirely — a failed
+        // `selectDevice` scheduled nothing at all and spent an attempt.
+        _autoConnectInFlight = false;
+        if (connected) {
+          _autoConnectDone = true;
+        } else {
+          _scheduleAutoConnectRetry();
+        }
+      }
+    });
+  }
+
+  /// Re-runs the check after a pause.
+  ///
+  /// `_maybeAutoConnect` is driven from `build`, so without this a retry
+  /// depends on some unrelated snapshot happening to arrive and rebuild the
+  /// shell. On a phone that failed to connect there may be no such snapshot,
+  /// and waiting for one is how a person ends up staring at a boot screen.
+  void _scheduleAutoConnectRetry() {
+    if (_autoConnectDone || _autoConnectAttempts >= _autoConnectLimit) return;
+    _autoConnectRetry?.cancel();
+    _autoConnectRetry = Timer(_autoConnectBackoff, () {
+      if (mounted) setState(() {});
     });
   }
 
@@ -363,6 +425,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     _clock?.cancel();
+    _autoConnectRetry?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
   }
