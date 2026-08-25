@@ -272,7 +272,7 @@ RootTask id=42 bounds=[0,0][720,1280] displayId=29 userId=0
     expect(textures.closed, [77, 78]);
   });
 
-  test('selects and caches a preferred hardware AVC encoder', () async {
+  test('retries then caches a preferred hardware AVC encoder', () async {
     final runtime = await Directory.systemTemp.createTemp(
       'open-dex-embedded-encoder-test-',
     );
@@ -281,6 +281,7 @@ RootTask id=42 bounds=[0,0][720,1280] displayId=29 userId=0
     final server = File('${runtime.path}/scrcpy-server')..createSync();
     final ffmpeg = File('${runtime.path}/ffmpeg')..createSync();
     final executor = FakeExecutor()
+      ..encoderFailuresRemaining = 1
       ..encoderOutput = '''
 [server] INFO: List of video encoders:
     --video-codec=h264 --video-encoder=OMX.qcom.video.encoder.avc     (hw) [vendor]
@@ -317,15 +318,26 @@ RootTask id=42 bounds=[0,0][720,1280] displayId=29 userId=0
       session.id,
       const WindowPixelSize(width: 720, height: 1280),
     );
+    await gateway.resizeSurface(
+      session.id,
+      const WindowPixelSize(width: 1280, height: 720),
+    );
 
     expect(
       executor.calls.where(
         (call) => call.arguments.contains('--list-encoders'),
       ),
-      hasLength(1),
+      hasLength(2),
+    );
+    final scrcpyStarts = launcher.starts
+        .where((start) => start.executable == scrcpy.path)
+        .toList();
+    expect(
+      scrcpyStarts.first.arguments,
+      isNot(contains('--video-encoder=OMX.qcom.video.encoder.avc')),
     );
     expect(
-      launcher.starts.where((start) => start.executable == scrcpy.path),
+      scrcpyStarts.skip(1),
       everyElement(
         predicate<ProcessStart>(
           (start) => start.arguments.contains(
@@ -607,6 +619,7 @@ class FakeExecutor implements ProcessExecutor {
   Completer<void>? _inputGate;
   String stackOutput = '';
   String encoderOutput = '';
+  int encoderFailuresRemaining = 0;
 
   void releaseInput() => _inputGate?.complete();
 
@@ -619,6 +632,11 @@ class FakeExecutor implements ProcessExecutor {
   }) async {
     final call = ProcessCall(executable, arguments);
     calls.add(call);
+    final isEncoderLookup = arguments.contains('--list-encoders');
+    if (isEncoderLookup && encoderFailuresRemaining > 0) {
+      encoderFailuresRemaining -= 1;
+      return const ProcessOutput(exitCode: 1, stdout: '', stderr: 'busy');
+    }
     if (arguments.contains('motionevent')) {
       inputCalls.add(call);
       concurrentInputCalls += 1;
@@ -635,7 +653,7 @@ class FakeExecutor implements ProcessExecutor {
       exitCode: 0,
       stdout: arguments.contains('stack')
           ? stackOutput
-          : arguments.contains('--list-encoders')
+          : isEncoderLookup
           ? encoderOutput
           : '',
       stderr: '',

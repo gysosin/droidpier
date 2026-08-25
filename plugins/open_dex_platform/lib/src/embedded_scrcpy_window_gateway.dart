@@ -65,7 +65,8 @@ class EmbeddedScrcpyWindowGateway
   final StreamController<WindowBackendTelemetry> _telemetry =
       StreamController<WindowBackendTelemetry>.broadcast(sync: true);
   final Map<String, _EmbeddedSession> _sessions = {};
-  final Map<String, Future<String?>> _videoEncoders = {};
+  final Map<String, String?> _videoEncoders = {};
+  final Map<String, Future<String?>> _videoEncoderLookups = {};
   final Set<Future<void>> _retiring = {};
   final Map<String, Future<void>> _sessionRetirements = {};
   Timer? _taskMonitor;
@@ -122,7 +123,7 @@ class EmbeddedScrcpyWindowGateway
     WindowPixelSize resolvedPixelSize, {
     int? existingTaskId,
   }) async {
-    final videoEncoder = await _videoEncoderFor(device);
+    final videoEncoderFuture = _videoEncoderFor(device);
     final directory = await Directory.systemTemp.createTemp('open-dex-window-');
     final encodedFifo = '${directory.path}/video.mkv';
     final rawFifo = '${directory.path}/frames.rgba';
@@ -174,6 +175,7 @@ class EmbeddedScrcpyWindowGateway
       subscriptions.add(
         _listenDecoderTelemetry(resolvedSessionId, decoder.stderr),
       );
+      final videoEncoder = await videoEncoderFuture;
       final displayId = Completer<int>();
       scrcpy = await processLauncher.start(
         executable,
@@ -502,24 +504,46 @@ class EmbeddedScrcpyWindowGateway
     }
   }
 
-  Future<String?> _videoEncoderFor(DeviceSummary device) =>
-      _videoEncoders.putIfAbsent(device.id, () async {
-        try {
-          final output = await processExecutor.run(executable, [
-            '--serial=${device.id}',
-            '--list-encoders',
-          ], timeout: startTimeout);
-          if (!output.succeeded) return null;
-          final listing = '${output.stdout}\n${output.stderr}';
-          for (final encoder in _preferredHardwareAvcEncoders) {
-            if (listing.contains('--video-encoder=$encoder')) return encoder;
-          }
-        } on Object {
-          // Encoder discovery is an optimisation. Let scrcpy choose its
-          // default when the device or helper process is temporarily busy.
+  Future<String?> _videoEncoderFor(DeviceSummary device) async {
+    if (_videoEncoders.containsKey(device.id)) {
+      return _videoEncoders[device.id];
+    }
+    final activeLookup = _videoEncoderLookups[device.id];
+    if (activeLookup != null) return activeLookup;
+    final lookup = _discoverVideoEncoder(device);
+    _videoEncoderLookups[device.id] = lookup;
+    try {
+      return await lookup;
+    } finally {
+      if (identical(_videoEncoderLookups[device.id], lookup)) {
+        _videoEncoderLookups.remove(device.id);
+      }
+    }
+  }
+
+  Future<String?> _discoverVideoEncoder(DeviceSummary device) async {
+    try {
+      final output = await processExecutor.run(executable, [
+        '--serial=${device.id}',
+        '--list-encoders',
+      ], timeout: startTimeout);
+      if (!output.succeeded) return null;
+      final listing = '${output.stdout}\n${output.stderr}';
+      String? selected;
+      for (final encoder in _preferredHardwareAvcEncoders) {
+        if (listing.contains('--video-encoder=$encoder')) {
+          selected = encoder;
+          break;
         }
-        return null;
-      });
+      }
+      _videoEncoders[device.id] = selected;
+      return selected;
+    } on Object {
+      // Encoder discovery is an optimisation. A transient failure is not
+      // cached, so a later launch can retry without blocking this one.
+      return null;
+    }
+  }
 
   Future<void> _handleUnexpectedExit(
     String sessionId,
