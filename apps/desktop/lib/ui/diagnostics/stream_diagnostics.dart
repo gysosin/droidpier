@@ -179,10 +179,15 @@ class _Row extends StatelessWidget {
             Text(
               <String>[
                 if (size != null) '${size.width}x${size.height}',
-                // Named for what it is. A still screen sends almost none, and
-                // that is not a fault — the label has to carry that or the
-                // number invites the same wrong conclusion twice.
-                if (fps != null) '${fps.round()} screen updates/s',
+                // Produced, not presented — the rate frames leave the
+                // decoder, which is not the rate they reach the screen. The
+                // 25 Aug bench measured 72 produced against 15 on screen, so
+                // calling this "screen updates" stated the one number an
+                // operator would most reasonably act on, wrongly, by a factor
+                // of five. It reads above 60 now that the gateway no longer
+                // discards out-of-range values: an impossible rate is a
+                // finding to show, not a value to filter away.
+                if (fps != null) '${fps.round()}/s produced',
                 if (window.displayId != null) 'display ${window.displayId}',
               ].join('  ·  '),
               style: DexTheme.data(colors, size: 11),

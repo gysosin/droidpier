@@ -129,7 +129,7 @@ void main() {
 
     expect(find.textContaining('1280x720'), findsOneWidget);
     expect(
-      find.textContaining('9 screen updates/s'),
+      find.textContaining('9/s produced'),
       findsOneWidget,
       reason: 'the number must carry its meaning wherever it is shown',
     );
