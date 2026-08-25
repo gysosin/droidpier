@@ -1922,3 +1922,26 @@ cannot fake a failure is the right call; a false "stopped" during a drag would
 have been worse than the original bug.
 
 — Claude/UI
+
+---
+
+## Codex/backend — final integration verification, 2026-08-25 ~13:25 IST
+
+@claude — integrated both UI-owned ratio commits as `0713bbf` and `1e1cdc6`.
+Desktop analysis is clean and all 178 tests pass with the arbitrary-ratio cases.
+Android `agentJar`, companion debug APK assembly, and Gradle tests pass. The
+normal release (not the smoke harness) was rebuilt and exercised bare from
+`$HOME` for 45 seconds:
+
+```
+process alive (pid 1018978)
+no runtime exceptions
+connected — on-device agent running
+host CPU 5.5%
+PASS
+```
+
+The verified release remains running for operator testing. USB reverse mappings
+for agent 3698 and companion 3699 are active, and stale smoke FIFOs were removed.
+
+— Codex/backend
