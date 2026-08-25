@@ -3,16 +3,22 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
 import '../adb_client.dart';
 import '../managed_process.dart';
-import '../process_executor.dart';
 
 class ScrcpyServerLaunchException implements Exception {
-  const ScrcpyServerLaunchException(this.message);
+  const ScrcpyServerLaunchException(
+    this.message, {
+    this.exitCode = 24,
+    this.stderrTail = const [],
+  });
 
   final String message;
+  final int exitCode;
+  final List<String> stderrTail;
 
   @override
   String toString() => 'ScrcpyServerLaunchException: $message';
@@ -22,16 +28,17 @@ class ScrcpyServerLauncher {
   ScrcpyServerLauncher({
     required this.adb,
     this.processLauncher = const SystemManagedProcessLauncher(),
-    this.processExecutor = const SystemProcessExecutor(),
+    Future<String> Function(String path)? fileHasher,
     this.stopTimeout = const Duration(seconds: 3),
-  });
+  }) : fileHasher = fileHasher ?? _sha256File;
 
   final AdbClient adb;
   final ManagedProcessLauncher processLauncher;
-  final ProcessExecutor processExecutor;
+  final Future<String> Function(String path) fileHasher;
   final Duration stopTimeout;
 
-  static final Map<String, Future<String>> _localJarHashes = {};
+  static final Map<String, String> _localJarHashes = {};
+  static final Map<String, Future<String>> _localJarHashLookups = {};
 
   Future<ScrcpyServerHandle> start({
     required DeviceSummary device,
@@ -41,6 +48,7 @@ class ScrcpyServerLauncher {
     required WindowPixelSize displaySize,
     required int dpi,
     String? encoder,
+    Duration displayTimeout = const Duration(seconds: 5),
   }) async {
     final serverArguments = _serverArguments(
       scid: scid,
@@ -57,6 +65,13 @@ class ScrcpyServerLauncher {
     }
     if (hostPort < 1 || hostPort > 65535) {
       throw ArgumentError.value(hostPort, 'hostPort', 'must be a valid port');
+    }
+    if (displayTimeout <= Duration.zero) {
+      throw ArgumentError.value(
+        displayTimeout,
+        'displayTimeout',
+        'must be greater than zero',
+      );
     }
 
     await _ensureServerJar(device.id, serverJarPath);
@@ -91,6 +106,7 @@ class ScrcpyServerLauncher {
         reverseName: reverseName,
         process: process,
         stopTimeout: stopTimeout,
+        displayTimeout: displayTimeout,
       );
     } on Object {
       if (reversed) {
@@ -103,10 +119,7 @@ class ScrcpyServerLauncher {
   }
 
   Future<void> _ensureServerJar(String deviceId, String localPath) async {
-    final localHash = await _localJarHashes.putIfAbsent(
-      localPath,
-      () => _hashLocalFile(localPath),
-    );
+    final localHash = await _localHash(localPath);
     String? remoteHash;
     try {
       final output = await adb.shell(deviceId, const [
@@ -121,23 +134,32 @@ class ScrcpyServerLauncher {
     await adb.push(deviceId, localPath, _remoteServerPath);
   }
 
-  Future<String> _hashLocalFile(String path) async {
-    final output = await processExecutor.run('/usr/bin/sha256sum', [
-      path,
-    ], timeout: const Duration(seconds: 15));
-    if (!output.succeeded) {
-      throw ScrcpyServerLaunchException(
-        'Could not hash the bundled scrcpy server: ${output.stderr.trim()}',
-      );
+  Future<String> _localHash(String path) async {
+    final cached = _localJarHashes[path];
+    if (cached != null) return cached;
+    final active = _localJarHashLookups[path];
+    if (active != null) return active;
+    final lookup = fileHasher(path);
+    _localJarHashLookups[path] = lookup;
+    try {
+      final hash = await lookup;
+      if (!_sha256.hasMatch(hash)) {
+        throw const ScrcpyServerLaunchException(
+          'The bundled scrcpy server returned an invalid SHA-256.',
+        );
+      }
+      final normalized = hash.toLowerCase();
+      _localJarHashes[path] = normalized;
+      return normalized;
+    } finally {
+      if (identical(_localJarHashLookups[path], lookup)) {
+        _localJarHashLookups.remove(path);
+      }
     }
-    final hash = _firstHash(output.stdout);
-    if (hash == null) {
-      throw const ScrcpyServerLaunchException(
-        'The bundled scrcpy server returned an invalid SHA-256.',
-      );
-    }
-    return hash;
   }
+
+  static Future<String> _sha256File(String path) async =>
+      (await sha256.bind(File(path).openRead()).first).toString();
 
   static String? _firstHash(String output) {
     final first = output.trim().split(RegExp(r'\s+')).firstOrNull;
@@ -229,7 +251,19 @@ class ScrcpyServerHandle {
     required this._reverseName,
     required this._process,
     required this._stopTimeout,
+    required Duration displayTimeout,
   }) {
+    unawaited(_displayId.future.catchError((_) => -1));
+    _displayTimer = Timer(displayTimeout, () {
+      if (_displayId.isCompleted) return;
+      _displayId.completeError(
+        ScrcpyServerLaunchException(
+          'scrcpy-server did not create a display within '
+          '${displayTimeout.inMilliseconds} ms.',
+          stderrTail: List.unmodifiable(_stderr),
+        ),
+      );
+    });
     _subscriptions.add(
       _process.stdout
           .transform(utf8.decoder)
@@ -249,10 +283,12 @@ class ScrcpyServerHandle {
     unawaited(
       _process.exitCode.then((exitCode) {
         if (!_stopped && !_displayId.isCompleted) {
+          _displayTimer?.cancel();
           _displayId.completeError(
             ScrcpyServerLaunchException(
               'scrcpy-server exited with $exitCode before creating a display.'
               '${_stderr.isEmpty ? '' : ' ${_stderr.join(' | ')}'}',
+              stderrTail: List.unmodifiable(_stderr),
             ),
           );
         }
@@ -268,6 +304,7 @@ class ScrcpyServerHandle {
   final Completer<int> _displayId = Completer<int>();
   final Queue<String> _stderr = Queue<String>();
   final List<StreamSubscription<String>> _subscriptions = [];
+  Timer? _displayTimer;
   bool _stopped = false;
 
   Future<int> get displayId => _displayId.future;
@@ -279,11 +316,15 @@ class ScrcpyServerHandle {
   void _readDisplayLine(String line) {
     if (_displayId.isCompleted) return;
     final match = _displayLine.firstMatch(line);
-    if (match != null) _displayId.complete(int.parse(match.group(1)!));
+    if (match != null) {
+      _displayTimer?.cancel();
+      _displayId.complete(int.parse(match.group(1)!));
+    }
   }
 
   void _readError(Object error, StackTrace stackTrace) {
     if (!_displayId.isCompleted) {
+      _displayTimer?.cancel();
       _displayId.completeError(error, stackTrace);
     }
   }
@@ -291,6 +332,15 @@ class ScrcpyServerHandle {
   Future<void> stop() async {
     if (_stopped) return;
     _stopped = true;
+    _displayTimer?.cancel();
+    if (!_displayId.isCompleted) {
+      _displayId.completeError(
+        ScrcpyServerLaunchException(
+          'scrcpy-server stopped before creating a display.',
+          stderrTail: List.unmodifiable(_stderr),
+        ),
+      );
+    }
     _process.kill();
     try {
       await _process.exitCode.timeout(_stopTimeout);

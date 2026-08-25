@@ -23,7 +23,6 @@ void main() {
     final processLauncher = _FakeLauncher();
     final launcher = ScrcpyServerLauncher(
       adb: AdbClient(executable: '/tools/adb', executor: executor),
-      processExecutor: executor,
       processLauncher: processLauncher,
     );
 
@@ -114,10 +113,14 @@ void main() {
     final jar = File('${runtime.path}/scrcpy-server')..createSync();
     final executor = _FakeExecutor()..remoteHash = _hashB;
     final processLauncher = _FakeLauncher();
+    var hashCalls = 0;
     final launcher = ScrcpyServerLauncher(
       adb: AdbClient(executor: executor),
-      processExecutor: executor,
       processLauncher: processLauncher,
+      fileHasher: (_) async {
+        hashCalls += 1;
+        return _hashA;
+      },
     );
 
     final first = await launcher.start(
@@ -137,10 +140,7 @@ void main() {
       dpi: 240,
     );
 
-    expect(
-      executor.calls.where((call) => call.executable == '/usr/bin/sha256sum'),
-      hasLength(1),
-    );
+    expect(hashCalls, 1);
     expect(
       executor.calls.where((call) => call.arguments.contains('push')),
       hasLength(1),
@@ -149,11 +149,127 @@ void main() {
     await second.stop();
   });
 
+  test('retries a transient local hash failure', () async {
+    final runtime = await Directory.systemTemp.createTemp(
+      'open-dex-scrcpy-hash-retry-test-',
+    );
+    addTearDown(() async => runtime.delete(recursive: true));
+    final jar = File('${runtime.path}/scrcpy-server')..createSync();
+    final executor = _FakeExecutor()..remoteHash = _hashA;
+    final processLauncher = _FakeLauncher();
+    var attempts = 0;
+    final launcher = ScrcpyServerLauncher(
+      adb: AdbClient(executor: executor),
+      processLauncher: processLauncher,
+      fileHasher: (_) async {
+        attempts += 1;
+        if (attempts == 1) throw StateError('temporarily busy');
+        return _hashA;
+      },
+    );
+
+    await expectLater(
+      launcher.start(
+        device: device,
+        serverJarPath: jar.path,
+        hostPort: 41234,
+        scid: '1234abd0',
+        displaySize: const WindowPixelSize(width: 1280, height: 720),
+        dpi: 240,
+      ),
+      throwsStateError,
+    );
+    final handle = await launcher.start(
+      device: device,
+      serverJarPath: jar.path,
+      hostPort: 41234,
+      scid: '1234abd0',
+      displaySize: const WindowPixelSize(width: 1280, height: 720),
+      dpi: 240,
+    );
+
+    expect(attempts, 2);
+    await handle.stop();
+  });
+
+  test('bounds display discovery and includes the stderr tail', () async {
+    final runtime = await Directory.systemTemp.createTemp(
+      'open-dex-scrcpy-display-timeout-test-',
+    );
+    addTearDown(() async => runtime.delete(recursive: true));
+    final jar = File('${runtime.path}/scrcpy-server')..createSync();
+    final executor = _FakeExecutor()..remoteHash = _hashA;
+    final processLauncher = _FakeLauncher();
+    final launcher = ScrcpyServerLauncher(
+      adb: AdbClient(executor: executor),
+      processLauncher: processLauncher,
+    );
+
+    final handle = await launcher.start(
+      device: device,
+      serverJarPath: jar.path,
+      hostPort: 41234,
+      scid: '1234abd1',
+      displaySize: const WindowPixelSize(width: 1280, height: 720),
+      dpi: 240,
+      displayTimeout: const Duration(milliseconds: 10),
+    );
+    processLauncher.process.addStderr('server is stuck\n');
+
+    await expectLater(
+      handle.displayId,
+      throwsA(
+        isA<ScrcpyServerLaunchException>()
+            .having((error) => error.exitCode, 'exitCode', 24)
+            .having(
+              (error) => error.stderrTail,
+              'stderrTail',
+              contains('server is stuck'),
+            ),
+      ),
+    );
+    await handle.stop();
+  });
+
+  test('cancels display discovery when stopped before creation', () async {
+    final runtime = await Directory.systemTemp.createTemp(
+      'open-dex-scrcpy-display-cancel-test-',
+    );
+    addTearDown(() async => runtime.delete(recursive: true));
+    final jar = File('${runtime.path}/scrcpy-server')..createSync();
+    final executor = _FakeExecutor()..remoteHash = _hashA;
+    final launcher = ScrcpyServerLauncher(
+      adb: AdbClient(executor: executor),
+      processLauncher: _FakeLauncher(),
+    );
+    final handle = await launcher.start(
+      device: device,
+      serverJarPath: jar.path,
+      hostPort: 41234,
+      scid: '1234abd2',
+      displaySize: const WindowPixelSize(width: 1280, height: 720),
+      dpi: 240,
+      displayTimeout: const Duration(days: 1),
+    );
+    final cancelled = expectLater(
+      handle.displayId,
+      throwsA(
+        isA<ScrcpyServerLaunchException>().having(
+          (error) => error.message,
+          'message',
+          contains('stopped before creating'),
+        ),
+      ),
+    );
+
+    await handle.stop();
+    await cancelled;
+  });
+
   test('rejects server values containing shell metacharacters', () async {
     final executor = _FakeExecutor();
     final launcher = ScrcpyServerLauncher(
       adb: AdbClient(executor: executor),
-      processExecutor: executor,
       processLauncher: _FakeLauncher(),
     );
 
@@ -174,7 +290,7 @@ void main() {
 }
 
 const _hashA =
-    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 const _hashB =
     'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
@@ -197,13 +313,6 @@ class _FakeExecutor implements ProcessExecutor {
     String? input,
   }) async {
     calls.add(_ProcessCall(executable, arguments));
-    if (executable == '/usr/bin/sha256sum') {
-      return const ProcessOutput(
-        exitCode: 0,
-        stdout: '$_hashA  local\n',
-        stderr: '',
-      );
-    }
     if (arguments.contains('sha256sum')) {
       return ProcessOutput(
         exitCode: 0,
