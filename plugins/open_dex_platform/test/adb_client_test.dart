@@ -122,6 +122,35 @@ pending unauthorized usb:1-3 transport_id:2
     );
     expect(executor.invocations, 0);
   });
+
+  test('creates and removes localabstract reverse tunnels', () async {
+    final executor = FakeProcessExecutor(
+      const ProcessOutput(exitCode: 0, stdout: '', stderr: ''),
+    );
+    final client = AdbClient(executor: executor);
+
+    await client.reverseAbstract(
+      'serial-1',
+      deviceSocket: 'scrcpy_1234abcd',
+      hostPort: 41234,
+    );
+    expect(executor.arguments, [
+      '-s',
+      'serial-1',
+      'reverse',
+      'localabstract:scrcpy_1234abcd',
+      'tcp:41234',
+    ]);
+
+    await client.removeReverseByName('serial-1', 'scrcpy_1234abcd');
+    expect(executor.arguments, [
+      '-s',
+      'serial-1',
+      'reverse',
+      '--remove',
+      'localabstract:scrcpy_1234abcd',
+    ]);
+  });
 }
 
 class FakeProcessExecutor implements ProcessExecutor {
