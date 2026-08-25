@@ -16,13 +16,28 @@ Investigation of the running pipeline (`scrcpy CLI → MKV FIFO → ffmpeg → R
 |---|---|---|---|
 | 1 | **Frame reader busy-polls with a 2 ms sleep per 64 KB chunk.** A 720p RGBA frame is 3.7 MB; the kernel pipe buffer is 64 KB; so ~57 reads per frame, each `EAGAIN` costs 2 ms → worst case ~114 ms/frame ≈ **9 fps**. Codex's "decodes faster than real time" test wrote to a *file*; this reader path was never measured under load. | `plugins/open_dex_texture/linux/open_dex_texture_plugin.cc` `open_dex_frame_texture_read` | Hard fps cap independent of content |
 | 2 | **Every touch event spawns a Java process on the phone.** `input motionevent` is a shell script that runs `app_process`. The persistent adb shell removed the *host* spawn, not the *device* one. 30 samples = 0.54 s. | `embedded_scrcpy_window_gateway.dart` `sendPointer` | Input lag; a drag becomes a stutter |
-| 3 | **ffmpeg probes the MKV stream before emitting anything** — no `-probesize/-analyzeduration/-fflags nobuffer`. Default probe is up to 5 s / 5 MB. | same, `_startSession` ffmpeg args | Slow app opening; startup latency |
+| 3 | **ffmpeg probes the MKV stream before emitting anything** — no `-probesize/-analyzeduration`. Default probe is up to 5 s / 5 MB. (**Do not add `-fflags nobuffer`** — see the correction below finding 9.) | same, `_startSession` ffmpeg args | Slow app opening; startup latency |
 | 4 | **Every resize rebuilds the whole pipeline**: new scrcpy, new ffmpeg, new virtual display, `am display move-stack`. scrcpy 4.1's server supports **in-place resize** (`RESIZE_DISPLAY` control message + `flex_display=true` → `VirtualDisplay.resize()`), which this pipeline never uses. | same, `resizeSurface` | Blink + black flash on every resize; orientation "restart" |
 | 5 | **The MKV mux/demux hop is unnecessary.** scrcpy-server emits raw Annex-B H.264 with 12-byte frame headers on a socket; scrcpy the CLI is only being used as a launcher. | architecture | Latency, two extra process hops, fragile FIFO chain |
 | 6 | **Task liveness polls `am stack list` every 2 s per window** — another Java process spawn on the phone, every 2 s. | `_checkApplicationTasks` | Background jank; competes with encoder |
 | 7 | **No hardware decode is possible on this host as installed.** Fedora `ffmpeg-free` has only `libopenh264`; the free Intel media driver advertises no H.264/HEVC profiles at all (`vainfo`: only MPEG2/JPEG/VP8/VP9). `-hwaccel vaapi` cannot attach. | host | Software decode only unless the operator opts into RPM Fusion (Appendix C) |
 | 8 | Double-buffer race in the texture: `copy_pixels` returns the front pointer then unlocks; the reader may swap and begin overwriting the buffer Flutter is uploading. | plugin | Tearing; rare garbage frames |
 | 9 | Retired pipelines and orphaned processes (fixed by Codex in `5e645fb`), but the blocking-FIFO chain means **any stalled consumer stalls the phone's encoder**. No backpressure policy exists. | gateway + plugin | Blank windows when anything downstream pauses |
+
+> **Correction (25 Aug, after Gate 1) — `-fflags nobuffer` must never be used in this pipeline.**
+> This plan originally specified it in Task 1.2 and Task 2.4. It was measured and it is
+> catastrophic: `AVFMT_FLAG_NOBUFFER` **discards** the packets consumed during
+> `avformat_find_stream_info`, so the first SPS/PPS and IDR are thrown away and decoding
+> stalls until the next key frame — scrcpy's I-frame interval is 10 s, which matched the
+> observed `open_ms` 2291 -> 13507 and `resize_ms` 3395 -> 14010. Removed in `3c7009a`.
+>
+> It is worse in Task 2.4 than it was in Task 1.2. There the stream recovered at the next
+> IDR; here the CONFIG packet is written **once** at decoder start, so discarding it leaves
+> the decoder with no parameter sets until the next session header — a permanently black
+> window, which is the T8 failure this plan exists to eliminate.
+>
+> `-probesize 32 -analyzeduration 0` were A/B'd separately and **help** (`open_ms` 2427.5
+> with them, 3028.5 without). Keep those. Keep `-flags low_delay`. Neither needs `nobuffer`.
 
 Static content legitimately produces few frames (Android encodes on change; Codex measured scrcpy alone at 7.1/s on a still YouTube page). **The targets below are therefore measured on a moving probe, never on a static screen.**
 
@@ -168,7 +183,7 @@ Replace the reader loop:
 
 **File:** `plugins/open_dex_platform/lib/src/embedded_scrcpy_window_gateway.dart` `_startSession`
 
-Insert before `-i`: `-fflags nobuffer -flags low_delay -probesize 32 -analyzeduration 0 -threads 1`. Keep `-fps_mode passthrough`, `-f rawvideo -pix_fmt rgba`. (`-threads 1`: frame-threading delays output by N frames; libopenh264 ignores it anyway.)
+Insert before `-i`: `-flags low_delay -probesize 32 -analyzeduration 0 -threads 1`. **Not `-fflags nobuffer`** — measured harmful, see the correction below finding 9. Keep `-fps_mode passthrough`, `-f rawvideo -pix_fmt rgba`. (`-threads 1`: frame-threading delays output by N frames; libopenh264 ignores it anyway.)
 
 **Test:** extend the existing args assertion in `embedded_scrcpy_window_gateway_test.dart` to require these flags in order.
 
@@ -288,7 +303,7 @@ adb -s SERIAL shell CLASSPATH=/data/local/tmp/scrcpy-server.jar app_process / co
 
 **Files:** create `plugins/open_dex_platform/lib/src/scrcpy/h264_decoder_process.dart`; extend `ManagedProcess` with `Stream<List<int>>`-free raw stdin writes (exists: `writeInput(String)` → add `writeBytes(List<int>)` and `flushInput()`).
 
-- Spawns `ffmpeg -hide_banner -nostdin -loglevel error -fflags nobuffer -flags low_delay -probesize 32 -analyzeduration 0 -threads 1 -f h264 -i pipe:0 -an -fps_mode passthrough -f rawvideo -pix_fmt rgba <fifo>` for a **fixed** `(w,h)`; the texture is created on that FIFO exactly as today (`textureHost.createRawRgbaTexture`).
+- Spawns `ffmpeg -hide_banner -nostdin -loglevel error -flags low_delay -probesize 32 -analyzeduration 0 -threads 1 -f h264 -i pipe:0 -an -fps_mode passthrough -f rawvideo -pix_fmt rgba <fifo>` for a **fixed** `(w,h)`; the texture is created on that FIFO exactly as today (`textureHost.createRawRgbaTexture`).
 - `feed(VideoPacket)`: write CONFIG first (always resend the latest CONFIG when starting a new decoder), then packets. Track `pendingBytes`; **backpressure policy:** if `pendingBytes > 2 MiB` (decoder stalled), drop packets until the next key frame and send `RESET_VIDEO` once via a callback — the phone is never blocked.
 - `-hwaccel vaapi -hwaccel_device /dev/dri/renderD128` is added **only** if a one-time capability probe (`ffmpeg -hide_banner -decoders | grep -q '^ V.*h264 '` **and** `vainfo … | grep -q VAProfileH264`) passed; log the choice.
 
