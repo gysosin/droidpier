@@ -206,6 +206,7 @@ class _AppShellState extends State<AppShell> {
   /// and waiting for one is how a person ends up staring at a boot screen.
   void _scheduleAutoConnectRetry() {
     if (_autoConnectDone || _autoConnectAttempts >= _autoConnectLimit) return;
+    _moveFlush?.cancel();
     _autoConnectRetry?.cancel();
     _autoConnectRetry = Timer(_autoConnectBackoff, () {
       if (mounted) setState(() {});
@@ -363,6 +364,42 @@ class _AppShellState extends State<AppShell> {
     widget.facade.focusWindow(id);
   }
 
+  /// Latest geometry not yet sent to the backend, and the timer that will
+  /// send it.
+  ///
+  /// Trailing-edge on purpose: whatever the last geometry of a gesture is, it
+  /// is always delivered, so no explicit drag-end signal is needed and a drag
+  /// can never leave the backend holding a stale position.
+  final Map<String, WindowGeometry> _pendingMoves = <String, WindowGeometry>{};
+  Timer? _moveFlush;
+
+  /// Roughly twelve updates a second. Far below pointer rate, far above what
+  /// the backend needs to keep a window where the person put it.
+  static const Duration _moveThrottle = Duration(milliseconds: 80);
+
+  void _queueMove(String id, WindowGeometry g) {
+    _pendingMoves[id] = g;
+    _moveFlush ??= Timer(_moveThrottle, _flushMoves);
+  }
+
+  void _flushMoves() {
+    _moveFlush = null;
+    if (_pendingMoves.isEmpty) return;
+    final Map<String, WindowGeometry> sending =
+        Map<String, WindowGeometry>.from(_pendingMoves);
+    _pendingMoves.clear();
+    for (final MapEntry<String, WindowGeometry> e in sending.entries) {
+      unawaited(
+        widget.facade.moveWindow(e.key, e.value).then((_) {
+          // Authority goes back to the backend only once it has the position.
+          if (mounted && _dragging == e.key && _pendingMoves.isEmpty) {
+            setState(() => _dragging = null);
+          }
+        }),
+      );
+    }
+  }
+
   /// The window currently being dragged, if any. While a drag is in flight the
   /// backend's echo of that window's geometry is ignored.
   String? _dragging;
@@ -393,6 +430,8 @@ class _AppShellState extends State<AppShell> {
       unawaited(widget.facade.raiseWindow(id));
     },
     move: (String id, WindowGeometry g) {
+      // Local first, every single event: this is what makes the frame track
+      // the pointer.
       setState(() {
         _dragging = id;
         final WorkspaceWindow? w = _workspace[id];
@@ -400,12 +439,13 @@ class _AppShellState extends State<AppShell> {
           _workspace[id] = w.copyWith(geometry: g);
         }
       });
-      unawaited(
-        widget.facade.moveWindow(id, g).then((_) {
-          // Hand authority back only once the backend has taken the position.
-          if (mounted && _dragging == id) setState(() => _dragging = null);
-        }),
-      );
+      // The backend, however, is told on a throttle. Every `moveWindow` makes
+      // the controller publish a snapshot, which rebuilds the whole shell —
+      // desk, widgets, taskbar and every BackdropFilter behind them. At
+      // pointer rate that was sixty to a hundred full-tree repaints a second
+      // on top of a live video texture, which is what the operator saw as
+      // blinking while dragging.
+      _queueMove(id, g);
     },
     setDisplayState: (String id, WindowDisplayState state) {
       setState(() {
@@ -425,6 +465,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     _clock?.cancel();
+    _moveFlush?.cancel();
     _autoConnectRetry?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
