@@ -187,9 +187,12 @@ class ScrcpyVideoStream {
           data: data,
         );
         if (packet.isConfig) _latestConfig = packet;
-        _events.add(packet);
+        // Restore every parser invariant before invoking a synchronous
+        // listener. A listener may re-enter through the input stream (for
+        // example while swapping a decoder during resize).
         _state = _stateHeader;
         _resetOffsetsIfEmpty();
+        _events.add(packet);
       }
     }
   }

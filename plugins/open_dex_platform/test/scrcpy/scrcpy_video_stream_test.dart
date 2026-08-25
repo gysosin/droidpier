@@ -115,6 +115,31 @@ void main() {
     },
   );
 
+  test('keeps packet parsing consistent during synchronous re-entry', () async {
+    final input = StreamController<List<int>>(sync: true);
+    final parser = ScrcpyVideoStream(input.stream);
+    final packets = <ScrcpyVideoPacket>[];
+    late final StreamSubscription<ScrcpyVideoEvent> subscription;
+    subscription = parser.events.listen((event) {
+      if (event is! ScrcpyVideoPacket) return;
+      packets.add(event);
+      if (packets.length == 1) {
+        input.add(_packet(flags: 222, data: [5, 6, 7, 8]));
+      }
+    });
+    addTearDown(subscription.cancel);
+
+    input.add(_streamPrefix());
+    input.add(_packet(flags: 111, data: [1, 2, 3, 4]));
+    await input.close();
+
+    expect(packets.map((packet) => packet.pts), [111, 222]);
+    expect(packets.map((packet) => packet.data), [
+      [1, 2, 3, 4],
+      [5, 6, 7, 8],
+    ]);
+  });
+
   test(
     'fails codec metadata and events when video configuration failed',
     () async {
