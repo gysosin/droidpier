@@ -7,6 +7,7 @@ import '../motion/dex_motion.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
 import '../theme/dex_glass.dart';
+import '../theme/glass.dart';
 import '../theme/dex_tokens.dart';
 import '../workspace/window_model.dart';
 
@@ -51,9 +52,15 @@ class TaskbarBar extends StatelessWidget {
     // Not a [GlassPanel]: the taskbar is flush to three edges, so it takes a
     // single top hairline rather than a rounded border, and no shadow — a
     // shadow on a flush edge reads as a seam.
+    //
+    // Blur is dropped while a window streams (GlassBlurScope): this bar spans
+    // the full width directly over the video, so its BackdropFilter re-blurs the
+    // whole stream every frame otherwise. A flatter, more opaque fill stands in.
+    final bool blur = GlassBlurScope.of(context);
     return ClipRect(
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: glass.blur, sigmaY: glass.blur),
+      child: _MaybeBlur(
+        blur: blur,
+        sigma: glass.blur,
         child: Container(
           height: 56,
           padding: const EdgeInsets.symmetric(
@@ -62,8 +69,8 @@ class TaskbarBar extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             color: isDark
-                ? Colors.black.withValues(alpha: 0.30)
-                : Colors.white.withValues(alpha: 0.62),
+                ? Colors.black.withValues(alpha: blur ? 0.30 : 0.68)
+                : Colors.white.withValues(alpha: blur ? 0.62 : 0.90),
             border: Border(
               top: BorderSide(color: glass.stroke, width: DexStroke.hairline),
             ),
@@ -501,6 +508,32 @@ class _Bell extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Wraps [child] in a backdrop blur only when [blur] is true.
+///
+/// The taskbar spans the full width over the video, so its blur is switched off
+/// while a window streams — a full-width BackdropFilter re-blurs the whole
+/// stream every frame otherwise.
+class _MaybeBlur extends StatelessWidget {
+  const _MaybeBlur({
+    required this.blur,
+    required this.sigma,
+    required this.child,
+  });
+
+  final bool blur;
+  final double sigma;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!blur) return child;
+    return BackdropFilter(
+      filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+      child: child,
     );
   }
 }

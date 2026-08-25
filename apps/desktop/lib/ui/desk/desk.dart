@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/glass.dart';
 import 'package:flutter/services.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
@@ -144,10 +145,18 @@ class _DeskState extends State<Desk> {
     // app windows over all of that, then the taskbar over the windows, then
     // the popovers the taskbar opens. Every desktop keeps its taskbar on top;
     // this one did not, because the desk was the workspace's background.
-    return Stack(
-      fit: StackFit.expand,
-      children: <Widget>[
-        const DexWallpaper(),
+    //
+    // While a window streams, blur across the whole desk is switched off. A
+    // BackdropFilter re-blurs its backdrop every frame the backdrop changes, so
+    // dozens of glass panels over a live 60 fps texture re-blur the scene
+    // continuously — which read as the desk flickering. Flat translucent glass
+    // is nearly indistinguishable at these alphas and costs nothing.
+    return GlassBlurScope(
+      enabled: !_streaming,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          const DexWallpaper(),
         Column(
           children: <Widget>[
             Expanded(
@@ -344,7 +353,8 @@ class _DeskState extends State<Desk> {
             ),
           ),
         ],
-      ],
+        ],
+      ),
     );
   }
 }

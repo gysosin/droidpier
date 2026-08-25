@@ -49,6 +49,13 @@ class GlassPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final glass = DexGlass.of(context);
     final shape = BorderRadius.circular(radius);
+    // A panel blurs only if it asks to AND the surrounding scope allows it.
+    // While a window is streaming, GlassBlurScope turns every backdrop blur on
+    // the desk off: a BackdropFilter re-samples and re-blurs its backdrop every
+    // frame the backdrop changes, and a live video texture changes it 30–60
+    // times a second. Dozens of glass panels each re-blurring the whole scene
+    // that often is what made the desk flicker continuously on Impeller.
+    final bool effectiveBlurred = blurred && GlassBlurScope.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: shape,
@@ -66,9 +73,10 @@ class GlassPanel extends StatelessWidget {
         borderRadius: shape,
         child: _backdrop(
           glass: glass,
+          effectiveBlurred: effectiveBlurred,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: _fill(glass),
+              color: _fill(glass, effectiveBlurred),
               borderRadius: shape,
               border: Border.all(color: stroke ?? glass.stroke, width: 1),
             ),
@@ -81,17 +89,21 @@ class GlassPanel extends StatelessWidget {
 
   /// Compensates for the missing blur: an unblurred panel needs more body to
   /// read as a surface rather than a tint.
-  Color _fill(DexGlass glass) {
+  Color _fill(DexGlass glass, bool effectiveBlurred) {
     final Color base = fill ?? glass.fill;
-    if (blurred) return base;
+    if (effectiveBlurred) return base;
     return Color.alphaBlend(
       base,
       base.withValues(alpha: 1),
     ).withValues(alpha: (base.a + 0.28).clamp(0.0, 1.0));
   }
 
-  Widget _backdrop({required DexGlass glass, required Widget child}) {
-    if (!blurred) return child;
+  Widget _backdrop({
+    required DexGlass glass,
+    required bool effectiveBlurred,
+    required Widget child,
+  }) {
+    if (!effectiveBlurred) return child;
     return BackdropFilter(
       filter: ui.ImageFilter.blur(
         sigmaX: blur ?? glass.blur,
@@ -100,6 +112,34 @@ class GlassPanel extends StatelessWidget {
       child: child,
     );
   }
+}
+
+/// Switches backdrop blur off for every [GlassPanel] beneath it.
+///
+/// Placed at the desk root and disabled while any window is streaming, so the
+/// whole glass surface stops re-blurring a live video texture every frame —
+/// the continuous desk flicker on Impeller. Absent (no scope) means blur is
+/// allowed, so panels outside a desk keep their frosted look.
+class GlassBlurScope extends InheritedWidget {
+  const GlassBlurScope({
+    required this.enabled,
+    required super.child,
+    super.key,
+  });
+
+  /// Whether panels below may blur their backdrop.
+  final bool enabled;
+
+  /// True when blur is permitted here — the default when no scope is present.
+  static bool of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<GlassBlurScope>()
+          ?.enabled ??
+      true;
+
+  @override
+  bool updateShouldNotify(GlassBlurScope oldWidget) =>
+      enabled != oldWidget.enabled;
 }
 
 /// The desk ground: a blue→indigo→violet gradient, a highlight thrown from the
