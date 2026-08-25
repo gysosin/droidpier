@@ -10,7 +10,6 @@ import 'facade_factory.dart';
 
 const _companionPackage = 'io.github.shrey113.openandroiddex.companion';
 const _probeComponent = '$_companionPackage/.StreamProbeActivity';
-const _probeModeAction = '$_companionPackage.SET_STREAM_PROBE_MODE';
 const _texture = OpenDexTexture();
 
 Future<void> main(List<String> arguments) async {
@@ -170,10 +169,13 @@ class _StreamBenchState extends State<_StreamBench> {
       if (surface == null || displayId == null) {
         throw StateError('The probe window has no Android display or texture.');
       }
+      final beforeProbeLaunch = await _texture.stats(surface.textureId);
+      await _launchProbeProcess(device.id, displayId, 'motion');
+      await _waitForFrameAfter(surface.textureId, beforeProbeLaunch.frames);
       openTimer.stop();
 
       final fps = await _measureFpsAndCpu(surface.textureId);
-      await _setProbeMode(device.id, 'latency');
+      await _launchProbeProcess(device.id, displayId, 'latency');
       await _waitForFrameAfter(surface.textureId, fps.finalFrameCount);
       final phaseBacklog = !await _waitForFrameQuiescence(
         surface.textureId,
@@ -185,7 +187,7 @@ class _StreamBenchState extends State<_StreamBench> {
       final input = await _measureInputThroughput(sessionId, surface);
 
       widget.probeMode.value = 'motion';
-      await _setProbeMode(device.id, 'motion');
+      await _launchProbeProcess(device.id, displayId, 'motion');
       final beforeResize = await _texture.stats(surface.textureId);
       await _waitForFrameAfter(surface.textureId, beforeResize.frames);
       final resizeTimer = Stopwatch()..start();
@@ -363,28 +365,6 @@ class _StreamBenchState extends State<_StreamBench> {
       durationsMs: durations,
       maximumPending: maximumPending,
     );
-  }
-
-  Future<void> _setProbeMode(String deviceId, String mode) async {
-    final adb = Platform.environment['ADB_PATH'] ?? 'adb';
-    final result = await Process.run(adb, [
-      '-s',
-      deviceId,
-      'shell',
-      'am',
-      'broadcast',
-      '--receiver-foreground',
-      '-a',
-      _probeModeAction,
-      '--es',
-      'mode',
-      mode,
-    ]).timeout(const Duration(seconds: 15));
-    if (result.exitCode != 0 || result.stdout.toString().contains('Error:')) {
-      throw StateError(
-        'Probe mode switch failed: ${result.stderr}${result.stdout}',
-      );
-    }
   }
 
   Future<void> _waitForAnyFrame(int textureId) async {
