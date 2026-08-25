@@ -9,6 +9,7 @@ import 'package:open_dex_core/open_dex_core.dart';
 import 'adb_client.dart';
 import 'managed_process.dart';
 import 'process_executor.dart';
+import 'scrcpy/display_orientation.dart';
 
 /// Streams a headless scrcpy recording into a Flutter Linux RGBA texture.
 class EmbeddedScrcpyWindowGateway
@@ -770,12 +771,12 @@ class EmbeddedScrcpyWindowGateway
     var size = pixelSize;
     try {
       final output = await adb.shell(device.id, const ['wm', 'size']);
-      final match = _wmSizeLine.firstMatch(output);
-      if (match != null) {
-        final width = int.parse(match.group(1)!);
-        final height = int.parse(match.group(2)!);
-        size = height >= width ? _portraitPixelSize : _landscapePixelSize;
-      }
+      size = DisplayOrientation.fromWmSize(
+        output,
+        portrait: _portraitPixelSize,
+        landscape: _landscapePixelSize,
+        fallback: pixelSize,
+      );
     } on Object {
       // Keep the default. Orientation is a nicety; a launch is not.
     }
@@ -785,8 +786,6 @@ class EmbeddedScrcpyWindowGateway
 
   final Map<String, WindowPixelSize> _naturalSizeCache =
       <String, WindowPixelSize>{};
-
-  static final _wmSizeLine = RegExp(r'(\d+)x(\d+)');
 
   Future<void> _stopProcess(ManagedProcess? process) async {
     if (process == null) return;

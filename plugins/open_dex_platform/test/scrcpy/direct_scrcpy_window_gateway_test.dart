@@ -341,6 +341,108 @@ void main() {
       greaterThan(sample.presentedFramesPerSecond!),
     );
   });
+
+  test('a portrait phone gets a portrait display request', () async {
+    final server = _FakeServerStarter();
+    final decoders = _FakeDecoderStarter();
+    final textures = _FakeTextureHost();
+    final gateway = DirectScrcpyWindowGateway(
+      serverStarter: server,
+      decoderStarter: decoders,
+      serverJarPath: '/runtime/scrcpy-server',
+      ffmpegExecutable: '/runtime/ffmpeg',
+      textureHost: textures,
+      processExecutor: const _FakeExecutor(),
+      surfaceRetireDelay: Duration.zero,
+      // A portrait-natural phone. The display must be created portrait so the
+      // launcher and portrait apps start upright rather than rotated 90°.
+      adb: _FakeAdb('Physical size: 1080x2340'),
+    );
+    addTearDown(gateway.dispose);
+    final firstFrame = Completer<void>();
+    textures.frameGates[91] = firstFrame;
+
+    final launch = gateway.launch(_device, _application, sessionId: 'ori-1');
+    await _waitUntil(() => textures.waited.contains(91));
+    firstFrame.complete();
+    await launch;
+
+    expect(server.capturedDisplaySize!.height, 1280);
+    expect(server.capturedDisplaySize!.width, 720);
+    expect(
+      server.capturedDisplaySize!.height,
+      greaterThan(server.capturedDisplaySize!.width),
+      reason: 'a portrait phone must get a portrait display',
+    );
+  });
+
+  test('a landscape-natural device gets a landscape display request', () async {
+    final server = _FakeServerStarter();
+    final decoders = _FakeDecoderStarter();
+    final textures = _FakeTextureHost();
+    final gateway = DirectScrcpyWindowGateway(
+      serverStarter: server,
+      decoderStarter: decoders,
+      serverJarPath: '/runtime/scrcpy-server',
+      ffmpegExecutable: '/runtime/ffmpeg',
+      textureHost: textures,
+      processExecutor: const _FakeExecutor(),
+      surfaceRetireDelay: Duration.zero,
+      adb: _FakeAdb('Physical size: 1920x1080'),
+    );
+    addTearDown(gateway.dispose);
+    final firstFrame = Completer<void>();
+    textures.frameGates[91] = firstFrame;
+
+    final launch = gateway.launch(_device, _application, sessionId: 'ori-2');
+    await _waitUntil(() => textures.waited.contains(91));
+    firstFrame.complete();
+    await launch;
+
+    expect(
+      server.capturedDisplaySize!.width,
+      greaterThan(server.capturedDisplaySize!.height),
+      reason: 'a landscape device must get a landscape display',
+    );
+  });
+
+  test('without adb, the display falls back to the default size', () async {
+    final server = _FakeServerStarter();
+    final decoders = _FakeDecoderStarter();
+    final textures = _FakeTextureHost();
+    final gateway = DirectScrcpyWindowGateway(
+      serverStarter: server,
+      decoderStarter: decoders,
+      serverJarPath: '/runtime/scrcpy-server',
+      ffmpegExecutable: '/runtime/ffmpeg',
+      textureHost: textures,
+      processExecutor: const _FakeExecutor(),
+      surfaceRetireDelay: Duration.zero,
+      initialPixelSize: const WindowPixelSize(width: 1280, height: 896),
+      // No adb: orientation cannot be read, so the default stands.
+    );
+    addTearDown(gateway.dispose);
+    final firstFrame = Completer<void>();
+    textures.frameGates[91] = firstFrame;
+
+    final launch = gateway.launch(_device, _application, sessionId: 'ori-3');
+    await _waitUntil(() => textures.waited.contains(91));
+    firstFrame.complete();
+    await launch;
+
+    expect(server.capturedDisplaySize!.width, 1280);
+    expect(server.capturedDisplaySize!.height, 896);
+  });
+}
+
+/// An [AdbClient] whose `shell` always returns [_output], for `wm size`.
+class _FakeAdb extends AdbClient {
+  _FakeAdb(this._output);
+
+  final String _output;
+
+  @override
+  Future<String> shell(String deviceId, List<String> command) async => _output;
 }
 
 const _device = DeviceSummary(
@@ -361,6 +463,9 @@ class _FakeServerStarter implements ScrcpyServerStarter {
   Socket? _control;
   final controlBytes = <int>[];
 
+  /// The size the gateway asked the server to create the display at.
+  WindowPixelSize? capturedDisplaySize;
+
   Future<List<int>> get firstControlMessage => _controlBytes.future;
 
   _FakeServerHandle get handle => _handle;
@@ -376,6 +481,7 @@ class _FakeServerStarter implements ScrcpyServerStarter {
     String? encoder,
     Duration displayTimeout = const Duration(seconds: 5),
   }) async {
+    capturedDisplaySize = displaySize;
     _video = await Socket.connect(InternetAddress.loopbackIPv4, hostPort);
     _control = await Socket.connect(InternetAddress.loopbackIPv4, hostPort);
     _control!.listen((bytes) {

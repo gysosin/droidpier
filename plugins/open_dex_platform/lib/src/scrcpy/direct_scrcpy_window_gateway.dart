@@ -6,6 +6,8 @@ import 'package:open_dex_api/open_dex_api.dart';
 import 'package:open_dex_core/open_dex_core.dart';
 
 import '../process_executor.dart';
+import '../adb_client.dart';
+import 'display_orientation.dart';
 import 'h264_decoder_process.dart';
 import 'scrcpy_control_channel.dart';
 import 'scrcpy_control_messages.dart';
@@ -24,6 +26,7 @@ class DirectScrcpyWindowGateway
     required this.serverJarPath,
     required this.ffmpegExecutable,
     required this.textureHost,
+    this.adb,
     this.processExecutor = const SystemProcessExecutor(),
     this.startTimeout = const Duration(seconds: 15),
     this.firstFrameTimeout = const Duration(seconds: 10),
@@ -50,6 +53,11 @@ class DirectScrcpyWindowGateway
   final String serverJarPath;
   final String ffmpegExecutable;
   final WindowTextureHost textureHost;
+
+  /// Used once per device to read the phone's natural orientation, so the
+  /// initial display is created upright rather than rotated. Optional: without
+  /// it the gateway falls back to [initialPixelSize].
+  final AdbClient? adb;
   final ProcessExecutor processExecutor;
   final Duration startTimeout;
   final Duration firstFrameTimeout;
@@ -110,7 +118,7 @@ class DirectScrcpyWindowGateway
         serverJarPath: serverJarPath,
         hostPort: listener.port,
         scid: _newScid(),
-        displaySize: initialPixelSize,
+        displaySize: await _initialSizeFor(device),
         dpi: dpi,
       );
       if (!await accepts.moveNext().timeout(startTimeout)) {
@@ -716,6 +724,49 @@ class DirectScrcpyWindowGateway
 
   String _newScid() =>
       (_random.nextInt(0x7ffffffe) + 1).toRadixString(16).padLeft(8, '0');
+
+  /// The display size to request for a new window, matched to the phone's
+  /// natural orientation so the launcher and portrait apps start upright rather
+  /// than rotated 90° inside a landscape display. Cached per device; falls back
+  /// to [initialPixelSize] when adb is absent or the query fails. The app's own
+  /// later rotations arrive as fresh session headers and are followed
+  /// automatically, so only the starting orientation is decided here.
+  Future<WindowPixelSize> _initialSizeFor(DeviceSummary device) async {
+    final WindowPixelSize? cached = _naturalSizeCache[device.id];
+    if (cached != null) return cached;
+    WindowPixelSize size = initialPixelSize;
+    final AdbClient? client = adb;
+    if (client != null) {
+      try {
+        final String output = await client.shell(device.id, const [
+          'wm',
+          'size',
+        ]);
+        size = DisplayOrientation.fromWmSize(
+          output,
+          portrait: _portraitPixelSize,
+          landscape: _landscapePixelSize,
+          fallback: initialPixelSize,
+        );
+      } on Object {
+        // Keep the fallback. Orientation is a nicety; a launch is not.
+      }
+    }
+    _naturalSizeCache[device.id] = size;
+    return size;
+  }
+
+  final Map<String, WindowPixelSize> _naturalSizeCache =
+      <String, WindowPixelSize>{};
+
+  static const WindowPixelSize _portraitPixelSize = WindowPixelSize(
+    width: 720,
+    height: 1280,
+  );
+  static const WindowPixelSize _landscapePixelSize = WindowPixelSize(
+    width: 1280,
+    height: 896,
+  );
 
   void _validate(DeviceSummary device, AndroidApplication application) {
     if (device.id.isEmpty || device.id.contains(RegExp(r'[\x00-\x20]'))) {

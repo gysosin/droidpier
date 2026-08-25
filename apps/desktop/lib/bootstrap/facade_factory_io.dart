@@ -69,6 +69,9 @@ OpenDexFacade _createFacade({
       serverJarPath: '$scrcpyDirectory/scrcpy-server',
       ffmpegExecutable: ffmpegExecutable,
       textureHost: textureHost,
+      // Lets the gateway read the phone's natural orientation once so a new
+      // window opens upright rather than rotated inside a landscape display.
+      adb: adb,
       onDisplayCreated: onDisplayCreated,
     ),
   };
