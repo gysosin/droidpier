@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:open_dex_platform/open_dex_platform.dart';
@@ -14,5 +15,22 @@ void main() {
 
     expect(output.succeeded, isTrue);
     expect(output.stdout, '654321');
+  });
+
+  test('managed process writes binary stdin without text encoding', () async {
+    if (!Platform.isLinux || !File('/usr/bin/od').existsSync()) return;
+    final process = await const SystemManagedProcessLauncher().start(
+      '/usr/bin/od',
+      const ['-An', '-t', 'u1'],
+      captureOutput: true,
+    );
+    final output = utf8.decoder.bind(process.stdout).join();
+
+    await process.writeBytes(const [0, 127, 255]);
+    await process.flushInput();
+    await process.closeInput();
+
+    expect(await process.exitCode, 0);
+    expect((await output).trim().split(RegExp(r'\s+')), ['0', '127', '255']);
   });
 }

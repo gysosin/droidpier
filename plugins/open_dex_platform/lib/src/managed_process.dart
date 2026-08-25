@@ -10,6 +10,10 @@ abstract interface class ManagedProcess {
 
   Future<void> writeInput(String data);
 
+  Future<void> writeBytes(List<int> data);
+
+  Future<void> flushInput();
+
   Future<void> closeInput();
 
   bool kill([ProcessSignal signal = ProcessSignal.sigterm]);
@@ -85,6 +89,14 @@ class SystemManagedProcess implements ManagedProcess {
     _process.stdin.write(data);
     await _process.stdin.flush();
   }
+
+  @override
+  Future<void> writeBytes(List<int> data) async {
+    _process.stdin.add(data);
+  }
+
+  @override
+  Future<void> flushInput() => _process.stdin.flush();
 
   @override
   Future<void> closeInput() => _process.stdin.close();

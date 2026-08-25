@@ -9,6 +9,7 @@ export 'src/managed_process.dart';
 export 'src/process_executor.dart';
 export 'src/scrcpy_window_gateway.dart';
 export 'src/scrcpy/scrcpy_server_launcher.dart';
+export 'src/scrcpy/h264_decoder_process.dart';
 export 'src/scrcpy/scrcpy_frames.dart';
 export 'src/scrcpy/scrcpy_control_channel.dart';
 export 'src/scrcpy/scrcpy_control_messages.dart';
