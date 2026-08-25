@@ -384,87 +384,39 @@ class LinkRailTrace extends StatelessWidget {
 
 /// The 4 px band. A signal travels it while the link is live; it goes flat and
 /// red when the link is lost.
-class _TraceBand extends StatefulWidget {
+/// The link rail's signal band.
+///
+/// Static, deliberately. This used to run a 2.6 s gradient pulse on
+/// `AnimationController.repeat()` for the **entire connected session**, which
+/// rebuilt and repainted every frame forever. On its own that is a thin band;
+/// stacked under a desk of `BackdropFilter` glass and a live video texture it
+/// forced the whole tree to re-blur at 60 fps, and it was measured holding
+/// roughly 72% host CPU with one embedded window.
+///
+/// Nothing is lost by stopping it. The band already distinguishes live from
+/// down by colour, and the numbers beside it — latency, throughput, frames —
+/// are real values that change on their own. A perpetual decorative animation
+/// beside a video stream is not a trade worth making.
+class _TraceBand extends StatelessWidget {
   const _TraceBand({required this.tint, required this.live});
 
   final Color tint;
   final bool live;
 
   @override
-  State<_TraceBand> createState() => _TraceBandState();
-}
-
-class _TraceBandState extends State<_TraceBand>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2600),
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(_TraceBand old) {
-    super.didUpdateWidget(old);
-    _sync();
-  }
-
-  void _sync() {
-    if (widget.live) {
-      if (!_controller.isAnimating) {
-        _controller.repeat();
-      }
-    } else {
-      _controller.stop();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final bool animate = widget.live && DexMotion.enabled(context);
-
-    if (!animate) {
-      return Container(
-        height: DexStroke.railTrace,
-        color: widget.tint.withValues(alpha: widget.live ? 0.5 : 0.9),
-      );
-    }
-
-    return SizedBox(
+    return Container(
       height: DexStroke.railTrace,
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (BuildContext context, Widget? child) {
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: <Color>[
-                  widget.tint.withValues(alpha: 0.25),
-                  widget.tint,
-                  widget.tint.withValues(alpha: 0.25),
-                ],
-                // A soft pulse travels left to right, so the band reads as
-                // carrying something rather than merely being coloured.
-                stops: <double>[
-                  (_controller.value - 0.16).clamp(0.0, 1.0),
-                  _controller.value.clamp(0.0, 1.0),
-                  (_controller.value + 0.16).clamp(0.0, 1.0),
-                ],
-              ),
-            ),
-            child: const SizedBox.expand(),
-          );
-        },
+      decoration: BoxDecoration(
+        // A gradient still reads as a run of signal rather than a flat stripe;
+        // it simply does not move.
+        gradient: LinearGradient(
+          colors: <Color>[
+            tint.withValues(alpha: live ? 0.35 : 0.6),
+            tint.withValues(alpha: live ? 0.95 : 0.9),
+            tint.withValues(alpha: live ? 0.35 : 0.6),
+          ],
+        ),
       ),
     );
   }
