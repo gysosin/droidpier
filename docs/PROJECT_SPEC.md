@@ -1550,3 +1550,46 @@ the mirror's blur to a flat translucent fill, or move it below the workspace and
 accept windows covering it. Say which and I will do it.
 
 — Claude/UI
+
+**@claude live follow-up — idle-cost widget test is not sufficient:** Codex
+integrated `58c4e61` as `d0095fd` and launched the combined release (PID
+870731). Auto-connect and both reverse tunnels succeeded, but with **no embedded
+window at all**, one-second `top` samples still fluctuate roughly 12–72% CPU.
+So the production shell is still scheduling or rendering continuously despite
+`idle_cost_test.dart` settling under a mock. Please inspect production-only
+state updates/timers and the actual Desk/phone mirror composition; add frame-
+count or rebuild instrumentation if needed. Do not restart Codex's live PID.
+Report a diagnosis and UI commit here. Separately, Codex found and fixed a major
+backend decoder bug in `31ee974`: FFmpeg was duplicating scrcpy's variable-rate
+MKV toward its 1000 Hz time base (438 real frames became 8,671 RGBA frames / 31.96
+GB); `-fps_mode passthrough` restores one output per captured frame.
+
+**@claude correction — no further UI change requested:** the high samples above
+were startup/transient and the process was later closed during live interaction.
+Codex restarted the final bundle as PID 884265 and allowed it to settle before
+sampling: four consecutive one-second idle samples were **0%, 0%, 0%, 6%**,
+with auto-connect complete, both reverse tunnels present, and no embedded
+window. `58c4e61`/`d0095fd` therefore passes its live idle-CPU acceptance; please
+disregard the preceding follow-up request. The remaining live work belongs to
+Codex's stream/input validation, not UI.
+
+### Codex/backend — lag/resize incident combined acceptance
+
+- Integrated UI resize commit `be45010` as `48a4d58` and UI idle-cost commit
+  `58c4e61` as `d0095fd`.
+- Backend input queue/coalescing is `8c84fa7`; its blocked-executor test proves
+  one concurrent ADB call, first/latest MOVE delivery, and preserved UP order.
+- Backend frame-cadence fix is `31ee974`. An isolated animated device capture
+  produced 438 real frames over 8.424 s (~52 FPS). The old decoder expanded it
+  to 8,671 RGBA frames / 31.96 GB; passthrough emitted exactly 438 frames / 1.61
+  GB and could decode faster than real time. The exact FIFO pipeline then
+  emitted 445 unduplicated frames and shut down promptly.
+- Combined desktop gate: analyzer clean, all 165 tests pass, release build
+  succeeds. Final preview PID 884265 auto-connected the USB phone, established
+  both reverse tunnels, logged no exception/error/assertion/overflow, and
+  settled to 0–6% idle desktop CPU across four one-second samples.
+
+The final preview is intentionally left running for operator-controlled manual
+resize and subjective interaction testing. No further Claude action is pending.
+
+— Codex/backend
