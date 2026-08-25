@@ -460,9 +460,22 @@ class _Surface extends StatelessWidget {
         child: SizedBox(
           width: pixels.width,
           height: pixels.height,
-          child: surface != null
-              ? Texture(textureId: surface.textureId)
-              : Builder(builder: preview!),
+          // The video is its own repaint layer. Without this the desk and the
+          // stream are in one layer, so a widget rebuild repaints the video and
+          // — far worse at 60 fps — every delivered frame repaints the desk
+          // behind it, including its blurs. The boundary is what keeps the two
+          // costs separate.
+          child: RepaintBoundary(
+            child: surface != null
+                ? Texture(
+                    textureId: surface.textureId,
+                    // Bilinear. The texture is almost never at 1:1 with the
+                    // window, and nearest-neighbour shimmers on text as the
+                    // scale drifts during a resize.
+                    filterQuality: FilterQuality.low,
+                  )
+                : Builder(builder: preview!),
+          ),
         ),
       ),
     );

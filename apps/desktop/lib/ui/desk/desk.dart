@@ -124,6 +124,15 @@ class _DeskState extends State<Desk> {
   /// `reconnecting` — taking focus on and off as it goes. Every one of those
   /// transitions used to fade all four widgets between full and half opacity,
   /// which reads as the desk blinking.
+  /// Whether any window is actually delivering video right now.
+  ///
+  /// Distinct from [_focused]: an unfocused window still streams, and it is the
+  /// streaming — not the focus — that makes a blur above it expensive.
+  bool get _streaming => snapshot.windows.any(
+    (WindowSessionState w) =>
+        w.status == WindowSessionStatus.streaming && w.surface != null,
+  );
+
   bool get _focused => snapshot.windows.any(
     (WindowSessionState w) =>
         w.isFocused && w.status == WindowSessionStatus.streaming,
@@ -262,6 +271,7 @@ class _DeskState extends State<Desk> {
               rise: 12,
               child: PhoneMirror(
                 width: _mirrorWidth,
+                overVideo: _streaming,
                 snapshot: snapshot,
                 now: now,
                 onClose: () => setState(() => _mirrorOpen = false),

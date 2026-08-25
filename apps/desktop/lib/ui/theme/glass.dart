@@ -20,6 +20,7 @@ class GlassPanel extends StatelessWidget {
     this.padding = EdgeInsets.zero,
     this.blur,
     this.shadow = true,
+    this.blurred = true,
     super.key,
   });
 
@@ -33,6 +34,16 @@ class GlassPanel extends StatelessWidget {
   /// Glass needs a shadow to separate from the wallpaper. Suppressed for
   /// panels that sit flush against an edge, where a shadow reads as a seam.
   final bool shadow;
+
+  /// Whether to actually blur what is behind.
+  ///
+  /// A `BackdropFilter` re-reads and re-blurs its backdrop on **every frame the
+  /// backdrop changes**. Over the wallpaper that is free — the wallpaper is
+  /// static. Over a 60 fps video texture it is a full-panel blur sixty times a
+  /// second, for decoration. Panels that can end up above a live stream pass
+  /// false and take a slightly more opaque flat fill instead, which at these
+  /// alphas is nearly indistinguishable and costs nothing.
+  final bool blurred;
 
   @override
   Widget build(BuildContext context) {
@@ -53,14 +64,11 @@ class GlassPanel extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: shape,
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(
-            sigmaX: blur ?? glass.blur,
-            sigmaY: blur ?? glass.blur,
-          ),
+        child: _backdrop(
+          glass: glass,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: fill ?? glass.fill,
+              color: _fill(glass),
               borderRadius: shape,
               border: Border.all(color: stroke ?? glass.stroke, width: 1),
             ),
@@ -68,6 +76,28 @@ class GlassPanel extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  /// Compensates for the missing blur: an unblurred panel needs more body to
+  /// read as a surface rather than a tint.
+  Color _fill(DexGlass glass) {
+    final Color base = fill ?? glass.fill;
+    if (blurred) return base;
+    return Color.alphaBlend(
+      base,
+      base.withValues(alpha: 1),
+    ).withValues(alpha: (base.a + 0.28).clamp(0.0, 1.0));
+  }
+
+  Widget _backdrop({required DexGlass glass, required Widget child}) {
+    if (!blurred) return child;
+    return BackdropFilter(
+      filter: ui.ImageFilter.blur(
+        sigmaX: blur ?? glass.blur,
+        sigmaY: blur ?? glass.blur,
+      ),
+      child: child,
     );
   }
 }

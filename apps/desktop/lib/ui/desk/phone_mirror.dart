@@ -28,6 +28,7 @@ class PhoneMirror extends StatelessWidget {
     required this.onClose,
     required this.onLaunch,
     this.width = 208,
+    this.overVideo = false,
     super.key,
   });
 
@@ -36,6 +37,14 @@ class PhoneMirror extends StatelessWidget {
   final VoidCallback onClose;
   final ValueChanged<AndroidApplication> onLaunch;
   final double width;
+
+  /// True while an app window is streaming beneath this one.
+  ///
+  /// The mirror is layered above the workspace, so its `BackdropFilter` samples
+  /// whatever is behind it — and when that is a 60 fps video texture, the blur
+  /// runs on every decoded frame. It drops to a flat fill in that case; over a
+  /// static wallpaper it keeps the blur, which is free.
+  final bool overVideo;
 
   /// How tall the mirror renders at [width]. The desk reserves exactly this
   /// much so the widget column can never be covered by it — the two used to
@@ -57,6 +66,7 @@ class PhoneMirror extends StatelessWidget {
           radius: 30,
           fill: glass.substrate,
           stroke: glass.strokeStrong,
+          blurred: !overVideo,
           padding: const EdgeInsets.all(7),
           child: AspectRatio(
             aspectRatio: 9 / 18.5,
@@ -82,6 +92,7 @@ class PhoneMirror extends StatelessWidget {
                           snapshot: snapshot,
                           now: now,
                           onLaunch: onLaunch,
+                          overVideo: overVideo,
                         ),
                       ),
                       const _GesturePill(),
@@ -231,11 +242,13 @@ class _Screen extends StatelessWidget {
     required this.snapshot,
     required this.now,
     required this.onLaunch,
+    required this.overVideo,
   });
 
   final OpenDexSnapshot snapshot;
   final DateTime now;
   final ValueChanged<AndroidApplication> onLaunch;
+  final bool overVideo;
 
   @override
   Widget build(BuildContext context) {
@@ -289,7 +302,7 @@ class _Screen extends StatelessWidget {
                   ),
           ),
           if (apps.isNotEmpty) ...<Widget>[
-            _Dock(apps: apps, onLaunch: onLaunch),
+            _Dock(apps: apps, onLaunch: onLaunch, overVideo: overVideo),
             const SizedBox(height: DexSpace.sm),
           ],
         ],
@@ -301,10 +314,15 @@ class _Screen extends StatelessWidget {
 /// The phone's dock. The reference keeps four apps pinned across the bottom,
 /// which is also what stops the lower half of the screen reading as empty.
 class _Dock extends StatelessWidget {
-  const _Dock({required this.apps, required this.onLaunch});
+  const _Dock({
+    required this.apps,
+    required this.onLaunch,
+    required this.overVideo,
+  });
 
   final List<AndroidApplication> apps;
   final ValueChanged<AndroidApplication> onLaunch;
+  final bool overVideo;
 
   @override
   Widget build(BuildContext context) {
@@ -315,6 +333,8 @@ class _Dock extends StatelessWidget {
       radius: DexRadius.dialog,
       fill: glass.fillStrong,
       shadow: false,
+      // Inside the mirror, so it inherits the same reasoning.
+      blurred: !overVideo,
       padding: const EdgeInsets.symmetric(
         horizontal: DexSpace.sm,
         vertical: DexSpace.sm,
