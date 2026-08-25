@@ -100,6 +100,57 @@ void main() {
         ]),
       );
 
+      executor.blockInput = true;
+      final queuedInput = [
+        gateway.sendPointer(
+          session.id,
+          const WindowPointerSample(
+            phase: WindowPointerPhase.move,
+            x: 10,
+            y: 10,
+            pointerId: 1,
+          ),
+        ),
+        gateway.sendPointer(
+          session.id,
+          const WindowPointerSample(
+            phase: WindowPointerPhase.move,
+            x: 20,
+            y: 20,
+            pointerId: 1,
+          ),
+        ),
+        gateway.sendPointer(
+          session.id,
+          const WindowPointerSample(
+            phase: WindowPointerPhase.move,
+            x: 30,
+            y: 30,
+            pointerId: 1,
+          ),
+        ),
+        gateway.sendPointer(
+          session.id,
+          const WindowPointerSample(
+            phase: WindowPointerPhase.up,
+            x: 30,
+            y: 30,
+            pointerId: 1,
+          ),
+        ),
+      ];
+      await Future<void>.delayed(Duration.zero);
+      expect(executor.inputCalls, hasLength(2));
+      expect(executor.maximumConcurrentInputCalls, 1);
+      executor.releaseInput();
+      await Future.wait(queuedInput);
+      expect(executor.maximumConcurrentInputCalls, 1);
+      expect(executor.inputCalls.skip(1).map((call) => call.arguments), [
+        containsAllInOrder(['motionevent', 'MOVE', '10', '10']),
+        containsAllInOrder(['motionevent', 'MOVE', '30', '30']),
+        containsAllInOrder(['motionevent', 'UP', '30', '30']),
+      ]);
+
       await gateway.close(session.id);
       expect(textures.closed, [77]);
       expect(
@@ -139,6 +190,13 @@ class ProcessCall {
 
 class FakeExecutor implements ProcessExecutor {
   final calls = <ProcessCall>[];
+  final inputCalls = <ProcessCall>[];
+  var blockInput = false;
+  var concurrentInputCalls = 0;
+  var maximumConcurrentInputCalls = 0;
+  Completer<void>? _inputGate;
+
+  void releaseInput() => _inputGate?.complete();
 
   @override
   Future<ProcessOutput> run(
@@ -147,7 +205,20 @@ class FakeExecutor implements ProcessExecutor {
     Duration timeout = const Duration(seconds: 15),
     String? input,
   }) async {
-    calls.add(ProcessCall(executable, arguments));
+    final call = ProcessCall(executable, arguments);
+    calls.add(call);
+    if (arguments.contains('motionevent')) {
+      inputCalls.add(call);
+      concurrentInputCalls += 1;
+      if (concurrentInputCalls > maximumConcurrentInputCalls) {
+        maximumConcurrentInputCalls = concurrentInputCalls;
+      }
+      if (blockInput) {
+        _inputGate ??= Completer<void>();
+        await _inputGate!.future;
+      }
+      concurrentInputCalls -= 1;
+    }
     return const ProcessOutput(exitCode: 0, stdout: '', stderr: '');
   }
 }
