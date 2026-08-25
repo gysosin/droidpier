@@ -183,25 +183,8 @@ class _TitleBar extends StatelessWidget {
                 ),
               ),
             ),
-            if (window.framesPerSecond != null) ...<Widget>[
-              // The number is kept, because it is the only window into whether
-              // the stream is healthy. What it needed was context: Android
-              // emits a frame when the screen *changes*, and the decoder
-              // passes through exactly those frames — so a still or loading
-              // screen legitimately reads single digits. Shown bare, that made
-              // a working stream look broken, and the operator reasonably read
-              // "9 fps" as a fault.
-              Tooltip(
-                message:
-                    'Frames the phone sent in the last second.\n'
-                    'A still screen sends few; this counts changes, not speed.',
-                child: Text(
-                  '${window.framesPerSecond!.round()}/s',
-                  style: DexTheme.data(c, size: 10),
-                ),
-              ),
-              const SizedBox(width: DexSpace.sm),
-            ],
+            if (window.session.status == WindowSessionStatus.streaming)
+              _LiveBadge(rate: window.framesPerSecond),
           ],
         ),
       ),
@@ -511,4 +494,63 @@ WindowInput _inputFor(WorkspaceWindow window, WorkspaceIntents intents) {
       if (sample != null) send(window.id, sample);
     },
   );
+}
+
+/// Says the stream is live, without putting a number in the title bar.
+///
+/// The title used to carry the screen-update rate. Relabelling it and adding a
+/// tooltip was not enough — a bare "9/s" beside an app name still reads as a
+/// performance grade, and the operator reported a fault twice on the strength
+/// of it. Codex then measured scrcpy alone, with no FFmpeg, FIFO, texture or
+/// Flutter in the path, producing 7.1 frames a second on the same static
+/// YouTube screen: the number was honest and the presentation was not.
+///
+/// So the title says whether the stream is alive, which is the question a
+/// glance is asking. The rate stays available on hover for diagnosis, and in
+/// the link rail, where a number is expected to be a number.
+///
+/// Zero deliberately still reads as live. Android emits frames on change, so a
+/// paused video and a dead pipeline are indistinguishable from this side — only
+/// the backend knows a pipeline was retired, and it reports that as a failed
+/// window instead.
+class _LiveBadge extends StatelessWidget {
+  const _LiveBadge({required this.rate});
+
+  /// Screen updates per second, when the backend reports them.
+  final double? rate;
+
+  @override
+  Widget build(BuildContext context) {
+    final DexColors c = Theme.of(context).extension<DexColors>()!;
+    final String detail = rate == null
+        ? 'Streaming from the phone.'
+        : 'Streaming from the phone.\n'
+              'Screen updates: ${rate!.round()} per second — a still screen '
+              'sends few, so this counts changes, not speed.';
+
+    return Semantics(
+      label: 'Live',
+      child: Tooltip(
+        message: detail,
+        child: Padding(
+          padding: const EdgeInsets.only(right: DexSpace.sm),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Container(
+                width: 5,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: c.trace,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: DexSpace.xs),
+              Text('Live', style: DexTheme.data(c, size: 10)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
