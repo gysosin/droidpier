@@ -7,6 +7,7 @@ import 'package:open_dex_protocol/open_dex_protocol.dart';
 
 import 'linux_texture_host.dart';
 import 'runtime_resources.dart';
+import 'window_backend_selection.dart';
 
 OpenDexFacade createFacade() => _createFacade();
 
@@ -49,6 +50,28 @@ OpenDexFacade _createFacade({
   final clipboard = AgentClipboardBootComponent(agent: agent);
   final commands = AgentCommandGateway(agent);
   final applicationCatalog = ApplicationCatalogBootComponent(agent: agent);
+  const textureHost = LinuxTextureHost();
+  final ffmpegExecutable = _ffmpegExecutable();
+  final WindowGateway windowGateway = switch (resolveWindowBackend(
+    Platform.environment,
+  )) {
+    WindowBackendSelection.legacy => EmbeddedScrcpyWindowGateway(
+      executable: '$scrcpyDirectory/${_runtimeExecutableName('scrcpy')}',
+      serverPath: '$scrcpyDirectory/scrcpy-server',
+      ffmpegExecutable: ffmpegExecutable,
+      adb: adb,
+      textureHost: textureHost,
+      onDisplayCreated: onDisplayCreated,
+    ),
+    WindowBackendSelection.direct => DirectScrcpyWindowGateway(
+      serverStarter: ScrcpyServerLauncher(adb: adb),
+      decoderStarter: const SystemH264DecoderStarter(),
+      serverJarPath: '$scrcpyDirectory/scrcpy-server',
+      ffmpegExecutable: ffmpegExecutable,
+      textureHost: textureHost,
+      onDisplayCreated: onDisplayCreated,
+    ),
+  };
   return OpenDexController(
     deviceGateway: AdbDeviceGateway(adb),
     components: [
@@ -63,14 +86,7 @@ OpenDexFacade _createFacade({
         ),
       clipboard,
     ],
-    windowGateway: EmbeddedScrcpyWindowGateway(
-      executable: '$scrcpyDirectory/${_runtimeExecutableName('scrcpy')}',
-      serverPath: '$scrcpyDirectory/scrcpy-server',
-      ffmpegExecutable: _ffmpegExecutable(),
-      adb: adb,
-      textureHost: const LinuxTextureHost(),
-      onDisplayCreated: onDisplayCreated,
-    ),
+    windowGateway: windowGateway,
     deviceCommandGateway: commands,
     permissionGateway: commands,
     notificationGateway: companion,

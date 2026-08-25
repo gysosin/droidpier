@@ -32,6 +32,7 @@ class DirectScrcpyWindowGateway
     this.initialPixelSize = const WindowPixelSize(width: 1280, height: 896),
     this.dpi = 240,
     this.onClipboard,
+    this.onDisplayCreated,
   }) {
     if (startTimeout <= Duration.zero || firstFrameTimeout <= Duration.zero) {
       throw ArgumentError('Direct stream timeouts must be greater than zero.');
@@ -57,6 +58,8 @@ class DirectScrcpyWindowGateway
   final WindowPixelSize initialPixelSize;
   final int dpi;
   final void Function(String text)? onClipboard;
+  final Future<void> Function(DeviceSummary device, int displayId)?
+  onDisplayCreated;
 
   final StreamController<WindowBackendExit> _exits =
       StreamController<WindowBackendExit>.broadcast(sync: true);
@@ -141,6 +144,8 @@ class DirectScrcpyWindowGateway
       }
       final meta = await _nextSessionMeta(events).timeout(startTimeout);
       await control.startApp(application.packageName);
+      final displayId = await server.displayId.timeout(startTimeout);
+      await onDisplayCreated?.call(device, displayId);
       final configured = await _nextConfiguredSession(
         events,
         meta,
@@ -172,7 +177,6 @@ class DirectScrcpyWindowGateway
         surface.textureId,
         timeout: firstFrameTimeout,
       );
-      final displayId = await server.displayId.timeout(startTimeout);
       final directSession = _DirectSession(
         id: resolvedId,
         application: application,
