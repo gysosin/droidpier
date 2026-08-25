@@ -122,12 +122,17 @@ void main() {
       final Finder video = find.byType(Texture);
       expect(video, findsOneWidget);
 
-      // Without this boundary the desk and the stream share a layer: a widget
-      // rebuild repaints the video, and every delivered frame repaints the
-      // desk — including its blurs — sixty times a second.
+      // The stream must be its own composited layer, or every delivered frame
+      // rasterises the desk behind it. Flutter already guarantees this —
+      // `TextureBox.isRepaintBoundary` is true — so this asserts the property
+      // rather than the presence of a wrapper. An earlier version of this test
+      // asserted a `RepaintBoundary` ancestor, which passed on wrappers higher
+      // up the tree and would have kept passing if the texture stopped being a
+      // boundary at all.
       expect(
-        find.ancestor(of: video, matching: find.byType(RepaintBoundary)),
-        findsWidgets,
+        tester.renderObject(video).isRepaintBoundary,
+        isTrue,
+        reason: 'a new frame must not rasterise anything but itself',
       );
 
       expect(
