@@ -7,6 +7,7 @@ import 'package:open_dex_api/open_dex_api.dart';
 import '../apps/app_drawer.dart';
 import '../boot/boot_screen.dart';
 import '../desk/desk.dart';
+import '../diagnostics/stream_diagnostics.dart';
 import '../theme/dex_colors.dart';
 import '../devices/device_selection_dialog.dart';
 import '../permissions/permission_panel.dart';
@@ -216,6 +217,11 @@ class _AppShellState extends State<AppShell> {
   /// The time the desk should display.
   DateTime get _now => widget.now ?? _tick;
 
+  static String _clockLabel(DateTime at) {
+    final int h = at.hour % 12 == 0 ? 12 : at.hour % 12;
+    return '$h:${at.minute.toString().padLeft(2, '0')}';
+  }
+
   /// Reconciles the local workspace with the sessions the backend reports.
   ///
   /// The backend owns window state now: `moveWindow`, `raiseWindow` and
@@ -274,6 +280,20 @@ class _AppShellState extends State<AppShell> {
           framesPerSecond: session.framesPerSecond,
         );
       }
+    }
+    for (final MapEntry<String, WorkspaceWindow> entry in _workspace.entries) {
+      if (_s.windows.any((WindowSessionState w) => w.id == entry.key)) continue;
+      final WorkspaceWindow gone = entry.value;
+      final String reason =
+          gone.session.error?.message ??
+          (gone.session.status == WindowSessionStatus.failed
+              ? 'stopped unexpectedly'
+              : 'closed');
+      _recentExits.insert(
+        0,
+        '${_clockLabel(_now)}  ${gone.session.application.label} — $reason',
+      );
+      if (_recentExits.length > _recentExitsKept) _recentExits.removeLast();
     }
     _workspace.removeWhere(
       (String id, _) => !_s.windows.any((WindowSessionState w) => w.id == id),
@@ -404,6 +424,16 @@ class _AppShellState extends State<AppShell> {
   /// backend's echo of that window's geometry is ignored.
   String? _dragging;
 
+  bool _diagnosticsOpen = false;
+
+  /// One line per window that has gone away, most recent first.
+  ///
+  /// A closed or failed window leaves the snapshot entirely, so by the time
+  /// someone asks "where did it go?" there is nothing left to inspect. This is
+  /// the only place that answer survives.
+  final List<String> _recentExits = <String>[];
+  static const int _recentExitsKept = 8;
+
   /// Alt+Tab switcher state. Open only while Alt is held.
   bool _switcherOpen = false;
   int _switcherIndex = 0;
@@ -492,6 +522,12 @@ class _AppShellState extends State<AppShell> {
       return _forwardKeyToWindow(event);
     }
     final bool control = HardwareKeyboard.instance.isControlPressed;
+    if (control &&
+        HardwareKeyboard.instance.isShiftPressed &&
+        event.logicalKey == LogicalKeyboardKey.keyD) {
+      setState(() => _diagnosticsOpen = !_diagnosticsOpen);
+      return true;
+    }
     if (control && event.logicalKey == LogicalKeyboardKey.space) {
       _toggleDrawer();
       return true;
@@ -502,6 +538,10 @@ class _AppShellState extends State<AppShell> {
       return true;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
+      if (_diagnosticsOpen) {
+        setState(() => _diagnosticsOpen = false);
+        return true;
+      }
       if (_switcherOpen) {
         // Cancels the switch rather than committing it, which is the whole
         // reason a person reaches for Escape mid-Alt+Tab.
@@ -632,6 +672,12 @@ class _AppShellState extends State<AppShell> {
         // Above the dialogs: Alt+Tab is held down, so it is the most immediate
         // thing on screen for as long as it is up.
         if (_switcherOpen) _switcher(),
+        if (_diagnosticsOpen)
+          StreamDiagnostics(
+            snapshot: _s,
+            recentExits: _recentExits,
+            onClose: () => setState(() => _diagnosticsOpen = false),
+          ),
       ],
     );
   }
