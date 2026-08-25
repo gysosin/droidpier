@@ -8,6 +8,7 @@ import 'package:open_dex_texture/open_dex_texture.dart';
 
 import 'facade_factory.dart';
 import 'probe_display_report.dart';
+import 'stream_bench_gate.dart';
 import 'window_backend_selection.dart';
 
 const _companionPackage = 'io.github.shrey113.openandroiddex.companion';
@@ -272,6 +273,8 @@ class _StreamBenchState extends State<_StreamBench> {
         'backend': backend,
         'probe_display_id': probeDisplay.displayId,
         'probe_refresh_hz': _round1(probeDisplay.refreshHz),
+        'produced_fps': _round1(fps.mean),
+        'produced_frames': fps.producedFrames,
         'fps_mean': _round1(fps.mean),
         'fps_min': _round1(fps.minimum),
         'presented_fps': _round1(fps.presentedMean),
@@ -293,7 +296,25 @@ class _StreamBenchState extends State<_StreamBench> {
         'phase_backlog': phaseBacklog ? 1 : 0,
         'leaks': leaks,
       };
-      resultCode = _passesGate(output) ? 0 : 1;
+      final gateFailures = widget.configuration.gate
+          ? streamBenchGateFailures(
+              output,
+              StreamBenchGateThresholds(
+                minimumFps: widget.configuration.minimumFps,
+                maximumLatencyMs: widget.configuration.maximumLatencyMs,
+                maximumOpenMs: widget.configuration.maximumOpenMs,
+                maximumResizeMs: widget.configuration.maximumResizeMs,
+                maximumCpuPercent: widget.configuration.maximumCpuPercent,
+                requiredBackend:
+                    widget.configuration.stage == '2' ||
+                        widget.configuration.stage == 'final'
+                    ? 'direct'
+                    : null,
+              ),
+            )
+          : const <String>[];
+      output['gate_failures'] = gateFailures;
+      resultCode = gateFailures.isEmpty ? 0 : 1;
     } on Object catch (error, stackTrace) {
       await _bestEffortDispose();
       output = <String, Object?>{
@@ -355,6 +376,7 @@ class _StreamBenchState extends State<_StreamBench> {
           (finalStats.presentedFrames - initial.presentedFrames) / seconds,
       presentedMinimum: presentedMinimum,
       dropped: finalStats.droppedFrames - initial.droppedFrames,
+      producedFrames: finalStats.frames - initial.frames,
       cpuPercent: (cpuAfter - cpuBefore) / clockTicks / seconds * 100,
       finalFrameCount: finalStats.frames,
     );
@@ -538,24 +560,6 @@ class _StreamBenchState extends State<_StreamBench> {
     }
   }
 
-  bool _passesGate(Map<String, Object?> output) {
-    if (!widget.configuration.gate) return true;
-    final config = widget.configuration;
-    final latency = output['latency_ms_median'] as num?;
-    return (output['presented_fps']! as num) >= config.minimumFps &&
-        (output['dropped']! as num) <= 0 &&
-        latency != null &&
-        output['latency_status'] == 'ok' &&
-        latency <= config.maximumLatencyMs &&
-        (output['open_ms']! as num) <= config.maximumOpenMs &&
-        (output['resize_ms']! as num) <= config.maximumResizeMs &&
-        (output['cpu_pct']! as num) <= config.maximumCpuPercent &&
-        (output['input_p95_ms']! as num) <= 50 &&
-        (output['input_queue_max']! as num) <= 4 &&
-        (output['phase_backlog']! as num) == 0 &&
-        (output['leaks']! as num) == 0;
-  }
-
   Future<int> _countLeaks(
     Set<String> initialDirectories,
     String deviceId,
@@ -641,6 +645,7 @@ class _FpsMeasurement {
     required this.presentedMean,
     required this.presentedMinimum,
     required this.dropped,
+    required this.producedFrames,
     required this.cpuPercent,
     required this.finalFrameCount,
   });
@@ -650,6 +655,7 @@ class _FpsMeasurement {
   final double presentedMean;
   final double presentedMinimum;
   final int dropped;
+  final int producedFrames;
   final double cpuPercent;
   final int finalFrameCount;
 }
