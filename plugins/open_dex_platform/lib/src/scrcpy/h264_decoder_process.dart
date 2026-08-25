@@ -171,6 +171,12 @@ class H264DecoderProcess implements H264Decoder {
     final process = await processLauncher.start(ffmpegPath, [
       '-hide_banner',
       '-nostdin',
+      // Overwrite the output target without prompting. The FIFO is created with
+      // mkfifo before ffmpeg starts, so without this ffmpeg sees the path
+      // already exists and exits with "File ... already exists" before decoding
+      // a single frame. The legacy pipeline always passed -y; the direct
+      // decoder did not, which is why it never rendered.
+      '-y',
       '-loglevel',
       'error',
       '-flags',

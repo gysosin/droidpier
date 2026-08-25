@@ -21,6 +21,7 @@ void main() {
     expect(launcher.arguments, const [
       '-hide_banner',
       '-nostdin',
+      '-y',
       '-loglevel',
       'error',
       '-flags',

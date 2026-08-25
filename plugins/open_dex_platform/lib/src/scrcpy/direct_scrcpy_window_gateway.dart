@@ -157,26 +157,48 @@ class DirectScrcpyWindowGateway
         control,
       );
 
-      ScrcpyVideoPacket? firstKey;
-      while (await events.moveNext().timeout(startTimeout)) {
+      // Feed the decoder continuously while waiting for its first frame.
+      //
+      // A software H.264 decoder does not emit frame N until frame N+1 arrives
+      // — ordinary decode latency. The old code fed up to the first key frame,
+      // then stopped and waited: the key frame sat undecoded, the wait timed
+      // out, and ffmpeg printed nothing because it was simply blocked reading
+      // more input. The legacy pipeline never saw this because it read a
+      // continuous MKV stream; the direct feed has to keep the packets coming
+      // or it starves the very frame it is waiting for.
+      final Future<void> firstFrame = textureHost.waitForFirstFrame(
+        surface.textureId,
+        timeout: firstFrameTimeout,
+      );
+      var firstFrameSettled = false;
+      unawaited(firstFrame.whenComplete(() => firstFrameSettled = true));
+      var sawKeyFrame = false;
+      while (!firstFrameSettled) {
+        final bool hasEvent;
+        try {
+          hasEvent = await events.moveNext().timeout(startTimeout);
+        } on TimeoutException {
+          // No more packets arriving. Let the first-frame wait be the arbiter
+          // of success or failure rather than failing on the input gap.
+          break;
+        }
+        if (!hasEvent) break;
         final event = events.current;
         if (event is ScrcpyVideoPacket) {
           surface.decoder.feed(event);
-          if (event.isKeyFrame) {
-            firstKey = event;
-            break;
-          }
+          sawKeyFrame = sawKeyFrame || event.isKeyFrame;
         }
       }
-      if (firstKey == null) {
+      // Propagates the first-frame timeout as the launch failure when it fired.
+      // The decoder has now been fed continuously, so a failure here is a real
+      // decode failure and its stderr tail is attached below — not a starvation
+      // artifact of our own making.
+      await firstFrame;
+      if (!sawKeyFrame) {
         throw const ScrcpyVideoStreamException(
           'The scrcpy video stream ended before its first key frame.',
         );
       }
-      await textureHost.waitForFirstFrame(
-        surface.textureId,
-        timeout: firstFrameTimeout,
-      );
       final directSession = _DirectSession(
         id: resolvedId,
         application: application,
