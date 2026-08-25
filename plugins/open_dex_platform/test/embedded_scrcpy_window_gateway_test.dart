@@ -349,6 +349,63 @@ RootTask id=51 bounds=[0,0][720,1280] displayId=29 userId=0
       everyElement(predicate<FakeProcess>((process) => process.killed)),
     );
   });
+
+  test(
+    'force-kills native processes that ignore graceful retirement',
+    () async {
+      final runtime = await Directory.systemTemp.createTemp(
+        'open-dex-embedded-force-stop-test-',
+      );
+      addTearDown(() async => runtime.delete(recursive: true));
+      final scrcpy = File('${runtime.path}/scrcpy')..createSync();
+      final server = File('${runtime.path}/scrcpy-server')..createSync();
+      final ffmpeg = File('${runtime.path}/ffmpeg')..createSync();
+      final executor = FakeExecutor()
+        ..stackOutput = '''
+RootTask id=61 bounds=[0,0][1280,896] displayId=28 userId=0
+  taskId=61: com.example.stubborn/com.example.stubborn.MainActivity
+''';
+      final launcher = FakeLauncher()..ignoreTerminate = true;
+      final gateway = EmbeddedScrcpyWindowGateway(
+        executable: scrcpy.path,
+        serverPath: server.path,
+        ffmpegExecutable: ffmpeg.path,
+        adb: AdbClient(executable: 'adb', executor: executor),
+        textureHost: FakeTextureHost(),
+        processExecutor: executor,
+        processLauncher: launcher,
+        processStopTimeout: const Duration(milliseconds: 1),
+        taskMonitorInterval: const Duration(days: 1),
+      );
+      addTearDown(gateway.dispose);
+
+      final session = await gateway.launch(
+        const DeviceSummary(
+          id: 'device-1',
+          name: 'Phone',
+          connectionKind: DeviceConnectionKind.usb,
+          status: DeviceStatus.authorized,
+        ),
+        const AndroidApplication(
+          packageName: 'com.example.stubborn',
+          label: 'Stubborn',
+        ),
+      );
+      await gateway.close(session.id);
+
+      expect(
+        launcher.processes,
+        everyElement(
+          predicate<FakeProcess>(
+            (process) =>
+                process.killSignals.contains(ProcessSignal.sigterm) &&
+                process.killSignals.contains(ProcessSignal.sigkill) &&
+                process.killed,
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class FakeTextureHost implements WindowTextureHost {
@@ -435,6 +492,7 @@ class ProcessStart {
 class FakeLauncher implements ManagedProcessLauncher {
   final starts = <ProcessStart>[];
   final processes = <FakeProcess>[];
+  bool ignoreTerminate = false;
 
   @override
   Future<ManagedProcess> start(
@@ -446,7 +504,7 @@ class FakeLauncher implements ManagedProcessLauncher {
     bool lineBufferedOutput = false,
   }) async {
     starts.add(ProcessStart(executable, arguments));
-    final process = FakeProcess();
+    final process = FakeProcess(ignoreTerminate: ignoreTerminate);
     processes.add(process);
     if (starts.length.isOdd) {
       scheduleMicrotask(
@@ -467,9 +525,13 @@ class FakeLauncher implements ManagedProcessLauncher {
 }
 
 class FakeProcess implements ManagedProcess {
+  FakeProcess({this.ignoreTerminate = false});
+
   final stdoutController = StreamController<List<int>>();
   final stderrController = StreamController<List<int>>();
   final exit = Completer<int>();
+  final bool ignoreTerminate;
+  final killSignals = <ProcessSignal>[];
   bool killed = false;
 
   @override
@@ -482,7 +544,9 @@ class FakeProcess implements ManagedProcess {
   Stream<List<int>> get stderr => stderrController.stream;
 
   @override
-  bool kill() {
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
+    killSignals.add(signal);
+    if (ignoreTerminate && signal == ProcessSignal.sigterm) return true;
     killed = true;
     if (!exit.isCompleted) exit.complete(0);
     unawaited(stdoutController.close());

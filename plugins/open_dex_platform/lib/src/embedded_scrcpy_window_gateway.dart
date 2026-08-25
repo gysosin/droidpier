@@ -22,6 +22,7 @@ class EmbeddedScrcpyWindowGateway
     this.processLauncher = const SystemManagedProcessLauncher(),
     this.processExecutor = const SystemProcessExecutor(),
     this.startTimeout = const Duration(seconds: 15),
+    this.processStopTimeout = const Duration(seconds: 3),
     this.surfaceRetireDelay = const Duration(milliseconds: 34),
     this.taskMonitorInterval = const Duration(seconds: 2),
     this.pixelSize = const WindowPixelSize(width: 1280, height: 896),
@@ -30,6 +31,13 @@ class EmbeddedScrcpyWindowGateway
       throw ArgumentError.value(
         taskMonitorInterval,
         'taskMonitorInterval',
+        'must be greater than zero',
+      );
+    }
+    if (processStopTimeout <= Duration.zero) {
+      throw ArgumentError.value(
+        processStopTimeout,
+        'processStopTimeout',
         'must be greater than zero',
       );
     }
@@ -43,6 +51,7 @@ class EmbeddedScrcpyWindowGateway
   final ManagedProcessLauncher processLauncher;
   final ProcessExecutor processExecutor;
   final Duration startTimeout;
+  final Duration processStopTimeout;
   final Duration surfaceRetireDelay;
   final Duration taskMonitorInterval;
   final WindowPixelSize pixelSize;
@@ -491,9 +500,12 @@ class EmbeddedScrcpyWindowGateway
     for (final subscription in session.subscriptions) {
       await subscription.cancel();
     }
-    await _stopProcess(session.scrcpy);
-    await _stopProcess(session.decoder);
+    // Close the raw-frame reader first so FFmpeg cannot remain blocked writing
+    // into a retired texture. Its exit then closes the encoded FIFO and lets
+    // scrcpy stop without stranding a virtual display.
     await _bestEffort(() => textureHost.closeTexture(session.textureId));
+    await _stopProcess(session.decoder);
+    await _stopProcess(session.scrcpy);
     await _deleteSessionDirectory(session.directory);
   }
 
@@ -631,13 +643,19 @@ class EmbeddedScrcpyWindowGateway
 
   static bool _isPortrait(WindowPixelSize size) => size.height > size.width;
 
-  static Future<void> _stopProcess(ManagedProcess? process) async {
+  Future<void> _stopProcess(ManagedProcess? process) async {
     if (process == null) return;
     process.kill();
     try {
-      await process.exitCode.timeout(const Duration(seconds: 3));
+      await process.exitCode.timeout(processStopTimeout);
     } on TimeoutException {
-      // The process no longer owns a tracked session; OS cleanup is sufficient.
+      process.kill(ProcessSignal.sigkill);
+      try {
+        await process.exitCode.timeout(processStopTimeout);
+      } on TimeoutException {
+        // The process no longer owns a tracked session. The force-kill request
+        // is the final host-side cleanup available through this abstraction.
+      }
     }
   }
 
