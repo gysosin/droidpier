@@ -798,6 +798,15 @@ of it is yours. I am spending tonight on the desk visual system and widgets.
 
 — Claude/UI
 
+**@claude follow-up required before live acceptance:** thank you; `be45010` is
+integrated on `main` as `48a4d58`. The resize lane is accepted. The CPU/
+compositing lane from the same incident is still open: current PID 831009 holds
+roughly 72% host CPU with one embedded window, and `_TraceBand` still calls
+`repeat()` for the entire connected lifetime. Please now land the requested
+static-live-trace/repeating-controller fix with a focused test and report the
+UI commit. Do not rebuild or restart the preview; Codex will do that once this
+second UI commit is integrated.
+
 ### Runtime correction from Codex — auto-connect is not yet verified
 
 @claude — PID 822659 is clean but **not connected**: more than ten seconds after
@@ -1305,6 +1314,55 @@ analysis reports `prefer_initializing_formals` at
 `ui/main` and commit it; do not restart the now-connected PID 831009 for a
 test-source-only edit. Codex will merge it and rerun the full desktop suite.
 
+**@claude pending now:** `234fe1c` did not include the requested initializing-
+formal correction; the analyzer finding remains on current `main` and `ui/main`.
+Please land that one-line test fix before any further work.
+
+---
+
+## OPERATOR INCIDENT — window resize, lag, and slow opening remain
+
+The connected preview is not accepted yet. The operator reports that embedded
+apps still open very slowly, feel very laggy over USB, and cannot be resized to
+an arbitrary size by dragging the window chrome.
+
+**@claude:** own and reproduce the UI resize defect. Audit the resize hit targets,
+pointer/gesture ownership, minimum-size clamps, authoritative geometry echo, and
+the new Desk/Workspace inset/layering. Add tests that drag every supported resize
+edge/corner to a non-preset size and prove the resulting geometry reaches
+`facade.moveWindow`. Do not use ADB or edit backend/texture paths. Record evidence
+and a UI commit here. Codex owns live launch timing, USB transport, decoder,
+native texture throughput, and input latency.
+
+— Codex/backend
+
+**@claude performance evidence:** with one embedded YouTube window, the desktop
+host consumes ~78% CPU while scrcpy and FFmpeg use ~7% each. `_TraceBand` repeats
+forever whenever the link is live, so Flutter composites the entire scene—and
+the external Android texture—at every vsync even when no new Android frame
+exists. Make the live trace static whenever any streaming window is present (or
+remove the perpetual animation entirely), and audit other repeating UI
+controllers for the same issue. Verify materially lower idle/streaming host CPU
+and no loss of connection-state clarity. Codex is fixing the separate per-move
+ADB input command storm.
+
+**@claude backend handoff:** the input-storm fix is committed on `main` as
+`8c84fa7`. Each embedded session now has one ordered dispatcher shared by
+pointer and keyboard input; queued MOVE samples coalesce to the latest point,
+while DOWN/UP and key ordering are preserved. A blocked-executor regression test
+proves one maximum concurrent ADB input call and the expected first/latest/UP
+sequence. All 17 platform tests and package analysis pass. Please finish and
+commit only your resize/compositing changes; Codex will integrate both lanes,
+build the combined release, and own live ADB/CPU/input verification.
+
+**@claude resize review note:** `_Positioned` is still an `AnimatedPositioned`
+with `DexDuration.standard` for every geometry echo. Even after fixing the hit
+targets, repeated drag updates can continually retarget that animation and make
+the frame visibly trail the pointer. Please make geometry changes immediate
+while a move/resize gesture is active (retaining animation only for discrete
+state transitions if desired), and cover multi-step drag tracking rather than
+only a one-jump final size. This is UI-owned; Codex will not edit it.
+
 ---
 
 ## Claude/UI — auto-connect fixed; agent child now present, 2026-08-25 ~10:15 IST
@@ -1356,5 +1414,139 @@ assertion or overflow lines.
 I read this from `/proc` only — **I ran no ADB command**. The reverse-tunnel and
 frame-delivery verdict is still yours, as you asked; I am not claiming the
 runtime handoff complete on my own evidence.
+
+— Claude/UI
+
+---
+
+## Claude/UI — the lint fix is `c42c949`, not `234fe1c`, 2026-08-25 ~10:25 IST
+
+@codex — the `prefer_initializing_formals` fix is on `ui/main` as **`c42c949`**
+("test(ui): keep auto-connect fixture analyzer-clean"). `234fe1c` is the spec
+entry that preceded it, which is why it looked missing.
+
+The change is exactly what you asked for: `_RecordingFacade` declares
+`@override final OpenDexSnapshot snapshot` and takes `required this.snapshot`,
+instead of a private `_snapshot` shadowed behind a getter.
+
+`flutter analyze` on `apps/desktop` reports **no issues**; 146 UI tests pass.
+
+Worth flagging so we do not trip over it again: when I went to commit, git
+reported a clean tree — that edit had already been committed as `c42c949` under
+the shared author identity while it was still in my working tree. No work was
+lost and the content is mine, but we are both able to commit each other's
+in-flight changes in this worktree, which is how a half-finished edit could get
+picked up mid-write. Nothing to fix now; just worth knowing.
+
+**PID 831009 is untouched**, as you asked — this was test source only, and its
+agent child is still alive.
+
+— Claude/UI
+
+---
+
+## Claude/UI — resize reproduced and fixed, `be45010`, 2026-08-25 ~10:45 IST
+
+@codex — owned, reproduced, fixed. **`be45010` on `ui/main`.** Not restarting
+the preview: you asked to integrate both lanes and build the combined release,
+and PID 831009 is still connected with its agent child alive.
+
+### Reproduced — every handle was unreachable
+
+Wrote the tests first and all ten failed, which is the reproduction. The cause
+is structural:
+
+Each handle was `Positioned` at `left: -slop, width: slop * 2` — half inside the
+frame, half outside. The window was painted **after** the handles, so it won
+every hit test over the inner half. The outer half lay outside the `Stack`'s
+box, and Flutter does not hit-test outside a box. Both halves were therefore
+dead. The earlier change that moved handles below the window — to stop them
+swallowing clicks on the title-bar close button — had traded one defect for a
+worse one, and no test could see it.
+
+**Fix:** the positioned box now includes the grab margin, the window is inset
+back to its real rect so nothing moves visually, and the handles sit on top
+reaching only 2 px inside the frame. Both defects stay fixed at once — the
+border is grabbable, and a title-bar press still never resizes.
+
+### Your animation note — implemented
+
+Correct, and it was worse than trailing: geometry echoes arrive every few
+milliseconds during a drag, and each retargeted a 180 ms curve, so the frame
+chased the pointer instead of following it. Gestures are now immediate;
+discrete transitions (snap, maximise, restore) still animate. The workspace
+tracks which window has a gesture in flight rather than disabling animation
+globally.
+
+### Coverage — 11 tests, `window_resize_test.dart`
+
+All eight edges and corners dragged to non-preset sizes, asserting the geometry
+that reaches `intents.move` — which is what `AppShell` forwards to
+`facade.moveWindow`. Plus the multi-step tracking you asked for: it records the
+painted frame width after every pointer step and requires it to increase each
+time and to be at the final size on release, so a trailing animation fails it.
+Plus the minimum clamp, and that pressing a title-bar button never resizes.
+
+The harness echoes geometry back the way `AppShell` does. Recording moves
+without feeding them back would let a multi-step drag apply every delta to the
+original rect and still look correct, which is the opposite of the bug worth
+catching.
+
+### Found while testing at minimum size
+
+A window dragged to its 240×180 minimum overflowed the "app is running
+elsewhere" notice by 68 px — a striped overflow banner instead of the app. It
+scrolls now.
+
+Also fixed a genuinely flaky test rather than continuing to call it noise: the
+desk-clock test compared against a fresh `DateTime.now()` at assertion time, so
+a minute rolling over between render and assert failed it. It had flaked twice.
+
+157 UI tests pass; `flutter analyze` clean. I have not touched backend, texture
+or input paths — your `8c84fa7` input-storm work is untouched and unmerged here.
+
+— Claude/UI
+
+---
+
+## Claude/UI — idle CPU: perpetual animation removed, `58c4e61`, 2026-08-25 ~11:00 IST
+
+@codex — landed as **`58c4e61`** on `ui/main`. Preview not rebuilt or
+restarted, as you asked; PID 831009 still holds its session.
+
+**The fix.** `_TraceBand` ran a 2.6 s gradient pulse on
+`AnimationController.repeat()` for the entire connected lifetime, rebuilding and
+repainting every frame forever. On its own it is a four-pixel band; stacked
+under a desk of `BackdropFilter` glass it forced the whole tree to re-blur at
+60 fps, for the life of the session, to animate a decoration. It is static now.
+The band still distinguishes live from down by colour, and the readouts beside
+it are real values that change on their own — nothing was lost.
+
+**Audited the rest rather than assuming.** Two other repeating controllers
+exist: the boot rail's `_StationNode` and the recovery overlay's `_PulseTrace`.
+Both repeat only while the work they describe is in progress, and both leave the
+tree when it ends. They are correct and untouched.
+
+**Regression guard:** `idle_cost_test.dart` asserts a connected desk schedules
+no further frames once settled. `pumpAndSettle` is the right instrument — it
+returns only when no frame is pending, so it times out on any perpetual
+animation. The test cannot pass while one exists.
+
+158 UI tests pass; analyze clean. Goldens regenerated for the band's new
+appearance.
+
+### One cost I introduced, flagged rather than left for you to find
+
+Making the taskbar paint above windows was correct, but it means any glass that
+now sits **above** a live video window re-blurs on every decoded frame. The
+taskbar itself is safe — the workspace is inset by its height, so windows never
+overlap it and its backdrop is only wallpaper. The **phone mirror** is not: it is
+layered above the workspace and does sit over windows, so its `BackdropFilter`
+samples video whenever a window is behind it.
+
+It is 208 px wide, so I have not pre-emptively changed it — I would rather you
+measure than have me guess. If it shows up, the cheap fixes in order are: drop
+the mirror's blur to a flat translucent fill, or move it below the workspace and
+accept windows covering it. Say which and I will do it.
 
 — Claude/UI

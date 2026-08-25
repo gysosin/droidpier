@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -83,6 +84,12 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
         '-i',
         encodedFifo,
         '-an',
+        // Matroska exposes a 1000 Hz time base for scrcpy's variable-rate
+        // stream. FFmpeg's default sync duplicates frames toward that nominal
+        // rate, flooding the RGBA pipe with stale pixels. Preserve exactly the
+        // frames produced by Android instead.
+        '-fps_mode',
+        'passthrough',
         '-f',
         'rawvideo',
         '-pix_fmt',
@@ -126,6 +133,7 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
         decoder: decoder,
         scrcpy: scrcpy,
         subscriptions: subscriptions,
+        inputDispatcher: _InputDispatcher(),
       );
       _sessions[resolvedSessionId] = session;
       unawaited(
@@ -225,14 +233,21 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
         '${sample.scrollDeltaY}',
       ],
     };
-    try {
-      await adb.shell(session.device.id, command);
-    } on Object catch (error) {
-      throw _failure(
-        'Pointer input could not reach the Android window.',
-        error,
-      );
-    }
+    return session.inputDispatcher.submit(
+      () async {
+        try {
+          await adb.shell(session.device.id, command);
+        } on Object catch (error) {
+          throw _failure(
+            'Pointer input could not reach the Android window.',
+            error,
+          );
+        }
+      },
+      coalescingKey: sample.phase == WindowPointerPhase.move
+          ? _pointerMoveKey
+          : null,
+    );
   }
 
   @override
@@ -258,14 +273,16 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
     if (command == null) {
       throw _failure('That keyboard key is not supported yet.');
     }
-    try {
-      await adb.shell(session.device.id, command);
-    } on Object catch (error) {
-      throw _failure(
-        'Keyboard input could not reach the Android window.',
-        error,
-      );
-    }
+    return session.inputDispatcher.submit(() async {
+      try {
+        await adb.shell(session.device.id, command);
+      } on Object catch (error) {
+        throw _failure(
+          'Keyboard input could not reach the Android window.',
+          error,
+        );
+      }
+    });
   }
 
   @override
@@ -334,6 +351,7 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
   }
 
   Future<void> _disposeSession(_EmbeddedSession session) async {
+    await session.inputDispatcher.close();
     for (final subscription in session.subscriptions) {
       await subscription.cancel();
     }
@@ -415,6 +433,7 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
   static final _displayLine = RegExp(r'New display: .*\(id=(\d+)\)');
   static final _fpsLine = RegExp(r'(?:^|\s)(\d+(?:\.\d+)?) fps\s*$');
   static final _decoderFpsLine = RegExp(r'^fps=(\d+(?:\.\d+)?)$');
+  static const _pointerMoveKey = 'pointer-move';
 
   static BackendFailure _closed() =>
       _failure('That embedded Android window has closed.');
@@ -440,6 +459,7 @@ class _EmbeddedSession {
     required this.decoder,
     required this.scrcpy,
     required this.subscriptions,
+    required this.inputDispatcher,
   });
 
   final String id;
@@ -449,7 +469,81 @@ class _EmbeddedSession {
   final ManagedProcess decoder;
   final ManagedProcess scrcpy;
   final List<StreamSubscription<String>> subscriptions;
+  final _InputDispatcher inputDispatcher;
   int? displayId;
+}
+
+/// Keeps Android input ordered without allowing pointer motion to build an
+/// unbounded queue of host-side ADB processes.
+class _InputDispatcher {
+  final Queue<_QueuedInput> _pending = Queue<_QueuedInput>();
+  Future<void> _drained = Future<void>.value();
+  bool _isDraining = false;
+  bool _isClosed = false;
+
+  Future<void> submit(
+    Future<void> Function() operation, {
+    Object? coalescingKey,
+  }) {
+    if (_isClosed) {
+      return Future<void>.error(EmbeddedScrcpyWindowGateway._closed());
+    }
+    final completion = Completer<void>();
+    if (coalescingKey != null &&
+        _pending.isNotEmpty &&
+        _pending.last.coalescingKey == coalescingKey) {
+      final pending = _pending.last;
+      pending.operation = operation;
+      pending.completions.add(completion);
+    } else {
+      _pending.add(
+        _QueuedInput(
+          operation: operation,
+          coalescingKey: coalescingKey,
+          completions: [completion],
+        ),
+      );
+    }
+    if (!_isDraining) {
+      _isDraining = true;
+      _drained = _drain();
+    }
+    return completion.future;
+  }
+
+  Future<void> close() async {
+    _isClosed = true;
+    await _drained;
+  }
+
+  Future<void> _drain() async {
+    while (_pending.isNotEmpty) {
+      final queued = _pending.removeFirst();
+      try {
+        await queued.operation();
+        for (final completion in queued.completions) {
+          completion.complete();
+        }
+      } on Object catch (error, stackTrace) {
+        for (final completion in queued.completions) {
+          completion.completeError(error, stackTrace);
+        }
+      }
+    }
+    _isDraining = false;
+  }
+}
+
+class _QueuedInput {
+  _QueuedInput({
+    required this.operation,
+    required this.coalescingKey,
+    required this.completions,
+  });
+
+  Future<void> Function() operation;
+  final Object? coalescingKey;
+  final List<Completer<void>> completions;
 }
 
 Future<void> _bestEffort(Future<void> Function() operation) async {
