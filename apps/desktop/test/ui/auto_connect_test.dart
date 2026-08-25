@@ -235,10 +235,10 @@ void main() {
 class _RecordingFacade implements OpenDexFacade {
   _RecordingFacade({
     required this.calls,
-    required OpenDexSnapshot snapshot,
+    required this.snapshot,
     this.failConnectTimes = 0,
     this.failSelectTimes = 0,
-  }) : _snapshot = snapshot;
+  });
 
   final List<String> calls;
 
@@ -249,12 +249,11 @@ class _RecordingFacade implements OpenDexFacade {
   /// How many `selectDevice` calls fail before one succeeds.
   final int failSelectTimes;
   int _selectCalls = 0;
-  final OpenDexSnapshot _snapshot;
+  @override
+  final OpenDexSnapshot snapshot;
+
   final StreamController<OpenDexSnapshot> _controller =
       StreamController<OpenDexSnapshot>.broadcast();
-
-  @override
-  OpenDexSnapshot get snapshot => _snapshot;
 
   @override
   Stream<OpenDexSnapshot> get states => _controller.stream;
