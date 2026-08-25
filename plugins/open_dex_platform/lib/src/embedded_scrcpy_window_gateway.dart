@@ -84,6 +84,12 @@ class EmbeddedScrcpyWindowGateway implements WindowGateway {
         '-i',
         encodedFifo,
         '-an',
+        // Matroska exposes a 1000 Hz time base for scrcpy's variable-rate
+        // stream. FFmpeg's default sync duplicates frames toward that nominal
+        // rate, flooding the RGBA pipe with stale pixels. Preserve exactly the
+        // frames produced by Android instead.
+        '-fps_mode',
+        'passthrough',
         '-f',
         'rawvideo',
         '-pix_fmt',

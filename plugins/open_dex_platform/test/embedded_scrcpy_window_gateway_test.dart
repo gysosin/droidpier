@@ -53,7 +53,14 @@ void main() {
       expect(launcher.starts, hasLength(2));
       expect(
         launcher.starts.first.arguments,
-        containsAll(['rawvideo', 'rgba', '-progress', 'pipe:2']),
+        containsAll([
+          'rawvideo',
+          'rgba',
+          '-progress',
+          'pipe:2',
+          '-fps_mode',
+          'passthrough',
+        ]),
       );
       expect(
         launcher.starts.last.arguments,
