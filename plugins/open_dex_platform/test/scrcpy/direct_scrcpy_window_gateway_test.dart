@@ -9,11 +9,12 @@ import 'package:test/test.dart';
 
 void main() {
   test(
-    'launch uses authoritative session size and starts app after first frame',
+    'launch overlaps app start and waits for the authoritative first frame',
     () async {
       final server = _FakeServerStarter();
       final decoders = _FakeDecoderStarter();
       final textures = _FakeTextureHost();
+      final createdDisplays = <int>[];
       final gateway = DirectScrcpyWindowGateway(
         serverStarter: server,
         decoderStarter: decoders,
@@ -22,6 +23,8 @@ void main() {
         textureHost: textures,
         processExecutor: const _FakeExecutor(),
         surfaceRetireDelay: Duration.zero,
+        onDisplayCreated: (_, displayId) async =>
+            createdDisplays.add(displayId),
       );
       addTearDown(gateway.dispose);
       final firstFrame = Completer<void>();
@@ -33,6 +36,7 @@ void main() {
         sessionId: 'direct-test-1',
       );
       await _waitUntil(() => textures.waited.contains(91));
+      expect(createdDisplays, [44]);
       expect(
         await server.firstControlMessage.timeout(const Duration(seconds: 1)),
         ScrcpyControlMessages.startApp(_application.packageName),
