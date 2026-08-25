@@ -117,6 +117,39 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  /// True once auto-connect has been attempted, so a failure is not retried in
+  /// a loop and a later disconnect is not immediately undone.
+  bool _autoConnectTried = false;
+
+  /// Connects on its own when there is exactly one authorised phone.
+  ///
+  /// The backend already auto-*selects* that phone but never connects, so the
+  /// product always opened on a boot screen with a single button — the
+  /// operator hit that as a connection failure more than once. Approved in
+  /// `docs/PROJECT_SPEC.md` rather than assumed, because when to issue
+  /// `connect` is a product decision.
+  ///
+  /// Deliberately narrow. Zero devices, several devices, or an unauthorised
+  /// one all still require a choice, because in those cases there is a real
+  /// question only the person can answer.
+  void _maybeAutoConnect() {
+    if (_autoConnectTried || _s.boot.isReady) return;
+    if (_s.deviceStatus != LoadStatus.ready) return;
+    final List<DeviceSummary> authorised = _s.devices
+        .where((DeviceSummary d) => d.status == DeviceStatus.authorized)
+        .toList();
+    if (authorised.length != 1) return;
+    _autoConnectTried = true;
+    // After the frame: this runs from build, and a facade command can emit a
+    // new snapshot synchronously.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await widget.facade.selectDevice(authorised.single.id);
+      if (!mounted) return;
+      await widget.facade.connectSelectedDevice();
+    });
+  }
+
   /// The time the desk should display.
   DateTime get _now => widget.now ?? _tick;
 
@@ -454,6 +487,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _content(BuildContext context) {
+    _maybeAutoConnect();
     // Before the link is up the boot screen is the whole window: there is
     // nothing else to do until it finishes.
     if (!_s.boot.isReady) {
@@ -518,46 +552,52 @@ class _AppShellState extends State<AppShell> {
     return Column(
       children: <Widget>[
         Expanded(
-          child: Workspace(
-            windows: _windows(context),
-            intents: _intents,
-            snapEnabled: _snapEnabled,
-            emptyChild: Desk(
-              snapshot: _s,
-              now: _now,
-              onOpenLauncher: _toggleDrawer,
-              onMediaAction: widget.facade.sendMediaAction,
-              onFocusWindow: _focusOrRestore,
-              onCloseWindow: widget.facade.closeWindow,
-              onToggleControl: widget.facade.setDeviceControl,
-              onToggleClipboardSync: widget.facade.setClipboardSync,
-              onSetVolume: widget.facade.setVolume,
-              onManagePhones: () => setState(() => _deviceDialogOpen = true),
-              onOpenPermissions: () => setState(() {
-                _permissionsOpen = true;
-                _drawerOpen = false;
-              }),
-              onOpenSettings: () => setState(() {
-                _settingsOpen = true;
-                _drawerOpen = false;
-              }),
-              onLaunchApplication: (AndroidApplication app) =>
-                  widget.facade.launchApplication(app.packageName),
-              onDismissNotification: (String id) async {
-                await widget.facade.dismissNotification(id);
-              },
-              onActivateNotification: (String id) async {
-                await widget.facade.activateNotification(id);
-              },
-              onDismissAllNotifications: () async {
-                await widget.facade.dismissAllNotifications();
-              },
+          child: Desk(
+            snapshot: _s,
+            now: _now,
+            onOpenLauncher: _toggleDrawer,
+            onMediaAction: widget.facade.sendMediaAction,
+            onFocusWindow: _focusOrRestore,
+            onCloseWindow: widget.facade.closeWindow,
+            onToggleControl: widget.facade.setDeviceControl,
+            onToggleClipboardSync: widget.facade.setClipboardSync,
+            onSetVolume: widget.facade.setVolume,
+            onManagePhones: () => setState(() => _deviceDialogOpen = true),
+            onOpenPermissions: () => setState(() {
+              _permissionsOpen = true;
+              _drawerOpen = false;
+            }),
+            onOpenSettings: () => setState(() {
+              _settingsOpen = true;
+              _drawerOpen = false;
+            }),
+            onLaunchApplication: (AndroidApplication app) =>
+                widget.facade.launchApplication(app.packageName),
+            onDismissNotification: (String id) async {
+              await widget.facade.dismissNotification(id);
+            },
+            onActivateNotification: (String id) async {
+              await widget.facade.activateNotification(id);
+            },
+            onDismissAllNotifications: () async {
+              await widget.facade.dismissAllNotifications();
+            },
+            // The desk hosts the compositor rather than being its
+            // background, so the taskbar can paint above app windows and
+            // reserve the work area from them.
+            workspace: Workspace(
               windows: _windows(context),
-              minimisedWindows: _workspace.values
-                  .where((WorkspaceWindow w) => w.isMinimised)
-                  .map((WorkspaceWindow w) => w.id)
-                  .toSet(),
+              intents: _intents,
+              snapEnabled: _snapEnabled,
+              // The desk is already behind it; a second ground here would
+              // paint over the wallpaper, the icons and the widgets.
+              emptyChild: const SizedBox.shrink(),
             ),
+            windows: _windows(context),
+            minimisedWindows: _workspace.values
+                .where((WorkspaceWindow w) => w.isMinimised)
+                .map((WorkspaceWindow w) => w.id)
+                .toSet(),
           ),
         ),
         LinkRailTrace(telemetry: _s.telemetry, live: !_recovering),

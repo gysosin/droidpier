@@ -41,6 +41,7 @@ class Desk extends StatefulWidget {
     required this.onDismissNotification,
     required this.onActivateNotification,
     required this.onDismissAllNotifications,
+    required this.workspace,
     required this.windows,
     required this.minimisedWindows,
     super.key,
@@ -69,6 +70,16 @@ class Desk extends StatefulWidget {
   final Future<void> Function(String id) onActivateNotification;
   final Future<void> Function() onDismissAllNotifications;
 
+  /// The window compositor, painted between the desk's furniture and its
+  /// taskbar.
+  ///
+  /// The desk used to be the workspace's `emptyChild`, which put every app
+  /// window *above* the taskbar, tray and phone mirror — maximise an app and
+  /// the taskbar was gone until you moved the window. Hosting the workspace
+  /// here instead lets the desk order its own layers, and lets the taskbar
+  /// reserve the work area so a window cannot be dragged underneath it.
+  final Widget workspace;
+
   /// Passed through to the dock so a minimised window can be restored from it.
   final List<WorkspaceWindow> windows;
   final Set<String> minimisedWindows;
@@ -83,6 +94,7 @@ class _DeskState extends State<Desk> {
   bool _notificationsOpen = false;
 
   /// Narrow enough to sit beside the widget column without crowding it.
+  static const double _taskbarHeight = 56;
   static const double _mirrorWidth = 208;
   static const double _widgetColumnWidth = 300;
 
@@ -119,14 +131,14 @@ class _DeskState extends State<Desk> {
 
   @override
   Widget build(BuildContext context) {
+    // Layer order, deliberately: wallpaper, desk furniture, the phone, then
+    // app windows over all of that, then the taskbar over the windows, then
+    // the popovers the taskbar opens. Every desktop keeps its taskbar on top;
+    // this one did not, because the desk was the workspace's background.
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
         const DexWallpaper(),
-        // Reference layout: widgets docked down the right edge, the workspace
-        // to their left, and one taskbar along the bottom carrying the apps
-        // button, the running windows and the tray. No top menu bar — the
-        // reference puts the clock in the tray instead.
         Column(
           children: <Widget>[
             Expanded(
@@ -192,45 +204,59 @@ class _DeskState extends State<Desk> {
                 ],
               ),
             ),
-            Entrance(
-              order: 5,
-              rise: 18,
-              child: TaskbarBar(
-                windows: widget.windows,
-                minimised: widget.minimisedWindows,
-                onOpenLauncher: widget.onOpenLauncher,
-                onFocus: widget.onFocusWindow,
-                onClose: widget.onCloseWindow,
-                trailing: SystemTray(
-                  now: now,
-                  telemetry: snapshot.telemetry,
-                  // The tray dot claimed "linked" whenever recovery was
-                  // idle, which is also true before the agent has ever
-                  // connected. It has to mean the phone can actually be
-                  // commanded, or it is telling people the opposite of the
-                  // truth right when they need it.
-                  linked:
-                      snapshot.recovery.phase == RecoveryPhase.idle &&
-                      snapshot.agentStatus == AgentConnectionStatus.connected,
-                  onOpenControls: () =>
-                      setState(() => _controlsOpen = !_controlsOpen),
-                  onOpenNotifications: () =>
-                      setState(() => _notificationsOpen = true),
-                  notificationCount: snapshot.notifications.length,
-                  phoneVisible: _mirrorOpen,
-                  onTogglePhone: () =>
-                      setState(() => _mirrorOpen = !_mirrorOpen),
-                ),
+            // Reserves the taskbar's height so desk furniture never sits under
+            // it. The taskbar itself is painted later, above the windows.
+            const SizedBox(height: _taskbarHeight),
+          ],
+        ),
+        // App windows: over the desk's furniture, under its taskbar, and inset
+        // by the taskbar's height so one cannot be dragged out of reach.
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: _taskbarHeight,
+          child: widget.workspace,
+        ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: Entrance(
+            order: 5,
+            rise: 18,
+            child: TaskbarBar(
+              windows: widget.windows,
+              minimised: widget.minimisedWindows,
+              onOpenLauncher: widget.onOpenLauncher,
+              onFocus: widget.onFocusWindow,
+              onClose: widget.onCloseWindow,
+              trailing: SystemTray(
+                now: now,
+                telemetry: snapshot.telemetry,
+                // The tray dot claimed "linked" whenever recovery was
+                // idle, which is also true before the agent has ever
+                // connected. It has to mean the phone can actually be
+                // commanded, or it is telling people the opposite of the
+                // truth right when they need it.
+                linked:
+                    snapshot.recovery.phase == RecoveryPhase.idle &&
+                    snapshot.agentStatus == AgentConnectionStatus.connected,
+                onOpenControls: () =>
+                    setState(() => _controlsOpen = !_controlsOpen),
+                onOpenNotifications: () =>
+                    setState(() => _notificationsOpen = true),
+                notificationCount: snapshot.notifications.length,
+                phoneVisible: _mirrorOpen,
+                onTogglePhone: () => setState(() => _mirrorOpen = !_mirrorOpen),
               ),
             ),
-          ],
+          ),
         ),
         if (_mirrorOpen && _roomForMirror(context))
           Positioned(
             // Beside the widget column, not under it: stacking them cost two
             // widgets off the bottom of the screen.
             right: _widgetColumnWidth + DexSpace.lg + DexSpace.md,
-            bottom: 56 + DexSpace.md,
+            bottom: _taskbarHeight + DexSpace.md,
             child: Entrance(
               order: 4,
               rise: 12,
@@ -280,7 +306,7 @@ class _DeskState extends State<Desk> {
           ),
           // Anchored above the tray, which is where it opens from.
           Positioned(
-            bottom: 62,
+            bottom: _taskbarHeight + 6,
             right: DexSpace.md,
             child: Entrance(
               rise: 6,
