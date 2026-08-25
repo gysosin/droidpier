@@ -13,6 +13,8 @@ import 'package:open_dex_api/open_dex_api.dart';
 /// The rule is aspect-fit containment against `WindowSurface.pixelSize`, with
 /// the remaining space left as an intentional black letterbox or pillarbox.
 void main() {
+  group('orientation swap', _orientationSwapTests);
+
   const int landscapeW = 1280;
   const int landscapeH = 720;
   const int portraitW = 720;
@@ -179,5 +181,108 @@ void main() {
       ),
     );
     expect(surround, findsOneWidget);
+  });
+}
+
+/// Codex's `1773299` replaces the live Android surface when a resized window
+/// crosses orientation: a new texture id arrives with a new `pixelSize` under
+/// the same session id. I claimed in the spec that the UI needs nothing for
+/// this because it re-reads `pixelSize` on every rebuild. That claim is worth
+/// an assertion rather than a sentence.
+void _orientationSwapTests() {
+  Widget frame(WindowSurface surface, Size window) => MaterialApp(
+    theme: DexTheme.dark(),
+    home: Scaffold(
+      body: Center(
+        child: SizedBox(
+          width: window.width,
+          height: window.height,
+          child: AppWindow(
+            window: WorkspaceWindow(
+              session: const WindowSessionState(
+                id: 'w',
+                application: AndroidApplication(
+                  packageName: 'com.demo.maps',
+                  label: 'Maps',
+                ),
+                status: WindowSessionStatus.streaming,
+                isFocused: true,
+              ),
+              geometry: WindowGeometry(
+                x: 0,
+                y: 0,
+                width: window.width,
+                height: window.height,
+              ),
+              zOrder: 1,
+              surface: surface,
+            ),
+            intents: WorkspaceIntents(
+              focus: (_) {},
+              raise: (_) {},
+              move: (_, _) {},
+              setDisplayState: (_, _) {},
+              close: (_) {},
+              retry: (_) {},
+            ),
+            workspaceSize: window,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Size painted(WidgetTester tester) {
+    final Finder video = find.byType(Texture);
+    final Offset a = tester.getTopLeft(video);
+    final Offset b = tester.getBottomRight(video);
+    return Size(b.dx - a.dx, b.dy - a.dy);
+  }
+
+  testWidgets('a surface that swaps orientation is re-fitted, not stretched', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1600, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const Size window = Size(700, 700);
+
+    await tester.pumpWidget(
+      frame(
+        const WindowSurface(
+          textureId: 1,
+          pixelSize: WindowPixelSize(width: 1280, height: 720),
+        ),
+        window,
+      ),
+    );
+    await tester.pump();
+    final Size landscape = painted(tester);
+    expect(landscape.width / landscape.height, closeTo(1280 / 720, 0.01));
+
+    // The backend swaps in a portrait display under the same session: new
+    // texture id, new pixel size.
+    await tester.pumpWidget(
+      frame(
+        const WindowSurface(
+          textureId: 2,
+          pixelSize: WindowPixelSize(width: 720, height: 1280),
+        ),
+        window,
+      ),
+    );
+    await tester.pump();
+    final Size portrait = painted(tester);
+
+    expect(
+      portrait.width / portrait.height,
+      closeTo(720 / 1280, 0.01),
+      reason: 'the UI must follow the new pixelSize, not keep the old ratio',
+    );
+    expect(
+      portrait.height,
+      lessThanOrEqualTo(window.height + 0.5),
+      reason: 'and still fit inside the frame',
+    );
   });
 }
