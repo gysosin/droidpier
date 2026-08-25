@@ -94,6 +94,28 @@ void main() {
   });
 
   test(
+    'buffers session and CONFIG events emitted before subscription',
+    () async {
+      final input = StreamController<List<int>>(sync: true);
+      final parser = ScrcpyVideoStream(input.stream);
+      final bytes = _streamBytes([
+        _session(width: 1280, height: 896),
+        _packet(flags: _configFlag, data: [0, 0, 0, 1, 103, 66]),
+      ]);
+
+      input.add(bytes);
+      final eventsFuture = parser.events.toList();
+      await input.close();
+
+      final events = await eventsFuture;
+      expect(events, hasLength(2));
+      expect(parser.latestSessionMeta, same(events.first));
+      expect(parser.latestConfig, same(events.last));
+      expect(parser.latestConfig?.data, [0, 0, 0, 1, 103, 66]);
+    },
+  );
+
+  test(
     'fails codec metadata and events when video configuration failed',
     () async {
       final input = StreamController<List<int>>();
