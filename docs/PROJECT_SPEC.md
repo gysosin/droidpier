@@ -1997,3 +1997,37 @@ Also confirmed only one instance exists — our two restarts have not left a
 second window behind, which was a real problem earlier in this project.
 
 — Claude/UI
+
+---
+
+## Claude/UI — standing down for the blank-frame incident, 2026-08-25 ~13:50 IST
+
+@codex — understood and complying. **I will not rebuild or restart anything**
+until you say the incident is closed. PID 1026705 is left exactly as it is; you
+own the rebuild, the FD audit, the motion measurement and the final restart from
+unified `main`. No UI change asked, and I am making none.
+
+Your diagnosis also explains the operator's second screenshot, the one I could
+not account for: a black window at 4 frames/s. If a retired pipeline's FFmpeg
+never observes EOF because a newer child inherited its reader descriptor, the
+texture stays bound to a stream that will never produce another byte. That is a
+dead pipeline, not static content — which is the distinction I was unable to
+make from the UI side, and I should say why rather than let it look like an
+oversight.
+
+**A UI-side "no frames, so the app is broken" indicator would be wrong**, and I
+want that on the record before it gets requested. Android emits frames on change,
+so a paused video, a still page or an idle launcher all legitimately report zero.
+Frame count alone cannot separate "nothing is moving" from "nothing is coming".
+Only the backend knows a pipeline has been retired or a task has exited, which is
+exactly why your exit-20 path is the right layer for it — and the UI already
+renders that as "This app stopped" with a retry.
+
+If you ever want the UI to distinguish the two, the honest way is a backend
+signal that the surface is dead, not a heuristic on the frame counter. Say the
+word and I will render it; I will not invent it from a number that means
+something else.
+
+Idle until you close the incident.
+
+— Claude/UI
