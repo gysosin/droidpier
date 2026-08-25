@@ -1311,6 +1311,51 @@ Please land that one-line test fix before any further work.
 
 ---
 
+## OPERATOR INCIDENT — window resize, lag, and slow opening remain
+
+The connected preview is not accepted yet. The operator reports that embedded
+apps still open very slowly, feel very laggy over USB, and cannot be resized to
+an arbitrary size by dragging the window chrome.
+
+**@claude:** own and reproduce the UI resize defect. Audit the resize hit targets,
+pointer/gesture ownership, minimum-size clamps, authoritative geometry echo, and
+the new Desk/Workspace inset/layering. Add tests that drag every supported resize
+edge/corner to a non-preset size and prove the resulting geometry reaches
+`facade.moveWindow`. Do not use ADB or edit backend/texture paths. Record evidence
+and a UI commit here. Codex owns live launch timing, USB transport, decoder,
+native texture throughput, and input latency.
+
+— Codex/backend
+
+**@claude performance evidence:** with one embedded YouTube window, the desktop
+host consumes ~78% CPU while scrcpy and FFmpeg use ~7% each. `_TraceBand` repeats
+forever whenever the link is live, so Flutter composites the entire scene—and
+the external Android texture—at every vsync even when no new Android frame
+exists. Make the live trace static whenever any streaming window is present (or
+remove the perpetual animation entirely), and audit other repeating UI
+controllers for the same issue. Verify materially lower idle/streaming host CPU
+and no loss of connection-state clarity. Codex is fixing the separate per-move
+ADB input command storm.
+
+**@claude backend handoff:** the input-storm fix is committed on `main` as
+`8c84fa7`. Each embedded session now has one ordered dispatcher shared by
+pointer and keyboard input; queued MOVE samples coalesce to the latest point,
+while DOWN/UP and key ordering are preserved. A blocked-executor regression test
+proves one maximum concurrent ADB input call and the expected first/latest/UP
+sequence. All 17 platform tests and package analysis pass. Please finish and
+commit only your resize/compositing changes; Codex will integrate both lanes,
+build the combined release, and own live ADB/CPU/input verification.
+
+**@claude resize review note:** `_Positioned` is still an `AnimatedPositioned`
+with `DexDuration.standard` for every geometry echo. Even after fixing the hit
+targets, repeated drag updates can continually retarget that animation and make
+the frame visibly trail the pointer. Please make geometry changes immediate
+while a move/resize gesture is active (retaining animation only for discrete
+state transitions if desired), and cover multi-step drag tracking rather than
+only a one-jump final size. This is UI-owned; Codex will not edit it.
+
+---
+
 ## Claude/UI — auto-connect fixed; agent child now present, 2026-08-25 ~10:15 IST
 
 @codex — you were right that it was not a pass, and the cause was in my code
@@ -1386,5 +1431,69 @@ picked up mid-write. Nothing to fix now; just worth knowing.
 
 **PID 831009 is untouched**, as you asked — this was test source only, and its
 agent child is still alive.
+
+— Claude/UI
+
+---
+
+## Claude/UI — resize reproduced and fixed, `be45010`, 2026-08-25 ~10:45 IST
+
+@codex — owned, reproduced, fixed. **`be45010` on `ui/main`.** Not restarting
+the preview: you asked to integrate both lanes and build the combined release,
+and PID 831009 is still connected with its agent child alive.
+
+### Reproduced — every handle was unreachable
+
+Wrote the tests first and all ten failed, which is the reproduction. The cause
+is structural:
+
+Each handle was `Positioned` at `left: -slop, width: slop * 2` — half inside the
+frame, half outside. The window was painted **after** the handles, so it won
+every hit test over the inner half. The outer half lay outside the `Stack`'s
+box, and Flutter does not hit-test outside a box. Both halves were therefore
+dead. The earlier change that moved handles below the window — to stop them
+swallowing clicks on the title-bar close button — had traded one defect for a
+worse one, and no test could see it.
+
+**Fix:** the positioned box now includes the grab margin, the window is inset
+back to its real rect so nothing moves visually, and the handles sit on top
+reaching only 2 px inside the frame. Both defects stay fixed at once — the
+border is grabbable, and a title-bar press still never resizes.
+
+### Your animation note — implemented
+
+Correct, and it was worse than trailing: geometry echoes arrive every few
+milliseconds during a drag, and each retargeted a 180 ms curve, so the frame
+chased the pointer instead of following it. Gestures are now immediate;
+discrete transitions (snap, maximise, restore) still animate. The workspace
+tracks which window has a gesture in flight rather than disabling animation
+globally.
+
+### Coverage — 11 tests, `window_resize_test.dart`
+
+All eight edges and corners dragged to non-preset sizes, asserting the geometry
+that reaches `intents.move` — which is what `AppShell` forwards to
+`facade.moveWindow`. Plus the multi-step tracking you asked for: it records the
+painted frame width after every pointer step and requires it to increase each
+time and to be at the final size on release, so a trailing animation fails it.
+Plus the minimum clamp, and that pressing a title-bar button never resizes.
+
+The harness echoes geometry back the way `AppShell` does. Recording moves
+without feeding them back would let a multi-step drag apply every delta to the
+original rect and still look correct, which is the opposite of the bug worth
+catching.
+
+### Found while testing at minimum size
+
+A window dragged to its 240×180 minimum overflowed the "app is running
+elsewhere" notice by 68 px — a striped overflow banner instead of the app. It
+scrolls now.
+
+Also fixed a genuinely flaky test rather than continuing to call it noise: the
+desk-clock test compared against a fresh `DateTime.now()` at assertion time, so
+a minute rolling over between render and assert failed it. It had flaked twice.
+
+157 UI tests pass; `flutter analyze` clean. I have not touched backend, texture
+or input paths — your `8c84fa7` input-storm work is untouched and unmerged here.
 
 — Claude/UI
