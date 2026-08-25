@@ -17,6 +17,7 @@ class OpenDexController implements OpenDexFacade {
     int reconnectAttempts = 3,
     Duration reconnectDelay = const Duration(seconds: 1),
     Duration surfaceRetireDelay = const Duration(milliseconds: 34),
+    Duration surfaceResizeDebounce = const Duration(milliseconds: 180),
     Future<void> Function(Duration) delay = _defaultDelay,
   }) : _deviceGateway = deviceGateway,
        _components = List.unmodifiable(components),
@@ -33,6 +34,7 @@ class OpenDexController implements OpenDexFacade {
        _reconnectAttempts = reconnectAttempts,
        _reconnectDelay = reconnectDelay,
        _surfaceRetireDelay = surfaceRetireDelay,
+       _surfaceResizeDebounce = surfaceResizeDebounce,
        _delay = delay {
     if (reconnectAttempts < 1) {
       throw ArgumentError.value(
@@ -56,6 +58,7 @@ class OpenDexController implements OpenDexFacade {
   final int _reconnectAttempts;
   final Duration _reconnectDelay;
   final Duration _surfaceRetireDelay;
+  final Duration _surfaceResizeDebounce;
   final Future<void> Function(Duration) _delay;
   StreamSubscription<WindowBackendExit>? _windowExits;
   StreamSubscription<WindowBackendTelemetry>? _windowTelemetry;
@@ -65,7 +68,7 @@ class OpenDexController implements OpenDexFacade {
   OpenDexSnapshot _snapshot = const OpenDexSnapshot();
   bool _disposed = false;
   Future<VoidResult>? _activeReconnect;
-  final Map<String, Future<VoidResult>> _surfaceOrientationChanges = {};
+  final Map<String, Future<VoidResult>> _surfaceShapeChanges = {};
   int _windowSequence = 0;
 
   @override
@@ -389,7 +392,18 @@ class OpenDexController implements OpenDexFacade {
               status: WindowSessionStatus.streaming,
               displayId: launched.displayId,
               isFocused: current.isFocused,
-              geometry: current.geometry,
+              geometry:
+                  current.geometry == startingWindow.geometry &&
+                      launched.surface != null &&
+                      launched.surface!.pixelSize.height >
+                          launched.surface!.pixelSize.width
+                  ? WindowGeometry(
+                      x: current.geometry.x,
+                      y: current.geometry.y,
+                      width: 360,
+                      height: 674,
+                    )
+                  : current.geometry,
               displayState: current.displayState,
               zOrder: current.zOrder,
               surface: launched.surface,
@@ -398,6 +412,7 @@ class OpenDexController implements OpenDexFacade {
             window,
       ];
       _emit(_snapshot.copyWith(windows: windows));
+      await _synchronizeSurfaceShape(launched.id);
       return CommandSuccess(launched.id);
     } on BackendFailure catch (failure) {
       _removeStartingWindow(sessionId);
@@ -493,24 +508,24 @@ class OpenDexController implements OpenDexFacade {
       sessionId,
       (window) => _copyWindow(window, geometry: geometry),
     );
-    return _synchronizeSurfaceOrientation(sessionId);
+    return _synchronizeSurfaceShape(sessionId);
   }
 
-  Future<VoidResult> _synchronizeSurfaceOrientation(String sessionId) async {
+  Future<VoidResult> _synchronizeSurfaceShape(String sessionId) async {
     final windowGateway = _windowGateway;
     if (windowGateway is! ResizableWindowGateway) {
       return const CommandSuccess(null);
     }
     final gateway = windowGateway as ResizableWindowGateway;
-    final active = _surfaceOrientationChanges[sessionId];
+    final active = _surfaceShapeChanges[sessionId];
     if (active != null) return active;
     final synchronization = _resizeSurfaceUntilCurrent(sessionId, gateway);
-    _surfaceOrientationChanges[sessionId] = synchronization;
+    _surfaceShapeChanges[sessionId] = synchronization;
     try {
       return await synchronization;
     } finally {
-      if (identical(_surfaceOrientationChanges[sessionId], synchronization)) {
-        _surfaceOrientationChanges.remove(sessionId);
+      if (identical(_surfaceShapeChanges[sessionId], synchronization)) {
+        _surfaceShapeChanges.remove(sessionId);
       }
     }
   }
@@ -520,6 +535,7 @@ class OpenDexController implements OpenDexFacade {
     ResizableWindowGateway gateway,
   ) async {
     while (true) {
+      await _delay(_surfaceResizeDebounce);
       final window = _window(sessionId);
       if (window == null || window.surface == null) {
         return const CommandSuccess(null);
@@ -1202,7 +1218,7 @@ class OpenDexController implements OpenDexFacade {
         code: OpenDexErrorCode.connectionFailed,
         message: '${old.application.label} stopped unexpectedly.',
         retryable: true,
-        technicalDetails: 'scrcpy exit code ${exit.exitCode}',
+        technicalDetails: 'window backend exit code ${exit.exitCode}',
       ),
     );
     _emit(_snapshot.copyWith(windows: windows, telemetry: telemetry));
@@ -1358,19 +1374,36 @@ class OpenDexController implements OpenDexFacade {
     WindowGeometry geometry,
     WindowSurface surface,
   ) {
+    final contentHeight = (geometry.height - _windowChromeHeight).clamp(
+      1.0,
+      double.infinity,
+    );
+    final aspectRatio = geometry.width / contentHeight;
+    final desired = aspectRatio >= 1
+        ? WindowPixelSize(
+            width: _surfaceLongEdge,
+            height: _quantizedSurfaceEdge(_surfaceLongEdge / aspectRatio),
+          )
+        : WindowPixelSize(
+            width: _quantizedSurfaceEdge(_surfaceLongEdge * aspectRatio),
+            height: _surfaceLongEdge,
+          );
     final current = surface.pixelSize;
-    final currentlyPortrait = current.height > current.width;
-    final switchToPortrait =
-        !currentlyPortrait && geometry.height > geometry.width * 1.1;
-    final switchToLandscape =
-        currentlyPortrait && geometry.width > geometry.height * 1.1;
-    if (switchToPortrait) return _portraitPixelSize;
-    if (switchToLandscape) return _landscapePixelSize;
-    return current;
+    return desired.width == current.width && desired.height == current.height
+        ? current
+        : desired;
   }
 
-  static const _landscapePixelSize = WindowPixelSize(width: 1280, height: 720);
-  static const _portraitPixelSize = WindowPixelSize(width: 720, height: 1280);
+  static int _quantizedSurfaceEdge(double value) {
+    final clamped = value.clamp(_surfaceShortEdge, _surfaceLongEdge).round();
+    return ((clamped + _surfaceQuantum ~/ 2) ~/ _surfaceQuantum) *
+        _surfaceQuantum;
+  }
+
+  static const _windowChromeHeight = 34.0;
+  static const _surfaceLongEdge = 1280;
+  static const _surfaceShortEdge = 384;
+  static const _surfaceQuantum = 16;
 
   static CommandFailure<void> _missingWindow() => const CommandFailure(
     OpenDexError(

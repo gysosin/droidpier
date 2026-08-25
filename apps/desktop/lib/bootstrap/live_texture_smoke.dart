@@ -104,12 +104,27 @@ class _LiveTextureSmokeState extends State<_LiveTextureSmoke> {
         const WindowGeometry(x: 40, y: 40, width: 400, height: 700),
       );
       final portraitSurface = widget.facade.snapshot.windows.first.surface;
+      final portraitFrames = portraitSurface == null
+          ? 0
+          : await const OpenDexTexture().frameCount(portraitSurface.textureId);
+      final portraitError = switch (portrait) {
+        CommandFailure<void>(:final error) =>
+          '${error.message} ${error.technicalDetails ?? ''}',
+        _ => 'none',
+      };
+      stdout.writeln(
+        'portrait_result=${portrait.isSuccess} '
+        'size=${portraitSurface?.pixelSize.width}x'
+        '${portraitSurface?.pixelSize.height} '
+        'texture=${portraitSurface?.textureId} '
+        'previous=${orientationWindow.surface?.textureId} '
+        'frames=$portraitFrames error=$portraitError',
+      );
       if (!portrait.isSuccess ||
-          portraitSurface?.pixelSize !=
-              const WindowPixelSize(width: 720, height: 1280) ||
+          portraitSurface?.pixelSize.width != 768 ||
+          portraitSurface?.pixelSize.height != 1280 ||
           portraitSurface?.textureId == orientationWindow.surface?.textureId ||
-          await const OpenDexTexture().frameCount(portraitSurface!.textureId) <
-              1) {
+          portraitFrames < 1) {
         throw StateError('portrait surface replacement failed');
       }
       final landscape = await widget.facade.moveWindow(
@@ -117,12 +132,27 @@ class _LiveTextureSmokeState extends State<_LiveTextureSmoke> {
         const WindowGeometry(x: 40, y: 40, width: 800, height: 500),
       );
       final landscapeSurface = widget.facade.snapshot.windows.first.surface;
+      final landscapeFrames = landscapeSurface == null
+          ? 0
+          : await const OpenDexTexture().frameCount(landscapeSurface.textureId);
+      final landscapeError = switch (landscape) {
+        CommandFailure<void>(:final error) =>
+          '${error.message} ${error.technicalDetails ?? ''}',
+        _ => 'none',
+      };
+      stdout.writeln(
+        'landscape_result=${landscape.isSuccess} '
+        'size=${landscapeSurface?.pixelSize.width}x'
+        '${landscapeSurface?.pixelSize.height} '
+        'texture=${landscapeSurface?.textureId} '
+        'previous=${portraitSurface?.textureId} '
+        'frames=$landscapeFrames error=$landscapeError',
+      );
       if (!landscape.isSuccess ||
-          landscapeSurface?.pixelSize !=
-              const WindowPixelSize(width: 1280, height: 720) ||
-          landscapeSurface?.textureId == portraitSurface.textureId ||
-          await const OpenDexTexture().frameCount(landscapeSurface!.textureId) <
-              1) {
+          landscapeSurface?.pixelSize.width != 1280 ||
+          landscapeSurface?.pixelSize.height != 752 ||
+          landscapeSurface?.textureId == portraitSurface?.textureId ||
+          landscapeFrames < 1) {
         throw StateError('landscape surface replacement failed');
       }
       stdout.writeln('portrait_surface=ok landscape_surface=ok');

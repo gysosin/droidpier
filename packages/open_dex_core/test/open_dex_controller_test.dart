@@ -114,6 +114,7 @@ void main() {
           FakeCatalogComponent(),
         ],
         windowGateway: windows,
+        surfaceResizeDebounce: Duration.zero,
       );
       addTearDown(controller.dispose);
       await controller.discoverDevices();
@@ -234,8 +235,64 @@ void main() {
     },
   );
 
+  test('replaces the Android surface when the window shape changes', () async {
+    final windows = FakeWindowGateway();
+    final controller = OpenDexController(
+      deviceGateway: FakeDeviceGateway(),
+      components: [
+        FakeBootComponent('agent'),
+        FakeBootComponent('companion'),
+        FakeCatalogComponent(),
+      ],
+      windowGateway: windows,
+      surfaceResizeDebounce: Duration.zero,
+    );
+    addTearDown(controller.dispose);
+    await controller.discoverDevices();
+    await controller.connectSelectedDevice();
+    final id =
+        (await controller.launchApplication('com.example.demo')
+                as CommandSuccess<String>)
+            .value;
+
+    await controller.moveWindow(
+      id,
+      const WindowGeometry(x: 20, y: 20, width: 400, height: 700),
+    );
+
+    expect(windows.resized.map((entry) => entry.$1), [id]);
+    expect(
+      windows.resized.map((entry) => '${entry.$2.width}x${entry.$2.height}'),
+      ['768x1280'],
+    );
+    var state = controller.snapshot.windows.single;
+    expect(state.id, id);
+    expect(state.displayId, 101);
+    expect(
+      '${state.surfaceSize?.width}x${state.surfaceSize?.height}',
+      '768x1280',
+    );
+
+    await controller.moveWindow(
+      id,
+      const WindowGeometry(x: 20, y: 20, width: 800, height: 500),
+    );
+
+    expect(windows.resized.last.$1, id);
+    expect(
+      '${windows.resized.last.$2.width}x${windows.resized.last.$2.height}',
+      '1280x752',
+    );
+    state = controller.snapshot.windows.single;
+    expect(state.displayId, 102);
+    expect(
+      '${state.surfaceSize?.width}x${state.surfaceSize?.height}',
+      '1280x752',
+    );
+  });
+
   test(
-    'replaces the Android surface when window orientation changes',
+    'shows a stopped state when the Android application task exits',
     () async {
       final windows = FakeWindowGateway();
       final controller = OpenDexController(
@@ -246,6 +303,7 @@ void main() {
           FakeCatalogComponent(),
         ],
         windowGateway: windows,
+        surfaceResizeDebounce: Duration.zero,
       );
       addTearDown(controller.dispose);
       await controller.discoverDevices();
@@ -255,37 +313,12 @@ void main() {
                   as CommandSuccess<String>)
               .value;
 
-      await controller.moveWindow(
-        id,
-        const WindowGeometry(x: 20, y: 20, width: 400, height: 700),
-      );
+      windows.emitExit(id, 20);
+      await Future<void>.delayed(Duration.zero);
 
-      expect(windows.resized, [
-        (id, const WindowPixelSize(width: 720, height: 1280)),
-      ]);
-      var state = controller.snapshot.windows.single;
-      expect(state.id, id);
-      expect(state.displayId, 101);
-      expect(
-        state.surfaceSize,
-        const WindowPixelSize(width: 720, height: 1280),
-      );
-
-      await controller.moveWindow(
-        id,
-        const WindowGeometry(x: 20, y: 20, width: 800, height: 500),
-      );
-
-      expect(windows.resized.last, (
-        id,
-        const WindowPixelSize(width: 1280, height: 720),
-      ));
-      state = controller.snapshot.windows.single;
-      expect(state.displayId, 102);
-      expect(
-        state.surfaceSize,
-        const WindowPixelSize(width: 1280, height: 720),
-      );
+      final stopped = controller.snapshot.windows.single;
+      expect(stopped.status, WindowSessionStatus.failed);
+      expect(stopped.error?.message, 'Demo stopped unexpectedly.');
     },
   );
 
@@ -712,6 +745,10 @@ class FakeWindowGateway implements WindowGateway, ResizableWindowGateway {
     );
   }
 
+  void emitExit(String sessionId, int exitCode) {
+    _exits.add(WindowBackendExit(sessionId: sessionId, exitCode: exitCode));
+  }
+
   @override
   Future<WindowBackendSession> launch(
     DeviceSummary device,
@@ -725,7 +762,7 @@ class FakeWindowGateway implements WindowGateway, ResizableWindowGateway {
       displayId: 11 + sequence,
       surface: WindowSurface(
         textureId: sequence,
-        pixelSize: const WindowPixelSize(width: 1280, height: 720),
+        pixelSize: const WindowPixelSize(width: 1280, height: 896),
       ),
     );
   }

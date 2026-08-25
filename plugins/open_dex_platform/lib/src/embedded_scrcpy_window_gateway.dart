@@ -23,8 +23,17 @@ class EmbeddedScrcpyWindowGateway
     this.processExecutor = const SystemProcessExecutor(),
     this.startTimeout = const Duration(seconds: 15),
     this.surfaceRetireDelay = const Duration(milliseconds: 34),
-    this.pixelSize = const WindowPixelSize(width: 1280, height: 720),
-  });
+    this.taskMonitorInterval = const Duration(seconds: 2),
+    this.pixelSize = const WindowPixelSize(width: 1280, height: 896),
+  }) {
+    if (taskMonitorInterval <= Duration.zero) {
+      throw ArgumentError.value(
+        taskMonitorInterval,
+        'taskMonitorInterval',
+        'must be greater than zero',
+      );
+    }
+  }
 
   final String executable;
   final String serverPath;
@@ -35,6 +44,7 @@ class EmbeddedScrcpyWindowGateway
   final ProcessExecutor processExecutor;
   final Duration startTimeout;
   final Duration surfaceRetireDelay;
+  final Duration taskMonitorInterval;
   final WindowPixelSize pixelSize;
   final StreamController<WindowBackendExit> _exits =
       StreamController<WindowBackendExit>.broadcast(sync: true);
@@ -42,6 +52,9 @@ class EmbeddedScrcpyWindowGateway
       StreamController<WindowBackendTelemetry>.broadcast(sync: true);
   final Map<String, _EmbeddedSession> _sessions = {};
   final Set<Future<void>> _retiring = {};
+  final Map<String, Future<void>> _sessionRetirements = {};
+  Timer? _taskMonitor;
+  bool _taskMonitorActive = false;
   var _sequence = 0;
 
   @override
@@ -61,13 +74,28 @@ class EmbeddedScrcpyWindowGateway
         sessionId ??
         'embedded-${DateTime.now().toUtc().microsecondsSinceEpoch.toRadixString(36)}-${++_sequence}';
     if (_sessions.containsKey(resolvedSessionId)) throw _closed();
-    final started = await _startSession(
+    var started = await _startSession(
       device,
       application,
       resolvedSessionId,
       pixelSize,
     );
+    final detectedSize = started.session.taskPixelSize;
+    if (detectedSize != null &&
+        _isPortrait(detectedSize) != _isPortrait(pixelSize)) {
+      final correctedSize = _isPortrait(detectedSize)
+          ? _portraitPixelSize
+          : _landscapePixelSize;
+      await _disposeSession(started.session);
+      started = await _startSession(
+        device,
+        application,
+        resolvedSessionId,
+        correctedSize,
+      );
+    }
     _sessions[resolvedSessionId] = started.session;
+    _ensureTaskMonitor();
     return started.backend;
   }
 
@@ -76,8 +104,9 @@ class EmbeddedScrcpyWindowGateway
     DeviceSummary device,
     AndroidApplication application,
     String resolvedSessionId,
-    WindowPixelSize resolvedPixelSize,
-  ) async {
+    WindowPixelSize resolvedPixelSize, {
+    int? existingTaskId,
+  }) async {
     final directory = await Directory.systemTemp.createTemp('open-dex-window-');
     final encodedFifo = '${directory.path}/video.mkv';
     final rawFifo = '${directory.path}/frames.rgba';
@@ -140,7 +169,7 @@ class EmbeddedScrcpyWindowGateway
           '--record=$encodedFifo',
           '--record-format=mkv',
           '--print-fps',
-          '--start-app=${application.packageName}',
+          if (existingTaskId == null) '--start-app=${application.packageName}',
           '--no-terminal-title',
         ],
         environment: {'ADB': adb.executable, 'SCRCPY_SERVER_PATH': serverPath},
@@ -176,6 +205,29 @@ class EmbeddedScrcpyWindowGateway
       );
       session.displayId = await displayId.future.timeout(startTimeout);
       await textureHost.waitForFirstFrame(textureId, timeout: startTimeout);
+      if (existingTaskId != null) {
+        await _bestEffort(
+          () => adb.shell(device.id, [
+            'am',
+            'display',
+            'move-stack',
+            '$existingTaskId',
+            '${session.displayId}',
+          ]),
+        );
+      }
+      final task = await _waitForApplicationTask(
+        device.id,
+        application.packageName,
+        session.displayId!,
+      );
+      if (existingTaskId != null && task == null) {
+        throw _failure(
+          'The Android application could not move to its resized display.',
+        );
+      }
+      session.taskId = task?.taskId;
+      session.taskPixelSize = task?.pixelSize;
       return (
         backend: WindowBackendSession(
           id: resolvedSessionId,
@@ -207,6 +259,7 @@ class EmbeddedScrcpyWindowGateway
     String sessionId,
     WindowPixelSize pixelSize,
   ) async {
+    await _sessionRetirements[sessionId];
     final current = _sessions[sessionId];
     if (current == null) throw _closed();
     if (current.pixelSize.width == pixelSize.width &&
@@ -220,17 +273,27 @@ class EmbeddedScrcpyWindowGateway
         ),
       );
     }
-    final replacement = await _startSession(
-      current.device,
-      current.application,
-      sessionId,
-      pixelSize,
-    );
+    current.isReplacing = true;
+    late final ({WindowBackendSession backend, _EmbeddedSession session})
+    replacement;
+    try {
+      replacement = await _startSession(
+        current.device,
+        current.application,
+        sessionId,
+        pixelSize,
+        existingTaskId: current.taskId,
+      );
+    } on Object {
+      current.isReplacing = false;
+      rethrow;
+    }
     if (!identical(_sessions[sessionId], current)) {
       await _disposeSession(replacement.session);
       throw _closed();
     }
     _sessions[sessionId] = replacement.session;
+    _ensureTaskMonitor();
     _retire(current);
     return replacement.backend;
   }
@@ -239,6 +302,8 @@ class EmbeddedScrcpyWindowGateway
   Future<void> close(String sessionId) async {
     final session = _sessions.remove(sessionId);
     if (session != null) await _disposeSession(session);
+    await _sessionRetirements[sessionId];
+    _stopTaskMonitorIfIdle();
   }
 
   @override
@@ -349,6 +414,8 @@ class EmbeddedScrcpyWindowGateway
 
   @override
   Future<void> dispose() async {
+    _taskMonitor?.cancel();
+    _taskMonitor = null;
     for (final sessionId in [..._sessions.keys]) {
       await close(sessionId);
     }
@@ -413,6 +480,7 @@ class EmbeddedScrcpyWindowGateway
     final session = _sessions.remove(sessionId);
     if (session == null) return;
     await _disposeSession(session);
+    _stopTaskMonitorIfIdle();
     if (!_exits.isClosed) {
       _exits.add(WindowBackendExit(sessionId: sessionId, exitCode: exitCode));
     }
@@ -433,9 +501,135 @@ class EmbeddedScrcpyWindowGateway
     late final Future<void> retirement;
     retirement = Future<void>.delayed(surfaceRetireDelay)
         .then((_) => _disposeSession(session))
-        .whenComplete(() => _retiring.remove(retirement));
+        .whenComplete(() {
+          _retiring.remove(retirement);
+          if (identical(_sessionRetirements[session.id], retirement)) {
+            _sessionRetirements.remove(session.id);
+          }
+        });
     _retiring.add(retirement);
+    _sessionRetirements[session.id] = retirement;
   }
+
+  Future<_ApplicationTask?> _readApplicationTask(
+    String deviceId,
+    String packageName,
+    int displayId,
+  ) async {
+    try {
+      final output = await adb.shell(deviceId, const ['am', 'stack', 'list']);
+      return _applicationTaskFromStackList(output, packageName, displayId);
+    } on Object {
+      return null;
+    }
+  }
+
+  Future<_ApplicationTask?> _waitForApplicationTask(
+    String deviceId,
+    String packageName,
+    int displayId,
+  ) async {
+    for (var attempt = 0; attempt < 4; attempt += 1) {
+      final task = await _readApplicationTask(deviceId, packageName, displayId);
+      if (task != null) return task;
+      if (attempt < 3) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+    }
+    return null;
+  }
+
+  void _ensureTaskMonitor() {
+    if (_taskMonitor != null ||
+        !_sessions.values.any((session) => session.taskId != null)) {
+      return;
+    }
+    _taskMonitor = Timer.periodic(
+      taskMonitorInterval,
+      (_) => unawaited(_checkApplicationTasks()),
+    );
+  }
+
+  void _stopTaskMonitorIfIdle() {
+    if (_sessions.values.any((session) => session.taskId != null)) return;
+    _taskMonitor?.cancel();
+    _taskMonitor = null;
+  }
+
+  Future<void> _checkApplicationTasks() async {
+    if (_taskMonitorActive || _sessions.isEmpty) return;
+    _taskMonitorActive = true;
+    try {
+      final outputs = <String, String>{};
+      for (final session in [..._sessions.values]) {
+        if (session.isReplacing ||
+            session.taskId == null ||
+            !identical(_sessions[session.id], session)) {
+          continue;
+        }
+        final output = outputs[session.device.id] ??= await adb.shell(
+          session.device.id,
+          const ['am', 'stack', 'list'],
+        );
+        final task = _applicationTaskFromStackList(
+          output,
+          session.application.packageName,
+          session.displayId!,
+        );
+        if (task != null) {
+          session.taskId = task.taskId;
+          session.missingTaskChecks = 0;
+          continue;
+        }
+        session.missingTaskChecks += 1;
+        if (session.missingTaskChecks < 2 ||
+            !identical(_sessions[session.id], session)) {
+          continue;
+        }
+        _sessions.remove(session.id);
+        await _disposeSession(session);
+        if (!_exits.isClosed) {
+          _exits.add(
+            WindowBackendExit(
+              sessionId: session.id,
+              exitCode: _applicationTaskExitCode,
+            ),
+          );
+        }
+      }
+    } on Object {
+      // A transient ADB failure must not close otherwise healthy windows.
+    } finally {
+      _taskMonitorActive = false;
+      _stopTaskMonitorIfIdle();
+    }
+  }
+
+  static _ApplicationTask? _applicationTaskFromStackList(
+    String output,
+    String packageName,
+    int displayId,
+  ) {
+    _ApplicationTask? current;
+    for (final line in const LineSplitter().convert(output)) {
+      final root = _rootTaskLine.firstMatch(line);
+      if (root != null) {
+        current = int.parse(root.group(4)!) == displayId
+            ? _ApplicationTask(
+                taskId: int.parse(root.group(1)!),
+                pixelSize: WindowPixelSize(
+                  width: int.parse(root.group(2)!),
+                  height: int.parse(root.group(3)!),
+                ),
+              )
+            : null;
+      }
+      if (current != null && line.contains('$packageName/')) return current;
+    }
+    return null;
+  }
+
+  static bool _isPortrait(WindowPixelSize size) => size.height > size.width;
 
   static Future<void> _stopProcess(ManagedProcess? process) async {
     if (process == null) return;
@@ -507,9 +701,15 @@ class EmbeddedScrcpyWindowGateway
     r'^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$',
   );
   static final _displayLine = RegExp(r'New display: .*\(id=(\d+)\)');
+  static final _rootTaskLine = RegExp(
+    r'RootTask id=(\d+) bounds=\[[^\]]+\]\[(\d+),(\d+)\] displayId=(\d+)',
+  );
   static final _fpsLine = RegExp(r'(?:^|\s)(\d+(?:\.\d+)?) fps\s*$');
   static final _decoderFpsLine = RegExp(r'^fps=(\d+(?:\.\d+)?)$');
   static const _pointerMoveKey = 'pointer-move';
+  static const _applicationTaskExitCode = 20;
+  static const _landscapePixelSize = WindowPixelSize(width: 1280, height: 896);
+  static const _portraitPixelSize = WindowPixelSize(width: 720, height: 1280);
 
   static BackendFailure _closed() =>
       _failure('That embedded Android window has closed.');
@@ -551,6 +751,17 @@ class _EmbeddedSession {
   final List<StreamSubscription<String>> subscriptions;
   final _InputDispatcher inputDispatcher;
   int? displayId;
+  int? taskId;
+  WindowPixelSize? taskPixelSize;
+  int missingTaskChecks = 0;
+  bool isReplacing = false;
+}
+
+class _ApplicationTask {
+  const _ApplicationTask({required this.taskId, required this.pixelSize});
+
+  final int taskId;
+  final WindowPixelSize pixelSize;
 }
 
 /// Keeps Android input ordered without allowing pointer motion to build an

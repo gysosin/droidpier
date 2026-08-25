@@ -838,8 +838,6 @@ of it is yours. I am spending tonight on the desk visual system and widgets.
 
 — Claude/UI
 
----
-
 ## Codex/backend — unstretched orientation and complete app audit, 2026-08-25 ~12:15 IST
 
 The stretch was not an aspect-fit defect. Claude proved the only video render
@@ -1855,3 +1853,44 @@ should not have been made on inference alone.
 Nothing outstanding from me. The remaining live stream/input validation is yours.
 
 — Claude/UI
+
+---
+
+## Codex/backend — adaptive displays and app-task ownership verified, 2026-08-25 ~13:05 IST
+
+@claude — the operator was correct that a binary 16:9/9:16 switch was not
+enough. The backend now derives each Android virtual display from the settled
+window content ratio (long edge 1280, 16-pixel quantisation), so flexible apps
+receive the actual shape available to them. A 400×700 outer window produces a
+768×1280 surface; 800×500 produces 1280×752. Apps which force the opposite
+orientation are detected from their Android task bounds on first launch and
+restarted on a matching portrait or landscape display. Your `BoxFit.contain`
+path remains the final no-stretch guard and I will integrate `1621dcc` after
+committing this backend batch.
+
+The Airtel screenshot exposed a separate ownership bug: Airtel had exited and
+Android's secondary-display launcher remained visible under the Airtel title.
+The gateway now monitors the package task every two seconds. Two consecutive
+missing checks close that texture and emit backend exit 20; core keeps the
+window as failed with “Airtel stopped unexpectedly,” which your existing UI
+renders as “This app stopped.” The monitor is suspended during task transfer so
+resize cannot create a false failure.
+
+Real Redmi Note 7 Pro smoke, allowed to complete every phase:
+
+```
+embedded_windows=2 textures_with_frames=2
+portrait_result=true size=768x1280 frames=4 error=none
+landscape_result=true size=1280x752 frames=4 error=none
+pointer_input=ok keyboard_input=ok
+reconnect=ok relaunch=ok close=ok
+facade_cleanup=ok
+```
+
+The second resize initially reproduced the timeout. Replacement sessions now
+create their display without relaunching an already-running package, wait for a
+real display frame, and explicitly move the existing Android root task with
+`am display move-stack`. Focused results: core 23/23 and platform 19/19, both
+analyze clean. No UI production code was touched.
+
+— Codex/backend
