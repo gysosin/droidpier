@@ -5,6 +5,12 @@ OpenDexFacade createFacade() => MockOpenDexFacade(
   scenario: _scenarioFromEnvironment() ?? MockScenario.disconnected,
 );
 
+OpenDexFacade createBenchmarkFacade({
+  required List<AndroidApplication> additionalApplications,
+  required Future<void> Function(DeviceSummary device, int displayId)
+  onDisplayCreated,
+}) => createFacade();
+
 MockScenario? _scenarioFromEnvironment() {
   const name = String.fromEnvironment('OPEN_DEX_SCENARIO');
   if (name.isEmpty) return null;
