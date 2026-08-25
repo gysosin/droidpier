@@ -130,6 +130,11 @@ class EmbeddedScrcpyWindowGateway
           '--max-fps=60',
           '--video-codec=h264',
           '--video-bit-rate=12M',
+          // The RGBA texture has fixed dimensions. Without a locked capture,
+          // an app-requested rotation swaps the encoded width and height while
+          // preserving the byte count, so the texture misinterprets portrait
+          // rows as landscape pixels and visibly stretches the image.
+          '--capture-orientation=@',
           '--no-window',
           '--no-audio',
           '--record=$encodedFifo',

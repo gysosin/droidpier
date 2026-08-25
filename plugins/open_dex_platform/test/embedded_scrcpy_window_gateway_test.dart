@@ -68,6 +68,7 @@ void main() {
         containsAll([
           '--no-window',
           '--max-fps=60',
+          '--capture-orientation=@',
           '--start-app=com.android.settings',
         ]),
       );
