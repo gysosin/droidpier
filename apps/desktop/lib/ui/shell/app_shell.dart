@@ -17,6 +17,7 @@ import '../recovery/recovery_overlay.dart';
 import '../settings/desk_settings.dart';
 import '../theme/dex_tokens.dart';
 import '../widgets/link_rail.dart';
+import '../workspace/app_window.dart';
 import '../workspace/window_input.dart';
 import '../workspace/window_switcher.dart';
 import '../workspace/window_model.dart';
@@ -89,6 +90,11 @@ class _AppShellState extends State<AppShell> {
   bool _settingsOpen = false;
   bool _snapEnabled = true;
   bool _drawerOpen = false;
+
+  /// The window shown edge-to-edge with no desk, taskbar, or title bar, or null
+  /// when nothing is fullscreen. F11 toggles it for the focused window; Escape
+  /// leaves it.
+  String? _fullscreenId;
   bool _permissionsOpen = false;
   bool _deviceDialogOpen = false;
   bool _wirelessOpen = false;
@@ -543,12 +549,21 @@ class _AppShellState extends State<AppShell> {
       _toggleDrawer();
       return true;
     }
+    if (event.logicalKey == LogicalKeyboardKey.f11) {
+      _toggleFullscreen();
+      return true;
+    }
     if (HardwareKeyboard.instance.isAltPressed &&
         event.logicalKey == LogicalKeyboardKey.tab) {
       _cycleFocus();
       return true;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
+      // Fullscreen is the most immersive layer, so Escape leaves it first.
+      if (_fullscreenId != null) {
+        _exitFullscreen();
+        return true;
+      }
       if (_diagnosticsOpen) {
         setState(() => _diagnosticsOpen = false);
         return true;
@@ -630,6 +645,57 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
+  /// Enters or leaves edge-to-edge fullscreen for the focused streaming window.
+  ///
+  /// Fullscreen shows only that window's video, filling the whole monitor with
+  /// no desk, taskbar, or title bar. Requires a window that is actually
+  /// streaming — there is nothing to show fullscreen otherwise.
+  void _toggleFullscreen() {
+    if (_fullscreenId != null) {
+      _exitFullscreen();
+      return;
+    }
+    final WorkspaceWindow? target = _workspace.values
+        .cast<WorkspaceWindow?>()
+        .firstWhere(
+          (WorkspaceWindow? w) =>
+              w != null &&
+              w.isFocused &&
+              !w.isMinimised &&
+              w.surface != null &&
+              w.session.status == WindowSessionStatus.streaming,
+          orElse: () => null,
+        );
+    if (target == null) return;
+    setState(() {
+      _fullscreenId = target.id;
+      _drawerOpen = false;
+      _settingsOpen = false;
+      _diagnosticsOpen = false;
+    });
+    widget.facade.focusWindow(target.id);
+  }
+
+  void _exitFullscreen() {
+    if (_fullscreenId == null) return;
+    setState(() => _fullscreenId = null);
+  }
+
+  /// The window currently shown fullscreen, or null if it has closed or stopped
+  /// streaming — in which case fullscreen must fall away rather than hold a dead
+  /// black screen.
+  WorkspaceWindow? get _fullscreenWindow {
+    final String? id = _fullscreenId;
+    if (id == null) return null;
+    final WorkspaceWindow? w = _workspace[id];
+    if (w == null ||
+        w.surface == null ||
+        w.session.status != WindowSessionStatus.streaming) {
+      return null;
+    }
+    return w;
+  }
+
   @override
   Widget build(BuildContext context) {
     // One Material at the root of the product.
@@ -663,6 +729,14 @@ class _AppShellState extends State<AppShell> {
       children: <Widget>[
         _main(),
         ?_overlay(),
+        // Edge-to-edge fullscreen: only the phone's video, filling the monitor,
+        // above the desk and the launcher but below recovery — a dropped link
+        // still takes over the screen. Falls away on its own if the window
+        // closes or stops streaming (see [_fullscreenWindow]).
+        if (_fullscreenWindow case final WorkspaceWindow w)
+          Positioned.fill(
+            child: WindowStage(window: w, intents: _intents),
+          ),
         // Recovery covers everything: nothing else is usable while the link is
         // down, and pretending otherwise would invite dead clicks.
         // Held back rather than toggled on the raw phase. This overlay covers

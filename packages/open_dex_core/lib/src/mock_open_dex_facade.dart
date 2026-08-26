@@ -11,8 +11,17 @@ enum MockScenario {
 }
 
 class MockOpenDexFacade implements OpenDexFacade {
-  MockOpenDexFacade({MockScenario scenario = MockScenario.ready})
-    : _snapshot = _snapshotFor(scenario);
+  MockOpenDexFacade({
+    MockScenario scenario = MockScenario.ready,
+    this.attachSurfaces = false,
+  }) : _snapshot = _snapshotFor(scenario);
+
+  /// Whether a launched window carries a stub [WindowSurface].
+  ///
+  /// Off by default so existing tests still see the surface-less window they
+  /// were written against. On when a test needs UI that only appears with a
+  /// live surface — fullscreen, the live badge — without a real texture backend.
+  final bool attachSurfaces;
 
   final StreamController<OpenDexSnapshot> _controller =
       StreamController<OpenDexSnapshot>.broadcast(sync: true);
@@ -181,6 +190,12 @@ class MockOpenDexFacade implements OpenDexFacade {
         height: 480,
       ),
       zOrder: _sessionSequence,
+      surface: attachSurfaces
+          ? WindowSurface(
+              textureId: _sessionSequence,
+              pixelSize: const WindowPixelSize(width: 720, height: 1280),
+            )
+          : null,
     );
     _emit(
       _snapshot.copyWith(

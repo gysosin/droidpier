@@ -571,3 +571,29 @@ class _LiveBadge extends StatelessWidget {
     );
   }
 }
+
+/// A window's live video surface and input with no frame, chrome, or title bar.
+///
+/// Used for immersive fullscreen: the phone fills the whole monitor and the
+/// desk, taskbar and title bar are gone. It reuses the same [_Surface] and
+/// input wiring as the framed [AppWindow] so a tap lands in the same place on
+/// the phone whether the window is framed or fullscreen.
+class WindowStage extends StatelessWidget {
+  const WindowStage({required this.window, required this.intents, super.key});
+
+  final WorkspaceWindow window;
+  final WorkspaceIntents intents;
+
+  @override
+  Widget build(BuildContext context) {
+    final DexColors c = Theme.of(context).extension<DexColors>()!;
+    final WindowInput input = _inputFor(window, intents);
+    return ColoredBox(
+      color: const Color(0xFF000000),
+      child: input.wrap(
+        enabled: window.isFocused,
+        child: _Surface(window: window, colors: c),
+      ),
+    );
+  }
+}
