@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
@@ -8,19 +9,75 @@ import '../theme/dex_colors.dart';
 ///
 /// Painted rather than shipped as an image so it stays crisp at any size and
 /// follows the theme's signal colour for the second hand.
-class AnalogClock extends StatelessWidget {
-  const AnalogClock({required this.now, this.showSeconds = true, super.key});
+///
+/// When [live], it runs its own one-second ticker and repaints only itself
+/// (wrapped in a `RepaintBoundary`), so the second hand is truly live without
+/// the whole shell — which ticks far more slowly — rebuilding behind it. When
+/// not live (tests, goldens) it paints the fixed [now] and never ticks.
+class AnalogClock extends StatefulWidget {
+  const AnalogClock({
+    required this.now,
+    this.showSeconds = true,
+    this.live = false,
+    super.key,
+  });
 
   final DateTime now;
   final bool showSeconds;
+  final bool live;
+
+  @override
+  State<AnalogClock> createState() => _AnalogClockState();
+}
+
+class _AnalogClockState extends State<AnalogClock> {
+  Timer? _timer;
+  late DateTime _now = widget.now;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.live) _startTicking();
+  }
+
+  @override
+  void didUpdateWidget(AnalogClock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.live && _timer == null) {
+      _startTicking();
+    } else if (!widget.live) {
+      _timer?.cancel();
+      _timer = null;
+      _now = widget.now;
+    }
+  }
+
+  void _startTicking() {
+    _now = DateTime.now();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
-    return AspectRatio(
-      aspectRatio: 1,
-      child: CustomPaint(
-        painter: _ClockPainter(now: now, signal: c.signal, seconds: showSeconds),
+    return RepaintBoundary(
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: CustomPaint(
+          painter: _ClockPainter(
+            now: _now,
+            signal: c.signal,
+            seconds: widget.showSeconds,
+          ),
+        ),
       ),
     );
   }

@@ -902,6 +902,8 @@ class _AppShellState extends State<AppShell> {
                 .where((WorkspaceWindow w) => w.isMinimised)
                 .map((WorkspaceWindow w) => w.id)
                 .toSet(),
+            // Live self-ticking clock in the product; tests pass a fixed `now`.
+            liveClock: widget.now == null,
           ),
         ),
       ],

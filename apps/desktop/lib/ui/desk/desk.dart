@@ -42,6 +42,7 @@ class Desk extends StatefulWidget {
     required this.workspace,
     required this.windows,
     required this.minimisedWindows,
+    this.liveClock = false,
     super.key,
   });
 
@@ -91,6 +92,10 @@ class Desk extends StatefulWidget {
   /// Passed through to the dock so a minimised window can be restored from it.
   final List<WorkspaceWindow> windows;
   final Set<String> minimisedWindows;
+
+  /// Whether the analog clock runs its own live one-second ticker (product) or
+  /// paints the fixed [now] (tests/goldens).
+  final bool liveClock;
 
   @override
   State<Desk> createState() => _DeskState();
@@ -163,6 +168,7 @@ class _DeskState extends State<Desk> {
               applications: snapshot.applications,
               onLaunch: widget.onLaunchApplication,
               onWebSearch: widget.onWebSearch,
+              liveClock: widget.liveClock,
             ),
           ),
         // App windows: over the desk's furniture, under its taskbar, and inset
@@ -249,6 +255,7 @@ class _Furniture extends StatelessWidget {
     required this.applications,
     required this.onLaunch,
     required this.onWebSearch,
+    required this.liveClock,
   });
 
   final DateTime now;
@@ -256,6 +263,7 @@ class _Furniture extends StatelessWidget {
   final List<AndroidApplication> applications;
   final ValueChanged<AndroidApplication> onLaunch;
   final ValueChanged<String> onWebSearch;
+  final bool liveClock;
 
   /// The bare clock's diameter, and the width below which it is dropped so it
   /// cannot collide with the search bars.
@@ -330,7 +338,7 @@ class _Furniture extends StatelessWidget {
                           ),
                         ],
                       ),
-                      child: AnalogClock(now: now),
+                      child: AnalogClock(now: now, live: liveClock),
                     ),
                   ),
                 ),

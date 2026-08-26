@@ -68,6 +68,10 @@ static void my_application_activate(GApplication* application) {
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
       project, self->dart_entrypoint_arguments);
+  // Impeller's GLES backend leaves icon-font glyphs blank on this Intel UHD
+  // GPU (the whole Material icon set renders invisible), while the Skia
+  // backend draws them correctly. Force Skia until Impeller-on-Linux is solid.
+  fl_dart_project_set_enable_impeller(project, FALSE);
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;
