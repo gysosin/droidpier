@@ -93,6 +93,7 @@ void main() {
         tester,
         size,
         AppDrawer(
+          onDismiss: () {},
           status: LoadStatus.ready,
           applications: <AndroidApplication>[
             for (final String l in <String>[

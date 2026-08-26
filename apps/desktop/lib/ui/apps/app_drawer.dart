@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:open_dex_api/open_dex_api.dart';
@@ -8,7 +9,6 @@ import '../theme/dex_theme.dart';
 import '../theme/dex_glass.dart';
 import '../theme/dex_tokens.dart';
 import '../util/app_display_name.dart';
-import '../widgets/bench_backdrop.dart';
 
 /// App drawer.
 ///
@@ -23,6 +23,7 @@ class AppDrawer extends StatefulWidget {
     required this.applications,
     required this.onLaunch,
     required this.onRefresh,
+    required this.onDismiss,
     super.key,
   });
 
@@ -30,6 +31,9 @@ class AppDrawer extends StatefulWidget {
   final List<AndroidApplication> applications;
   final ValueChanged<String> onLaunch;
   final VoidCallback onRefresh;
+
+  /// Tapping the blurred area behind the icons dismisses the drawer.
+  final VoidCallback onDismiss;
 
   @override
   State<AppDrawer> createState() => _AppDrawerState();
@@ -87,70 +91,58 @@ class _AppDrawerState extends State<AppDrawer> {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
     final TextTheme t = Theme.of(context).textTheme;
     final List<AndroidApplication> visible = _visible;
-    final int hidden = widget.applications.length - visible.length;
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: BenchBackdrop(
-        // The reference's drawer is dark glass over the wallpaper, not the
-        // bare wallpaper. That is also what keeps the text readable: muted
-        // slate on a lit blue-violet gradient measures about 3.3:1, and the
-        // scrim is what carries it back over 4.5:1.
-        child: ColoredBox(
-          color: DexGlass.of(context).substrate,
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(DexSpace.xxl),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: <Widget>[
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text('Your apps', style: t.headlineMedium),
-                            const SizedBox(height: DexSpace.xs),
-                            Text(
-                              'Open any app in its own window on the desk.',
-                              style: t.bodyMedium?.copyWith(color: c.muted),
-                            ),
-                          ],
-                        ),
-                      ),
-                      _SystemToggle(
-                        value: _showSystem,
-                        onChanged: (bool v) => setState(() => _showSystem = v),
-                        colors: c,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: DexSpace.lg),
-                  _SearchField(
-                    controller: _query,
-                    focusNode: _searchFocus,
-                    colors: c,
-                    onChanged: (_) => setState(() {}),
-                    onSubmitted: (_) => _launchFirst(),
-                  ),
-                  const SizedBox(height: DexSpace.md),
-                  // Machine readout: how much of the catalog you are looking at.
-                  Text(
-                    hidden > 0
-                        ? '${visible.length} shown  ·  $hidden hidden'
-                        : '${visible.length} apps',
-                    style: DexTheme.data(c, size: 11),
-                  ),
-                  const SizedBox(height: DexSpace.md),
-                  Expanded(child: _body(context, c, t, visible)),
-                ],
+    // A floating launcher, GNOME/Wayland-overview style: the desk shows through
+    // a blur behind a centred field and a grid of app icons — no opaque panel,
+    // no header, no bars. Tapping the blurred area dismisses.
+    return Stack(
+      children: <Widget>[
+        Positioned.fill(
+          child: GestureDetector(
+            onTap: widget.onDismiss,
+            behavior: HitTestBehavior.opaque,
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+              child: ColoredBox(
+                color: Colors.black.withValues(
+                  alpha: Theme.of(context).brightness == Brightness.dark
+                      ? 0.5
+                      : 0.28,
+                ),
               ),
             ),
           ),
         ),
-      ),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: DexSpace.xxl,
+              vertical: DexSpace.xl,
+            ),
+            child: Column(
+              children: <Widget>[
+                // A slim, centred search. 80-odd apps still need one; kept
+                // narrow and unobtrusive so it reads as part of the overview,
+                // not a toolbar.
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: _SearchField(
+                      controller: _query,
+                      focusNode: _searchFocus,
+                      colors: c,
+                      onChanged: (_) => setState(() {}),
+                      onSubmitted: (_) => _launchFirst(),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: DexSpace.xl),
+                Expanded(child: _body(context, c, t, visible)),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -188,18 +180,26 @@ class _AppDrawerState extends State<AppDrawer> {
       );
     }
 
-    return GridView.builder(
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 132,
-        mainAxisExtent: 116,
-        crossAxisSpacing: DexSpace.md,
-        mainAxisSpacing: DexSpace.md,
-      ),
-      itemCount: visible.length,
-      itemBuilder: (BuildContext context, int i) => _AppTile(
-        app: visible[i],
-        colors: c,
-        onLaunch: () => widget.onLaunch(visible[i].packageName),
+    // Centred grid of icons, overview-style, capped so it stays a tidy block
+    // in the middle rather than stretching across a wide desk.
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 900),
+        child: GridView.builder(
+          padding: const EdgeInsets.symmetric(vertical: DexSpace.md),
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 116,
+            mainAxisExtent: 108,
+            crossAxisSpacing: DexSpace.lg,
+            mainAxisSpacing: DexSpace.lg,
+          ),
+          itemCount: visible.length,
+          itemBuilder: (BuildContext context, int i) => _AppTile(
+            app: visible[i],
+            colors: c,
+            onLaunch: () => widget.onLaunch(visible[i].packageName),
+          ),
+        ),
       ),
     );
   }
@@ -259,32 +259,6 @@ class _SearchField extends StatelessWidget {
   }
 }
 
-class _SystemToggle extends StatelessWidget {
-  const _SystemToggle({
-    required this.value,
-    required this.onChanged,
-    required this.colors,
-  });
-
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final DexColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    return TextButton(
-      onPressed: () => onChanged(!value),
-      style: TextButton.styleFrom(
-        foregroundColor: value ? colors.signal : colors.muted,
-        minimumSize: const Size(0, DexHit.minimum),
-      ),
-      child: Text(value ? 'Hide system apps' : 'Show system apps'),
-    );
-  }
-}
-
-/// One app. The icon is the phone's own PNG when it sent one; otherwise a
-/// lettered tile, so the grid never has holes in it.
 class _AppTile extends StatelessWidget {
   const _AppTile({
     required this.app,
@@ -315,17 +289,13 @@ class _AppTile extends StatelessWidget {
             duration: DexDuration.micro,
             curve: DexMotion.arrive,
             padding: const EdgeInsets.all(DexSpace.sm),
+            // Borderless: the icon floats over the blurred desk, with only a
+            // faint rounded highlight on hover — no boxed tile.
             decoration: BoxDecoration(
               color: hovered
-                  ? DexGlass.of(context).fillStrong
-                  : DexGlass.of(context).fill,
+                  ? DexGlass.of(context).fill
+                  : Colors.transparent,
               borderRadius: BorderRadius.circular(DexRadius.card),
-              border: Border.all(
-                color: hovered
-                    ? DexGlass.of(context).strokeStrong
-                    : DexGlass.of(context).stroke,
-                width: DexStroke.hairline,
-              ),
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,

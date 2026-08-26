@@ -87,6 +87,7 @@ class _PreviewAppState extends State<PreviewApp> {
           children: <Widget>[
             Expanded(
               child: AppDrawer(
+                onDismiss: () {},
                 status: state.applicationStatus,
                 applications: state.applications,
                 onLaunch: (String pkg) => _facade.launchApplication(pkg),

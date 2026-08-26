@@ -857,18 +857,18 @@ class _AppShellState extends State<AppShell> {
 
   Widget? _overlay() {
     if (_drawerOpen) {
-      return _Overlay(
+      // The drawer is full-bleed: it paints its own blurred scrim and centres
+      // its icons, so it is not wrapped in the settings card.
+      return AppDrawer(
+        status: _s.applicationStatus,
+        applications: _s.applications,
+        onLaunch: (String pkg) {
+          widget.facade.launchApplication(pkg);
+          // Launching returns you to the desk; the window opens beside it.
+          setState(() => _drawerOpen = false);
+        },
+        onRefresh: () => widget.facade.discoverDevices(),
         onDismiss: () => setState(() => _drawerOpen = false),
-        child: AppDrawer(
-          status: _s.applicationStatus,
-          applications: _s.applications,
-          onLaunch: (String pkg) {
-            widget.facade.launchApplication(pkg);
-            // Launching returns you to the desk; the window opens beside it.
-            setState(() => _drawerOpen = false);
-          },
-          onRefresh: () => widget.facade.discoverDevices(),
-        ),
       );
     }
     if (_settingsOpen) {

@@ -127,7 +127,9 @@ void main() {
       for (int i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 120));
       }
-      expect(find.text('Your apps'), findsWidgets);
+      // The drawer opened: its search field is present (the old 'Your apps'
+      // header was removed in the floating-launcher redesign).
+      expect(find.byType(EditableText), findsOneWidget);
       await expectLater(
         find.byType(AppShell),
         matchesGoldenFile('goldens/shell_launcher_$mode.png'),

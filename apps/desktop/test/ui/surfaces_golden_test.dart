@@ -84,6 +84,7 @@ void main() {
       await tester.pumpWidget(
         _harness(
           AppDrawer(
+            onDismiss: () {},
             status: LoadStatus.ready,
             applications: const <AndroidApplication>[
               AndroidApplication(
@@ -143,6 +144,7 @@ void main() {
             children: <Widget>[
               Expanded(
                 child: AppDrawer(
+                  onDismiss: () {},
                   status: LoadStatus.ready,
                   applications: <AndroidApplication>[
                     for (final String l in labels)

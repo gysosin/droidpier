@@ -27,6 +27,7 @@ Widget _wrap(Widget child, ThemeData theme) => MaterialApp(
 );
 
 Widget _drawer({ValueChanged<String>? onLaunch}) => AppDrawer(
+  onDismiss: () {},
   status: LoadStatus.ready,
   applications: <AndroidApplication>[
     _app('Camera'),
@@ -139,18 +140,16 @@ void main() {
       expect(launched, 'com.example.chrome');
     });
 
-    testWidgets('system apps are hidden until asked for', (
+    testWidgets('system apps stay out of the launcher grid', (
       WidgetTester tester,
     ) async {
+      // The floating launcher shows user apps only; system packages are noise
+      // and there is no toggle cluttering the overview.
       await tester.pumpWidget(_wrap(_drawer(), DexTheme.dark()));
       await tester.pump();
 
       expect(find.text('System UI'), findsNothing);
-
-      await tester.tap(find.text('Show system apps'));
-      await tester.pump();
-
-      expect(find.text('System UI'), findsOneWidget);
+      expect(find.text('Show system apps'), findsNothing);
     });
 
     testWidgets('an empty search offers a way out', (
