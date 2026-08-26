@@ -16,7 +16,6 @@ import '../motion/sustained.dart';
 import '../recovery/recovery_overlay.dart';
 import '../settings/desk_settings.dart';
 import '../theme/dex_tokens.dart';
-import '../widgets/link_rail.dart';
 import '../theme/wallpapers.dart';
 import '../workspace/app_window.dart';
 import '../workspace/window_input.dart';
@@ -33,11 +32,10 @@ import '../wireless/wireless_pairing_dialog.dart';
 ///
 /// Layout, once the link is up:
 ///
-///     ┌──────────────────────────────┬────────────┐
-///     │  workspace / drawer          │ side panel │
-///     ├──────────────────────────────┴────────────┤
-///     │  taskbar                                  │
-///     │  link rail trace                          │
+///     ┌───────────────────────────────────────────┐
+///     │  workspace / drawer          │ side panel  │
+///     │                                             │
+///     │            [ floating dock ]                │
 ///     └───────────────────────────────────────────┘
 ///
 /// Streamed apps are external OS windows owned by scrcpy, so the workspace is
@@ -853,7 +851,6 @@ class _AppShellState extends State<AppShell> {
                 .toSet(),
           ),
         ),
-        LinkRailTrace(telemetry: _s.telemetry, live: !_recovering),
       ],
     );
   }

@@ -98,8 +98,10 @@ class _DeskState extends State<Desk> {
   bool _mirrorOpen = false;
   bool _notificationsOpen = false;
 
-  /// Narrow enough to sit beside the widget column without crowding it.
-  static const double _taskbarHeight = 56;
+  /// The band reserved at the bottom for the floating dock, so a maximised
+  /// window stays above it rather than running underneath. Covers the dock's
+  /// glass (~52) plus its float margin (~12) with a small gap.
+  static const double _taskbarHeight = 72;
   static const double _mirrorWidth = 208;
   static const double _widgetColumnWidth = 300;
 

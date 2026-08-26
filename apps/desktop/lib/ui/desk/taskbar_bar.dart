@@ -1,4 +1,3 @@
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:open_dex_api/open_dex_api.dart';
@@ -40,64 +39,58 @@ class TaskbarBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
-    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     final List<WorkspaceWindow> live = windows
         .where(
           (WorkspaceWindow w) => w.session.status != WindowSessionStatus.closed,
         )
         .toList();
 
-    final DexGlass glass = DexGlass.of(context);
-
-    // Not a [GlassPanel]: the taskbar is flush to three edges, so it takes a
-    // single top hairline rather than a rounded border, and no shadow — a
-    // shadow on a flush edge reads as a seam.
-    //
-    // Blur is dropped while a window streams (GlassBlurScope): this bar spans
-    // the full width directly over the video, so its BackdropFilter re-blurs the
-    // whole stream every frame otherwise. A flatter, more opaque fill stands in.
-    final bool blur = GlassBlurScope.of(context);
-    return ClipRect(
-      child: _MaybeBlur(
-        blur: blur,
-        sigma: glass.blur,
-        child: Container(
-          height: 56,
-          padding: const EdgeInsets.symmetric(
-            horizontal: DexSpace.md,
-            vertical: DexSpace.sm,
-          ),
-          decoration: BoxDecoration(
-            color: isDark
-                ? Colors.black.withValues(alpha: blur ? 0.30 : 0.68)
-                : Colors.white.withValues(alpha: blur ? 0.62 : 0.90),
-            border: Border(
-              top: BorderSide(color: glass.stroke, width: DexStroke.hairline),
-            ),
-          ),
-          child: Row(
-            children: <Widget>[
-              _AppsButton(onPressed: onOpenLauncher, colors: c),
+    // A floating dock, not a full-width bar. It sits above the bottom edge as a
+    // rounded glass pill sized to its contents — apps button, the running apps,
+    // then the tray — so the desk reads as a Wayland-style floating UI rather
+    // than a taskbar with edge-to-edge lines. GlassPanel already drops its blur
+    // while a window streams (GlassBlurScope), so this needs no special-casing.
+    return Padding(
+      padding: const EdgeInsets.only(bottom: DexSpace.md),
+      child: GlassPanel(
+        radius: 22,
+        padding: const EdgeInsets.symmetric(
+          horizontal: DexSpace.sm,
+          vertical: DexSpace.xs,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            _AppsButton(onPressed: onOpenLauncher, colors: c),
+            if (live.isNotEmpty) ...<Widget>[
               const SizedBox(width: DexSpace.sm),
-              Expanded(
-                child: ListView.separated(
+              // Bounded so a dozen open apps scroll inside the dock rather than
+              // stretching it across the screen.
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  itemCount: live.length,
-                  separatorBuilder: (BuildContext _, int _) =>
-                      const SizedBox(width: DexSpace.sm),
-                  itemBuilder: (BuildContext context, int i) => _TaskEntry(
-                    window: live[i],
-                    minimised: minimised.contains(live[i].id),
-                    colors: c,
-                    onFocus: () => onFocus(live[i].id),
-                    onClose: () => onClose(live[i].id),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      for (int i = 0; i < live.length; i++) ...<Widget>[
+                        if (i > 0) const SizedBox(width: DexSpace.xs),
+                        _TaskEntry(
+                          window: live[i],
+                          minimised: minimised.contains(live[i].id),
+                          colors: c,
+                          onFocus: () => onFocus(live[i].id),
+                          onClose: () => onClose(live[i].id),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(width: DexSpace.md),
-              trailing,
             ],
-          ),
+            const SizedBox(width: DexSpace.sm),
+            trailing,
+          ],
         ),
       ),
     );
@@ -508,32 +501,6 @@ class _Bell extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Wraps [child] in a backdrop blur only when [blur] is true.
-///
-/// The taskbar spans the full width over the video, so its blur is switched off
-/// while a window streams — a full-width BackdropFilter re-blurs the whole
-/// stream every frame otherwise.
-class _MaybeBlur extends StatelessWidget {
-  const _MaybeBlur({
-    required this.blur,
-    required this.sigma,
-    required this.child,
-  });
-
-  final bool blur;
-  final double sigma;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!blur) return child;
-    return BackdropFilter(
-      filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-      child: child,
     );
   }
 }
