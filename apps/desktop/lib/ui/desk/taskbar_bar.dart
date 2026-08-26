@@ -7,8 +7,10 @@ import '../motion/dex_motion.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
 import '../theme/dex_glass.dart';
+import '../apps/app_glyph.dart';
 import '../theme/glass.dart';
 import '../theme/dex_tokens.dart';
+import '../util/app_display_name.dart';
 import '../workspace/window_model.dart';
 
 /// The taskbar, after the Meridian Desk reference.
@@ -234,9 +236,21 @@ class _TaskEntry extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
+                  // The app's real launcher icon leads the entry, so a running
+                  // app is recognised by its icon the way it is on any desktop
+                  // — not by a package name that often is not the app's name.
+                  AppGlyph(app: window.session.application, size: 22),
+                  const SizedBox(width: DexSpace.sm),
                   Flexible(
                     child: Text(
-                      window.session.application.label,
+                      isPlaceholderLabel(
+                        window.session.application.label,
+                        window.session.application.packageName,
+                      )
+                          ? displayNameFor(
+                              window.session.application.packageName,
+                            )
+                          : window.session.application.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.labelLarge?.copyWith(

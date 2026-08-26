@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -883,14 +884,22 @@ class _Overlay extends StatelessWidget {
 
     final Widget body = Stack(
       children: <Widget>[
-        // Scrim: dismisses, and drops the desk back so the window reads
-        // as being in front of it.
+        // Scrim: blurs and darkens the desk behind, dismisses on tap, and drops
+        // the desk back so the drawer reads as floating in front of it. The
+        // blur is what makes opening the launcher feel like frosted glass over
+        // the desktop rather than a flat panel dropped on top. Safe over a live
+        // stream now that the desk-icon re-decode flicker is fixed — this is a
+        // single deliberate, momentary filter, not the dozens of always-on desk
+        // panels that were mistaken for the cause earlier.
         Positioned.fill(
           child: GestureDetector(
             onTap: onDismiss,
             behavior: HitTestBehavior.opaque,
-            child: ColoredBox(
-              color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.2),
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+              child: ColoredBox(
+                color: Colors.black.withValues(alpha: isDark ? 0.55 : 0.30),
+              ),
             ),
           ),
         ),
