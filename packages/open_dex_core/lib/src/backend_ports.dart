@@ -162,6 +162,12 @@ abstract interface class WindowSurfaceUpdateGateway {
   Stream<WindowBackendSession> get surfaceUpdates;
 }
 
+/// Optional capability for gateways that can inject Android navigation keys
+/// (Home/Back/Recents/Menu/Search) into a window's display.
+abstract interface class NavKeyWindowGateway {
+  Future<void> sendNavKey(String sessionId, AndroidNavKey key);
+}
+
 abstract interface class DeviceCommandGateway {
   Future<void> setVolume(String stream, int value);
 

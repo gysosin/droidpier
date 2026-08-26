@@ -35,6 +35,9 @@ abstract interface class OpenDexFacade {
 
   Future<VoidResult> sendKey(String sessionId, WindowKeySample sample);
 
+  /// Injects an Android navigation key into the focused window's display.
+  Future<VoidResult> sendNavKey(String sessionId, AndroidNavKey key);
+
   Future<VoidResult> setClipboardText(String text);
 
   Future<VoidResult> setClipboardSync(bool enabled);

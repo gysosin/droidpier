@@ -1,4 +1,3 @@
-
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -13,11 +12,11 @@ import '../theme/glass.dart';
 import '../theme/dex_tokens.dart';
 import '../workspace/window_model.dart';
 
-/// The taskbar, after the Meridian Desk reference.
+/// The bottom bar, after the DEX OS reference (home_screen / multiple_apps).
 ///
-/// An `[Apps]` button, then a dock-style strip of running apps shown as their
-/// launcher icons with a running dot beneath each — the name lives in the
-/// tooltip. Icons keep the strip compact however many apps are open.
+/// A segmented bar, not one pill: a nav pill (menu·home·back·search) and the
+/// running apps + media on the left, the apps-grid button in the centre, and
+/// the system tray on the right — each a floating rounded-glass cluster.
 class TaskbarBar extends StatelessWidget {
   const TaskbarBar({
     required this.windows,
@@ -28,23 +27,30 @@ class TaskbarBar extends StatelessWidget {
     required this.trailing,
     this.media,
     this.onMediaAction,
+    this.onNavKey,
+    this.navEnabled = false,
     super.key,
   });
 
   final List<WorkspaceWindow> windows;
   final Set<String> minimised;
+
+  /// The centre apps-grid button.
   final VoidCallback onOpenLauncher;
   final ValueChanged<String> onFocus;
   final ValueChanged<String> onClose;
 
-  /// The system tray, which sits at the opposite end.
+  /// The system tray, at the right.
   final Widget trailing;
 
-  /// The currently playing media, folded into the bar the way the DEX OS
-  /// reference does — art, title and transport ride the dock rather than a
-  /// separate desk card. Null (or unavailable playback) hides the strip.
+  /// The currently playing media, shown as a pill on the left.
   final MediaState? media;
   final ValueChanged<MediaAction>? onMediaAction;
+
+  /// Android navigation keys for the nav pill. Enabled only when a window is
+  /// focused (the keys inject into that window's display).
+  final ValueChanged<AndroidNavKey>? onNavKey;
+  final bool navEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -55,45 +61,38 @@ class TaskbarBar extends StatelessWidget {
         )
         .toList();
 
-    // The media strip rides the dock only when the desk is wide enough to hold
-    // it beside the apps and tray; on a narrow window it would push the
-    // content-sized pill past the screen edge.
+    final double width = MediaQuery.sizeOf(context).width;
     final bool showMedia =
         media != null &&
         media!.playback != PlaybackState.unavailable &&
         onMediaAction != null &&
-        MediaQuery.sizeOf(context).width >= 900;
+        width >= 900;
+    // The nav pill is dropped on a narrow desk so the fixed clusters cannot
+    // push the full-width bar past the screen edge.
+    final bool showNav = onNavKey != null && width >= 760;
 
-    // A floating dock, not a full-width bar. It sits above the bottom edge as a
-    // rounded glass pill sized to its contents — apps button, the running apps,
-    // then the tray — so the desk reads as a Wayland-style floating UI rather
-    // than a taskbar with edge-to-edge lines. GlassPanel already drops its blur
-    // while a window streams (GlassBlurScope), so this needs no special-casing.
     return Padding(
-      padding: const EdgeInsets.only(bottom: DexSpace.md),
-      child: GlassPanel(
-        radius: 22,
-        // Borderless: the dock reads as a clean floating pill, separated from
-        // the desk by its shadow alone rather than a hairline edge.
-        stroke: Colors.transparent,
-        padding: const EdgeInsets.symmetric(
-          horizontal: DexSpace.sm,
-          vertical: DexSpace.xs,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            _AppsButton(onPressed: onOpenLauncher, colors: c),
-            if (showMedia) ...<Widget>[
-              const SizedBox(width: DexSpace.sm),
-              _MediaMini(media: media!, onAction: onMediaAction!, colors: c),
-            ],
-            if (live.isNotEmpty) ...<Widget>[
-              const SizedBox(width: DexSpace.sm),
-              // Bounded so a dozen open apps scroll inside the dock rather than
-              // stretching it across the screen.
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
+      padding: const EdgeInsets.only(
+        left: DexSpace.lg,
+        right: DexSpace.lg,
+        bottom: DexSpace.md,
+      ),
+      child: Row(
+        children: <Widget>[
+          // LEFT cluster: nav pill, running apps, media — each a floating pill.
+          if (showNav)
+            _Pill(
+              child: _NavPill(
+                onNavKey: onNavKey!,
+                enabled: navEnabled,
+                colors: c,
+              ),
+            ),
+          if (live.isNotEmpty) ...<Widget>[
+            const SizedBox(width: DexSpace.sm),
+            _Pill(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -113,20 +112,109 @@ class TaskbarBar extends StatelessWidget {
                   ),
                 ),
               ),
-            ],
-            const SizedBox(width: DexSpace.sm),
-            trailing,
+            ),
           ],
-        ),
+          if (showMedia) ...<Widget>[
+            const SizedBox(width: DexSpace.sm),
+            _Pill(
+              child: _MediaMini(media: media!, onAction: onMediaAction!, colors: c),
+            ),
+          ],
+          const Spacer(),
+          // CENTRE: the apps-grid button.
+          _AppsGridButton(onPressed: onOpenLauncher, colors: c),
+          const Spacer(),
+          // RIGHT: the system tray.
+          _Pill(child: trailing),
+        ],
       ),
     );
   }
 }
 
-class _AppsButton extends StatelessWidget {
-  const _AppsButton({required this.onPressed, required this.colors});
+/// A floating rounded-glass cluster — the shape every group in the bar takes.
+class _Pill extends StatelessWidget {
+  const _Pill({required this.child});
 
-  final VoidCallback onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassPanel(
+      radius: 22,
+      stroke: Colors.transparent,
+      padding: const EdgeInsets.symmetric(
+        horizontal: DexSpace.sm,
+        vertical: DexSpace.xs,
+      ),
+      child: child,
+    );
+  }
+}
+
+/// The Android navigation pill: menu · home · back · search.
+///
+/// The keys inject into the focused window's display, so the pill is disabled
+/// (dimmed, no taps) when nothing is focused — honest rather than a dead button.
+class _NavPill extends StatelessWidget {
+  const _NavPill({
+    required this.onNavKey,
+    required this.enabled,
+    required this.colors,
+  });
+
+  final ValueChanged<AndroidNavKey> onNavKey;
+  final bool enabled;
+  final DexColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: enabled ? 1 : 0.4,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          _NavButton(
+            icon: Icons.menu,
+            label: 'Menu',
+            onPressed: enabled ? () => onNavKey(AndroidNavKey.menu) : null,
+            colors: colors,
+          ),
+          _NavButton(
+            icon: Icons.radio_button_unchecked,
+            label: 'Home',
+            onPressed: enabled ? () => onNavKey(AndroidNavKey.home) : null,
+            colors: colors,
+          ),
+          _NavButton(
+            icon: Icons.arrow_back_ios_new,
+            label: 'Back',
+            onPressed: enabled ? () => onNavKey(AndroidNavKey.back) : null,
+            colors: colors,
+          ),
+          _NavButton(
+            icon: Icons.search,
+            label: 'Search',
+            onPressed: enabled ? () => onNavKey(AndroidNavKey.search) : null,
+            colors: colors,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NavButton extends StatelessWidget {
+  const _NavButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    required this.colors,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
   final DexColors colors;
 
   @override
@@ -134,36 +222,24 @@ class _AppsButton extends StatelessWidget {
     final DexGlass glass = DexGlass.of(context);
     return Semantics(
       button: true,
-      label: 'Your apps',
+      enabled: onPressed != null,
+      label: label,
       child: Tooltip(
-        message: 'Your apps',
+        message: label,
         child: HoverLift(
           builder: (BuildContext context, bool hovered) => InkWell(
             onTap: onPressed,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(DexRadius.card),
             child: AnimatedContainer(
               duration: DexDuration.micro,
               curve: DexMotion.arrive,
+              width: 40,
               height: 40,
-              padding: const EdgeInsets.symmetric(horizontal: DexSpace.md),
               decoration: BoxDecoration(
-                color: hovered
-                    ? colors.signal.withValues(alpha: 0.85)
-                    : glass.fillStrong,
+                color: hovered ? glass.fillStrong : Colors.transparent,
                 borderRadius: BorderRadius.circular(DexRadius.card),
-                border: Border.all(
-                  color: hovered ? colors.signal : glass.stroke,
-                  width: DexStroke.hairline,
-                ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Icon(Icons.apps, size: 17, color: colors.text),
-                  const SizedBox(width: DexSpace.sm),
-                  Text('Apps', style: Theme.of(context).textTheme.labelLarge),
-                ],
-              ),
+              child: Icon(icon, size: 17, color: colors.text),
             ),
           ),
         ),
@@ -172,9 +248,52 @@ class _AppsButton extends StatelessWidget {
   }
 }
 
-/// Now playing, folded into the dock: album art, the title and artist, and a
-/// prev / play-pause / next transport — the DEX OS reference carries media in
-/// the bar rather than in a desk card.
+/// The centre apps-grid button — a filled square with a 2×2 grid, as the
+/// reference has it.
+class _AppsGridButton extends StatelessWidget {
+  const _AppsGridButton({required this.onPressed, required this.colors});
+
+  final VoidCallback onPressed;
+  final DexColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Your apps',
+      child: Tooltip(
+        message: 'Your apps',
+        child: HoverLift(
+          builder: (BuildContext context, bool hovered) => InkWell(
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(16),
+            child: AnimatedContainer(
+              duration: DexDuration.micro,
+              curve: DexMotion.arrive,
+              width: 52,
+              height: 44,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: colors.signal.withValues(alpha: hovered ? 1 : 0.9),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: colors.signal.withValues(alpha: 0.35),
+                    blurRadius: 16,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: const Icon(Icons.grid_view_rounded, size: 20, color: Colors.white),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Now playing: album art, title/artist, and a prev/play-pause/next transport.
 class _MediaMini extends StatelessWidget {
   const _MediaMini({
     required this.media,
@@ -191,25 +310,14 @@ class _MediaMini extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final TextTheme t = Theme.of(context).textTheme;
-    final DexGlass glass = DexGlass.of(context);
 
-    return Container(
+    return SizedBox(
       height: 44,
-      padding: const EdgeInsets.symmetric(
-        horizontal: DexSpace.sm,
-        vertical: 4,
-      ),
-      decoration: BoxDecoration(
-        color: glass.fill,
-        borderRadius: BorderRadius.circular(DexRadius.card),
-      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           _MiniArt(media: media, colors: colors),
           const SizedBox(width: DexSpace.sm),
-          // Title and artist, bounded so a long track name cannot stretch the
-          // whole dock across the screen.
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 150),
             child: Column(
@@ -351,8 +459,6 @@ class _TaskEntry extends StatelessWidget {
   Color get _dot => switch (window.session.status) {
     WindowSessionStatus.failed => colors.fault,
     WindowSessionStatus.reconnecting => colors.signal,
-    // Minimised still runs, so it keeps a dot, dimmed. Removing it would
-    // say "closed", which is a lie.
     _ when minimised => colors.muted.withValues(alpha: 0.5),
     _ => colors.signal,
   };
@@ -384,9 +490,6 @@ class _TaskEntry extends StatelessWidget {
         child: HoverLift(
           builder: (BuildContext context, bool hovered) => InkWell(
             onTap: onFocus,
-            // Close on a deliberate long-press, not on right-click. Right-click
-            // closing an app from the taskbar was an easy, destructive misfire;
-            // right-click belongs to the app (Back), not to killing it.
             onLongPress: onClose,
             borderRadius: BorderRadius.circular(10),
             child: AnimatedContainer(
@@ -414,10 +517,6 @@ class _TaskEntry extends StatelessWidget {
                   width: DexStroke.hairline,
                 ),
               ),
-              // Icon-only, like a dock: the app's launcher icon identifies it,
-              // its name lives in the tooltip, and the dot underneath says it is
-              // running. A running-app strip of icons stays compact no matter how
-              // many are open, where names would crowd each other out.
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
@@ -442,12 +541,14 @@ class _TaskEntry extends StatelessWidget {
   }
 }
 
-/// The system tray, trimmed to the DEX OS reference: settings, the clock, and a
-/// fullscreen toggle. Volume, radios, battery, notifications and the mirror
-/// were pulled out of the chrome — Settings is the one hub now.
+/// The system tray: a live status cluster (Wi-Fi, battery) that opens the
+/// control panel, the settings gear, the clock, and a fullscreen toggle — as
+/// the reference tray shows.
 class SystemTray extends StatelessWidget {
   const SystemTray({
     required this.now,
+    required this.telemetry,
+    required this.onOpenControls,
     required this.onOpenSettings,
     required this.onToggleFullscreen,
     required this.fullscreenActive,
@@ -455,6 +556,10 @@ class SystemTray extends StatelessWidget {
   });
 
   final DateTime now;
+  final DeviceTelemetry telemetry;
+
+  /// Opens the control panel (quick settings).
+  final VoidCallback onOpenControls;
   final VoidCallback onOpenSettings;
   final VoidCallback onToggleFullscreen;
   final bool fullscreenActive;
@@ -474,6 +579,13 @@ class SystemTray extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
+        // Live status → opens the control panel.
+        _StatusCluster(
+          telemetry: telemetry,
+          onPressed: onOpenControls,
+          colors: c,
+        ),
+        const SizedBox(width: DexSpace.xs),
         _TrayButton(
           icon: Icons.settings_outlined,
           label: 'Settings',
@@ -481,15 +593,12 @@ class SystemTray extends StatelessWidget {
           colors: c,
         ),
         const SizedBox(width: DexSpace.xs),
-        // The clock: two lines, time over date, right-aligned like the
-        // reference. Tapping it opens Settings too, so the whole cluster is a
-        // single target.
         InkWell(
-          onTap: onOpenSettings,
+          onTap: onOpenControls,
           borderRadius: BorderRadius.circular(DexRadius.card),
           child: Padding(
             padding: const EdgeInsets.symmetric(
-              horizontal: DexSpace.md,
+              horizontal: DexSpace.sm,
               vertical: DexSpace.xs,
             ),
             child: Column(
@@ -511,9 +620,7 @@ class SystemTray extends StatelessWidget {
         ),
         const SizedBox(width: DexSpace.xs),
         _TrayButton(
-          icon: fullscreenActive
-              ? Icons.fullscreen_exit
-              : Icons.fullscreen,
+          icon: fullscreenActive ? Icons.fullscreen_exit : Icons.fullscreen,
           label: fullscreenActive ? 'Exit fullscreen' : 'Fullscreen',
           onPressed: onToggleFullscreen,
           colors: c,
@@ -523,8 +630,69 @@ class SystemTray extends StatelessWidget {
   }
 }
 
-/// A round, icon-only tray button — the quiet, uniform control the reference
-/// tray is made of.
+/// Live Wi-Fi + battery, tappable to open the control panel.
+class _StatusCluster extends StatelessWidget {
+  const _StatusCluster({
+    required this.telemetry,
+    required this.onPressed,
+    required this.colors,
+  });
+
+  final DeviceTelemetry telemetry;
+  final VoidCallback onPressed;
+  final DexColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final DexGlass glass = DexGlass.of(context);
+    final int? battery = telemetry.batteryPercentage;
+    return Semantics(
+      button: true,
+      label: 'Control panel',
+      child: Tooltip(
+        message: 'Control panel',
+        child: HoverLift(
+          builder: (BuildContext context, bool hovered) => InkWell(
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(DexRadius.card),
+            child: AnimatedContainer(
+              duration: DexDuration.micro,
+              curve: DexMotion.arrive,
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: DexSpace.sm),
+              decoration: BoxDecoration(
+                color: hovered ? glass.fillStrong : Colors.transparent,
+                borderRadius: BorderRadius.circular(DexRadius.card),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (telemetry.wifiEnabled ?? false) ...<Widget>[
+                    Icon(Icons.wifi, size: 15, color: colors.muted),
+                    const SizedBox(width: DexSpace.sm),
+                  ],
+                  if (battery != null) ...<Widget>[
+                    if (telemetry.charging)
+                      Icon(Icons.bolt, size: 14, color: colors.signal),
+                    Icon(
+                      Icons.battery_full,
+                      size: 15,
+                      color: colors.muted,
+                    ),
+                    const SizedBox(width: 4),
+                    Text('$battery%', style: DexTheme.data(colors, size: 11)),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A round, icon-only tray button.
 class _TrayButton extends StatelessWidget {
   const _TrayButton({
     required this.icon,

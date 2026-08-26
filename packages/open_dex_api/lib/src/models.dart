@@ -434,3 +434,9 @@ class OpenDexSnapshot {
 enum MediaAction { previous, playPause, next }
 
 enum DeviceControl { wifi, bluetooth, airplaneMode, rotationLock, torch }
+
+/// An Android navigation key, for the desk's bottom nav pill.
+///
+/// These are injected into the focused window's display, so [back] is reliable
+/// while [home]/[recents] depend on what the app's virtual display honours.
+enum AndroidNavKey { menu, home, back, recents, search }

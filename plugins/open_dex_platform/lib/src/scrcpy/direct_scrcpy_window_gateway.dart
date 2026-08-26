@@ -19,7 +19,8 @@ class DirectScrcpyWindowGateway
     implements
         WindowGateway,
         ResizableWindowGateway,
-        WindowSurfaceUpdateGateway {
+        WindowSurfaceUpdateGateway,
+        NavKeyWindowGateway {
   DirectScrcpyWindowGateway({
     required this.serverStarter,
     required this.decoderStarter,
@@ -718,6 +719,31 @@ class DirectScrcpyWindowGateway
       metaState: _metaState(sample),
     );
   }
+
+  @override
+  Future<void> sendNavKey(String sessionId, AndroidNavKey key) async {
+    final session = _sessions[sessionId];
+    if (session == null) throw _closedFailure();
+    final int keycode = _navKeycode(key);
+    // Down then up, like the right-click BACK path.
+    await session.control.injectKey(
+      action: ScrcpyKeyAction.down,
+      keycode: keycode,
+    );
+    await session.control.injectKey(
+      action: ScrcpyKeyAction.up,
+      keycode: keycode,
+    );
+  }
+
+  /// Android `KEYCODE_*` for each navigation key.
+  static int _navKeycode(AndroidNavKey key) => switch (key) {
+    AndroidNavKey.menu => 82, // KEYCODE_MENU
+    AndroidNavKey.home => 3, // KEYCODE_HOME
+    AndroidNavKey.back => _androidBack, // KEYCODE_BACK (4)
+    AndroidNavKey.recents => 187, // KEYCODE_APP_SWITCH
+    AndroidNavKey.search => 84, // KEYCODE_SEARCH
+  };
 
   /// Whether [text] is real printable text rather than a control character.
   ///

@@ -7,6 +7,7 @@ import '../theme/dex_tokens.dart';
 import '../widgets/bench_backdrop.dart';
 import '../workspace/window_model.dart';
 import 'analog_clock.dart';
+import 'control_center.dart';
 import 'desk_icons.dart';
 import 'desk_search.dart';
 import 'taskbar_bar.dart';
@@ -33,6 +34,10 @@ class Desk extends StatefulWidget {
     required this.onOpenSettings,
     required this.onToggleFullscreen,
     required this.fullscreenActive,
+    required this.onNavKey,
+    required this.onToggleControl,
+    required this.onToggleClipboardSync,
+    required this.onSetVolume,
     required this.onLaunchApplication,
     required this.workspace,
     required this.windows,
@@ -61,6 +66,15 @@ class Desk extends StatefulWidget {
   final VoidCallback onToggleFullscreen;
   final bool fullscreenActive;
 
+  /// The bottom nav pill injects an Android navigation key into the focused
+  /// window's display.
+  final ValueChanged<AndroidNavKey> onNavKey;
+
+  /// Control-panel commands (quick settings): device toggles, volume, clipboard.
+  final void Function(DeviceControl control, bool enabled) onToggleControl;
+  final ValueChanged<bool> onToggleClipboardSync;
+  final void Function(String stream, int value) onSetVolume;
+
   /// Launching an app goes through the same path from every surface.
   final ValueChanged<AndroidApplication> onLaunchApplication;
 
@@ -83,6 +97,9 @@ class Desk extends StatefulWidget {
 }
 
 class _DeskState extends State<Desk> {
+  /// Whether the control panel (quick settings) is open, from the tray.
+  bool _controlsOpen = false;
+
   /// The band reserved at the bottom for the floating dock, so a maximised
   /// window stays above it rather than running underneath. Covers the dock's
   /// glass (~52) plus its float margin (~12) with a small gap.
@@ -157,8 +174,12 @@ class _DeskState extends State<Desk> {
           bottom: _taskbarHeight,
           child: widget.workspace,
         ),
-        Align(
-          alignment: Alignment.bottomCenter,
+        // The segmented bottom bar spans the full width so the nav pill sits
+        // left, the apps-grid button centres, and the tray sits right.
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
           child: Entrance(
             order: 5,
             rise: 18,
@@ -170,8 +191,12 @@ class _DeskState extends State<Desk> {
               onClose: widget.onCloseWindow,
               media: snapshot.media,
               onMediaAction: widget.onMediaAction,
+              onNavKey: widget.onNavKey,
+              navEnabled: _focused,
               trailing: SystemTray(
                 now: now,
+                telemetry: snapshot.telemetry,
+                onOpenControls: () => setState(() => _controlsOpen = true),
                 onOpenSettings: widget.onOpenSettings,
                 onToggleFullscreen: widget.onToggleFullscreen,
                 fullscreenActive: widget.fullscreenActive,
@@ -179,6 +204,35 @@ class _DeskState extends State<Desk> {
             ),
           ),
         ),
+        if (_controlsOpen) ...<Widget>[
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _controlsOpen = false),
+            ),
+          ),
+          // Anchored above the tray, which is where it opens from.
+          Positioned(
+            bottom: _taskbarHeight + 6,
+            right: DexSpace.lg,
+            child: Entrance(
+              rise: 6,
+              child: ControlCenter(
+                telemetry: snapshot.telemetry,
+                clipboard: snapshot.clipboard,
+                connectionKind: snapshot.selectedDevice?.connectionKind,
+                agentStatus: snapshot.agentStatus,
+                onToggleControl: widget.onToggleControl,
+                onToggleClipboardSync: widget.onToggleClipboardSync,
+                onSetVolume: widget.onSetVolume,
+                onOpenSettings: () {
+                  setState(() => _controlsOpen = false);
+                  widget.onOpenSettings();
+                },
+              ),
+            ),
+          ),
+        ],
         ],
       ),
     );

@@ -90,6 +90,10 @@ class ReportingOpenDexFacade implements OpenDexFacade {
       _report(delegate.sendKey(sessionId, sample));
 
   @override
+  Future<VoidResult> sendNavKey(String sessionId, AndroidNavKey key) =>
+      _report(delegate.sendNavKey(sessionId, key));
+
+  @override
   Future<VoidResult> setClipboardText(String text) =>
       _report(delegate.setClipboardText(text));
 

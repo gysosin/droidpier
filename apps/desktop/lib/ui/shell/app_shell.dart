@@ -710,6 +710,24 @@ class _AppShellState extends State<AppShell> {
     setState(() => _fullscreenId = null);
   }
 
+  /// Routes a nav-pill key to the focused streaming window's display. No-op
+  /// when nothing is focused — the pill is disabled in that state anyway.
+  void _sendNavKey(AndroidNavKey key) {
+    final WorkspaceWindow? target = _workspace.values
+        .cast<WorkspaceWindow?>()
+        .firstWhere(
+          (WorkspaceWindow? w) =>
+              w != null &&
+              w.isFocused &&
+              !w.isMinimised &&
+              w.surface != null &&
+              w.session.status == WindowSessionStatus.streaming,
+          orElse: () => null,
+        );
+    if (target == null) return;
+    unawaited(widget.facade.sendNavKey(target.id, key));
+  }
+
   /// Enters edge-to-edge fullscreen for a specific window — the title bar's
   /// expand (↗) button. Only a streaming window can be shown; a window still
   /// starting has nothing to fill the monitor with.
@@ -862,6 +880,10 @@ class _AppShellState extends State<AppShell> {
             }),
             onToggleFullscreen: _toggleFullscreen,
             fullscreenActive: _fullscreenId != null,
+            onNavKey: _sendNavKey,
+            onToggleControl: widget.facade.setDeviceControl,
+            onToggleClipboardSync: widget.facade.setClipboardSync,
+            onSetVolume: widget.facade.setVolume,
             onLaunchApplication: (AndroidApplication app) =>
                 widget.facade.launchApplication(app.packageName),
             // The desk hosts the compositor rather than being its

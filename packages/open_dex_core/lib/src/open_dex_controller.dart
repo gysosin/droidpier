@@ -708,6 +708,24 @@ class OpenDexController implements OpenDexFacade {
   }
 
   @override
+  Future<VoidResult> sendNavKey(String sessionId, AndroidNavKey key) async {
+    final gateway = _windowGateway;
+    final window = _window(sessionId);
+    if (window == null) return _missingWindow();
+    if (gateway is! NavKeyWindowGateway || window.surface == null) {
+      return _unsupported('embedded-window-input');
+    }
+    try {
+      await (gateway as NavKeyWindowGateway).sendNavKey(sessionId, key);
+      return const CommandSuccess(null);
+    } on BackendFailure catch (failure) {
+      return CommandFailure(failure.error);
+    } on Object catch (error) {
+      return CommandFailure(_unexpected(error));
+    }
+  }
+
+  @override
   Future<VoidResult> setClipboardText(String text) async {
     final gateway = _clipboardGateway;
     if (gateway == null) return _unsupported('clipboard');

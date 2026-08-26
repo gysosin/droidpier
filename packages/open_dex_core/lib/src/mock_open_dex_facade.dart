@@ -292,6 +292,10 @@ class MockOpenDexFacade implements OpenDexFacade {
       _windowCommand(sessionId);
 
   @override
+  Future<VoidResult> sendNavKey(String sessionId, AndroidNavKey key) =>
+      _windowCommand(sessionId);
+
+  @override
   Future<VoidResult> setClipboardText(String text) async {
     _emit(
       _snapshot.copyWith(
