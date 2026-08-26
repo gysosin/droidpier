@@ -48,36 +48,37 @@ class ClockWidget extends StatelessWidget {
 
     // The DEX OS reference leads with a drawn analog face; the day and date sit
     // beneath it. The digital time still lives in the taskbar tray.
+    // A prominent analog clock filling a tall card, with the day and date
+    // beneath — the reference leads with a large clock, not a small dial.
     return DeskCard(
       label: 'Clock',
+      size: DeskCardSize.feature,
       recessive: recessive,
-      // Scale-to-fit so the analog face and text always fit the card, whatever
-      // its height — an unscaled square clock overflows the small card.
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            SizedBox(
-              width: 120,
-              height: 120,
-              child: AnalogClock(now: now),
-            ),
-            const SizedBox(height: DexSpace.sm),
-            Text(
-              _days[now.weekday - 1],
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: c.text,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          Expanded(
+            child: Center(
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: AnalogClock(now: now),
               ),
             ),
-            Text(
-              '${_months[now.month - 1]} ${now.day}',
-              style: Theme.of(context).textTheme.labelSmall,
+          ),
+          const SizedBox(height: DexSpace.md),
+          Text(
+            _days[now.weekday - 1],
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: c.text,
             ),
-          ],
-        ),
+          ),
+          Text(
+            '${_months[now.month - 1]} ${now.day}',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: c.muted,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -12,7 +12,8 @@ import '../theme/glass.dart';
 enum DeskCardSize {
   small(160, 160),
   medium(340, 160),
-  large(340, 260);
+  large(340, 260),
+  feature(300, 320);
 
   const DeskCardSize(this.width, this.height);
 
@@ -56,6 +57,9 @@ class DeskCard extends StatelessWidget {
         height: size.height,
         child: GlassPanel(
           radius: DexRadius.panel,
+          // Borderless: desk widgets read as soft glass over the wallpaper, set
+          // apart by fill and shadow rather than a hairline edge.
+          stroke: Colors.transparent,
           padding: const EdgeInsets.all(DexSpace.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
