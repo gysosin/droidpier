@@ -87,7 +87,6 @@ void main() {
       // The desk is a real desktop now: search bars, app icons, a bare clock
       // top-right, and the dock.
       expect(find.text('Search Google'), findsOneWidget);
-      expect(find.text('Ask Perplexity AI'), findsOneWidget);
       // Presence is not visibility: assert the entrance actually finished, or a
       // fully transparent screen would pass this test.
       final Opacity fade = tester.widget<Opacity>(
@@ -108,22 +107,6 @@ void main() {
         matchesGoldenFile('goldens/shell_desk_$mode.png'),
       );
 
-      // Control centre: every command that changes the phone rather than the
-      // desk. It exists because retiring the side panel made setDeviceControl,
-      // setClipboardSync and setVolume unreachable from the product.
-      await tester.tap(find.byTooltip('Phone controls'));
-      await tester.pump();
-      for (int i = 0; i < 4; i++) {
-        await tester.pump(const Duration(milliseconds: 120));
-      }
-      expect(find.text('Shared clipboard'), findsOneWidget);
-      await expectLater(
-        find.byType(AppShell),
-        matchesGoldenFile('goldens/shell_control_center_$mode.png'),
-      );
-      await tester.tapAt(const Offset(700, 600));
-      await tester.pump();
-
       // The launcher opens as a window on the desk, not as a change of place.
       await tester.tap(find.byTooltip('Your apps'));
       await tester.pump();
@@ -133,8 +116,9 @@ void main() {
       // The drawer opened: its search field is present (the old 'Your apps'
       // header was removed in the floating-launcher redesign). The desk itself
       // now carries the two search bars, so three text fields are on screen —
-      // the drawer's is the one whose hint is 'Search apps'.
-      expect(find.byType(EditableText), findsNWidgets(3));
+      // the drawer's is the one whose hint is 'Search apps…'. Two fields are on
+      // screen: the desk's Google bar and the drawer's search.
+      expect(find.byType(EditableText), findsNWidgets(2));
       expect(find.text('Search apps…'), findsOneWidget);
       await expectLater(
         find.byType(AppShell),

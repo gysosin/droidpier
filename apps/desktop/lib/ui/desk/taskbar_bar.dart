@@ -442,50 +442,26 @@ class _TaskEntry extends StatelessWidget {
   }
 }
 
-/// The system tray: the reference puts input, theme, alerts and the clock at
-/// the far right of the same bar.
+/// The system tray, trimmed to the DEX OS reference: settings, the clock, and a
+/// fullscreen toggle. Volume, radios, battery, notifications and the mirror
+/// were pulled out of the chrome — Settings is the one hub now.
 class SystemTray extends StatelessWidget {
   const SystemTray({
     required this.now,
-    required this.telemetry,
-    required this.linked,
-    required this.onOpenControls,
-    required this.onTogglePhone,
-    required this.phoneVisible,
-    required this.onOpenNotifications,
-    required this.notificationCount,
+    required this.onOpenSettings,
+    required this.onToggleFullscreen,
+    required this.fullscreenActive,
     super.key,
   });
 
   final DateTime now;
-  final DeviceTelemetry telemetry;
-  final bool linked;
-  final VoidCallback onOpenControls;
-
-  /// Shows and hides the mirrored phone. It lives in the tray rather than the
-  /// desk because the phone is a *device* the desk is connected to, which is
-  /// what the rest of the tray is about.
-  final VoidCallback onTogglePhone;
-  final bool phoneVisible;
-
-  /// Opens the notification centre. The desk widget shows three and a count;
-  /// this is the way to the rest of them.
-  final VoidCallback onOpenNotifications;
-  final int notificationCount;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onToggleFullscreen;
+  final bool fullscreenActive;
 
   static const List<String> _months = <String>[
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
   ];
 
   @override
@@ -493,151 +469,78 @@ class SystemTray extends StatelessWidget {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
     final int h = now.hour % 12 == 0 ? 12 : now.hour % 12;
     final String m = now.minute.toString().padLeft(2, '0');
+    final String ap = now.hour < 12 ? 'AM' : 'PM';
 
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        _Bell(count: notificationCount, onPressed: onOpenNotifications),
-        const SizedBox(width: DexSpace.sm),
-        _PhoneToggle(visible: phoneVisible, onPressed: onTogglePhone),
-        const SizedBox(width: DexSpace.sm),
-        Semantics(
-          button: true,
-          label: 'Phone controls and clock',
-          child: Tooltip(
-            message: 'Phone controls',
-            child: InkWell(
-              onTap: onOpenControls,
-              borderRadius: BorderRadius.circular(10),
-              child: Padding(
-                // Horizontal only: the two-line clock is already taller than the
-                // taskbar's content box, and vertical padding overflowed it.
-                padding: const EdgeInsets.symmetric(horizontal: DexSpace.md),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    if (telemetry.wifiEnabled ?? false) ...<Widget>[
-                      Icon(Icons.wifi, size: 15, color: c.muted),
-                      const SizedBox(width: DexSpace.sm),
-                    ],
-                    if (telemetry.batteryPercentage != null) ...<Widget>[
-                      if (telemetry.charging)
-                        Icon(Icons.bolt, size: 14, color: c.signal),
-                      Text(
-                        '${telemetry.batteryPercentage}%',
-                        style: DexTheme.data(c, size: 11),
-                      ),
-                      const SizedBox(width: DexSpace.sm),
-                    ],
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: linked ? c.signal : c.fault,
-                      ),
-                    ),
-                    const SizedBox(width: DexSpace.md),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: <Widget>[
-                        SwapText(
-                          '$h:$m',
-                          style: DexTheme.data(c, size: 12, color: c.text),
-                        ),
-                        Text(
-                          '${now.day} ${_months[now.month - 1]}',
-                          style: DexTheme.data(c, size: 10),
-                        ),
-                      ],
-                    ),
-                  ],
+        _TrayButton(
+          icon: Icons.settings_outlined,
+          label: 'Settings',
+          onPressed: onOpenSettings,
+          colors: c,
+        ),
+        const SizedBox(width: DexSpace.xs),
+        // The clock: two lines, time over date, right-aligned like the
+        // reference. Tapping it opens Settings too, so the whole cluster is a
+        // single target.
+        InkWell(
+          onTap: onOpenSettings,
+          borderRadius: BorderRadius.circular(DexRadius.card),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: DexSpace.md,
+              vertical: DexSpace.xs,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: <Widget>[
+                SwapText(
+                  '$h:$m $ap',
+                  style: DexTheme.data(c, size: 12, color: c.text),
                 ),
-              ),
+                Text(
+                  '${now.day} ${_months[now.month - 1]}',
+                  style: DexTheme.data(c, size: 10),
+                ),
+              ],
             ),
           ),
+        ),
+        const SizedBox(width: DexSpace.xs),
+        _TrayButton(
+          icon: fullscreenActive
+              ? Icons.fullscreen_exit
+              : Icons.fullscreen,
+          label: fullscreenActive ? 'Exit fullscreen' : 'Fullscreen',
+          onPressed: onToggleFullscreen,
+          colors: c,
         ),
       ],
     );
   }
 }
 
-/// Shows and hides the mirrored phone.
-class _PhoneToggle extends StatelessWidget {
-  const _PhoneToggle({required this.visible, required this.onPressed});
+/// A round, icon-only tray button — the quiet, uniform control the reference
+/// tray is made of.
+class _TrayButton extends StatelessWidget {
+  const _TrayButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    required this.colors,
+  });
 
-  final bool visible;
+  final IconData icon;
+  final String label;
   final VoidCallback onPressed;
+  final DexColors colors;
 
   @override
   Widget build(BuildContext context) {
-    final DexColors c = Theme.of(context).extension<DexColors>()!;
     final DexGlass glass = DexGlass.of(context);
-    final String label = visible ? 'Hide the phone' : 'Show the phone';
-
-    return Semantics(
-      button: true,
-      toggled: visible,
-      label: label,
-      child: Tooltip(
-        message: label,
-        child: HoverLift(
-          builder: (BuildContext context, bool hovered) => InkWell(
-            onTap: onPressed,
-            borderRadius: BorderRadius.circular(DexRadius.card),
-            child: AnimatedContainer(
-              duration: DexDuration.micro,
-              curve: DexMotion.arrive,
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: visible
-                    ? c.signal.withValues(alpha: 0.28)
-                    : hovered
-                    ? glass.fillStrong
-                    : glass.fill,
-                borderRadius: BorderRadius.circular(DexRadius.card),
-                border: Border.all(
-                  color: visible
-                      ? c.signal
-                      : hovered
-                      ? glass.strokeStrong
-                      : glass.stroke,
-                  width: DexStroke.hairline,
-                ),
-              ),
-              child: Icon(
-                Icons.smartphone,
-                size: 17,
-                color: visible ? c.text : c.muted,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Opens the notification centre, and says how many are waiting.
-class _Bell extends StatelessWidget {
-  const _Bell({required this.count, required this.onPressed});
-
-  final int count;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final DexColors c = Theme.of(context).extension<DexColors>()!;
-    final DexGlass glass = DexGlass.of(context);
-    final String label = count == 0
-        ? 'Notifications, none waiting'
-        : count == 1
-        ? 'Notifications, 1 waiting'
-        : 'Notifications, $count waiting';
-
     return Semantics(
       button: true,
       label: label,
@@ -653,36 +556,10 @@ class _Bell extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: hovered ? glass.fillStrong : glass.fill,
+                color: hovered ? glass.fillStrong : Colors.transparent,
                 borderRadius: BorderRadius.circular(DexRadius.card),
-                border: Border.all(
-                  color: hovered ? glass.strokeStrong : glass.stroke,
-                  width: DexStroke.hairline,
-                ),
               ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: <Widget>[
-                  Icon(
-                    count == 0 ? Icons.notifications_none : Icons.notifications,
-                    size: 17,
-                    color: count == 0 ? c.muted : c.text,
-                  ),
-                  if (count > 0)
-                    Positioned(
-                      top: 6,
-                      right: 6,
-                      child: Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: c.signal,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+              child: Icon(icon, size: 18, color: colors.text),
             ),
           ),
         ),

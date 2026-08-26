@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:open_android_dex/ui/desk/phone_mirror.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 import 'package:open_android_dex/ui/apps/app_drawer.dart';
 import 'package:open_android_dex/ui/boot/boot_screen.dart';
@@ -55,7 +54,6 @@ Future<void> _pumpAt(WidgetTester tester, Size size, Widget child) async {
 }
 
 void main() {
-  group('phone mirror room', _mirrorRoomTests);
 
   const BootState booting = BootState(
     phase: BootPhase.awaitingHandshakes,
@@ -139,17 +137,11 @@ void main() {
           onMediaAction: (_) {},
           onFocusWindow: (_) {},
           onCloseWindow: (_) {},
-          onToggleControl: (_, _) {},
-          onToggleClipboardSync: (_) {},
-          onSetVolume: (_, _) {},
-          onManagePhones: () {},
-          onOpenPermissions: () {},
           onOpenSettings: () {},
+          onToggleFullscreen: () {},
+          fullscreenActive: false,
           onLaunchApplication: (_) {},
           workspace: const SizedBox.shrink(),
-          onDismissNotification: (_) async {},
-          onActivateNotification: (_) async {},
-          onDismissAllNotifications: () async {},
           windows: const <WorkspaceWindow>[],
           minimisedWindows: const <String>{},
         ),
@@ -224,83 +216,4 @@ void main() {
       _expectNoOverflow(tester, size);
     });
   }
-}
-
-/// The phone mirror is `Positioned`, which means a window too narrow to hold it
-/// produces no overflow error — it just slides under the widget column and over
-/// the desk icons. Nothing else in this suite can see that, so it is asserted
-/// directly.
-void _mirrorRoomTests() {
-  Widget deskAt(OpenDexSnapshot snapshot) => MaterialApp(
-    theme: DexTheme.dark(),
-    home: Scaffold(
-      body: Desk(
-        snapshot: snapshot,
-        now: DateTime.utc(2026, 8, 25, 9),
-        onOpenLauncher: () {},
-        onWebSearch: (_) {},
-        onMediaAction: (_) {},
-        onFocusWindow: (_) {},
-        onCloseWindow: (_) {},
-        onToggleControl: (_, _) {},
-        onToggleClipboardSync: (_) {},
-        onSetVolume: (_, _) {},
-        onManagePhones: () {},
-        onOpenPermissions: () {},
-        onOpenSettings: () {},
-        onLaunchApplication: (_) {},
-        workspace: const SizedBox.shrink(),
-        onDismissNotification: (_) async {},
-        onActivateNotification: (_) async {},
-        onDismissAllNotifications: () async {},
-        windows: const <WorkspaceWindow>[],
-        minimisedWindows: const <String>{},
-      ),
-    ),
-  );
-
-  testWidgets('a wide desk shows the phone', (WidgetTester tester) async {
-    final MockOpenDexFacade f = MockOpenDexFacade(scenario: MockScenario.ready);
-    addTearDown(f.dispose);
-    // Set on the view rather than through setSurfaceSize: this file's other
-    // tests leave their own sizing in place, and the surface call was silently
-    // being ignored — the view stayed at the default 800 logical px, so the
-    // assertions below were not testing the width they claimed to.
-    tester.view.physicalSize = const Size(1280, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(deskAt(f.snapshot));
-    for (int i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 120));
-    }
-    // The mirror no longer auto-starts; it is opened from the tray. Once
-    // opened, a wide desk has room to show it.
-    expect(find.byType(PhoneMirror), findsNothing);
-    await tester.tap(find.bySemanticsLabel('Show the phone'));
-    for (int i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 120));
-    }
-    expect(find.byType(PhoneMirror), findsOneWidget);
-  });
-
-  testWidgets('a narrow desk drops the phone rather than overlapping', (
-    WidgetTester tester,
-  ) async {
-    final MockOpenDexFacade f = MockOpenDexFacade(scenario: MockScenario.ready);
-    addTearDown(f.dispose);
-    tester.view.physicalSize = const Size(640, 700);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(deskAt(f.snapshot));
-    for (int i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 120));
-    }
-    // Even asked for, a narrow desk has no room: the mirror does not paint
-    // over the widgets.
-    await tester.tap(find.bySemanticsLabel('Show the phone'));
-    for (int i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 120));
-    }
-    expect(find.byType(PhoneMirror), findsNothing);
-  });
 }

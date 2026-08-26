@@ -106,7 +106,8 @@ void main() {
     // snapshot happened to arrive. Nothing else in this test moves it.
     String render(DateTime n) {
       final int h = n.hour % 12 == 0 ? 12 : n.hour % 12;
-      return '$h:${n.minute.toString().padLeft(2, '0')}';
+      final String ap = n.hour < 12 ? 'AM' : 'PM';
+      return '$h:${n.minute.toString().padLeft(2, '0')} $ap';
     }
 
     /// Accepts this minute or the next.
@@ -162,58 +163,37 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle();
 
-    // Notification centre, from the tray bell. Added after the desk widget
-    // proved useless for reading a backlog — three items and a count.
-    await tester.tap(find.byTooltip('Notifications, 1 waiting'));
+    // Settings, from the tray gear. The reference tray carries no volume /
+    // controls / notifications buttons; Settings is the single hub now, and it
+    // holds the doors to permissions and the phone list.
+    await tester.tap(find.byTooltip('Settings'));
     await settle();
-    expect(find.text('Notifications'), findsWidgets);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await settle();
-    expect(
-      find.byTooltip('Close'),
-      findsNothing,
-      reason: 'Escape must close it — clicking outside cannot be the only way',
-    );
+    expect(find.text('Window snapping'), findsOneWidget);
+    // Two 'Open' buttons in order: Manage phones, then Permissions.
+    expect(find.widgetWithText(OutlinedButton, 'Open'), findsNWidgets(2));
 
-    // Control centre, from the menu bar.
-    await tester.tap(find.byTooltip('Phone controls'));
+    // Permissions, from Settings (scroll it into view first — the panel scrolls).
+    await tester.ensureVisible(find.widgetWithText(OutlinedButton, 'Open').last);
     await settle();
-    expect(find.text('Shared clipboard'), findsOneWidget);
-
-    // Permissions, from the control centre.
-    await tester.tap(find.text('What the desk can use…'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Open').last);
     await settle();
     expect(find.text('What the desk can use'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle();
 
-    // Settings, from the control centre.
-    await tester.tap(find.byTooltip('Phone controls'));
+    // Phone list, from Settings.
+    await tester.tap(find.byTooltip('Settings'));
     await settle();
-    await tester.tap(find.text('Settings…'));
+    await tester.ensureVisible(
+      find.widgetWithText(OutlinedButton, 'Open').first,
+    );
     await settle();
-    expect(find.text('Window snapping'), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await settle();
-
-    // Phone list, from the control centre.
-    await tester.tap(find.byTooltip('Phone controls'));
-    await settle();
-    await tester.tap(find.text('Phones…'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Open').first);
     await settle();
     expect(find.text('Choose a phone'), findsOneWidget);
 
-    // And back out of it without connecting — opened from the desk this was a
-    // trap, with no close button and Escape not reaching it.
+    // And back out of it without connecting — Escape must reach it.
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await settle();
-    expect(find.text('Choose a phone'), findsNothing);
-
-    await tester.tap(find.byTooltip('Phone controls'));
-    await settle();
-    await tester.tap(find.text('Phones…'));
-    await settle();
-    await tester.tap(find.text('Close'));
     await settle();
     expect(
       find.text('Choose a phone'),

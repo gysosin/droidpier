@@ -42,18 +42,13 @@ class DeskIcons extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
+        // A short single column of a few favourites, not a wall of every app
+        // the phone owns — the drawer holds all of them and has search. Kept
+        // deliberately small so the desk stays a desk, not a second launcher.
         final int rows = ((constraints.maxHeight - DexSpace.xl) / _tileHeight)
             .floor()
-            .clamp(1, 8);
-        // A column-major grid down the left, as the reference has it: a few
-        // columns of the apps reached for without thinking, not every app the
-        // phone owns. The left half of the desk is theirs; the clock keeps the
-        // right, so cap the columns to that half.
-        final int cols =
-            (((constraints.maxWidth * 0.5) - DexSpace.xl) / tileWidth)
-                .floor()
-                .clamp(1, 4);
-        final List<AndroidApplication> shown = apps.take(rows * cols).toList();
+            .clamp(1, 6);
+        final List<AndroidApplication> shown = apps.take(rows).toList();
 
         return Padding(
           padding: const EdgeInsets.all(DexSpace.xl),

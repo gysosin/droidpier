@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../theme/glass.dart';
-import 'package:flutter/services.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
 import '../motion/dex_motion.dart';
@@ -8,11 +7,8 @@ import '../theme/dex_tokens.dart';
 import '../widgets/bench_backdrop.dart';
 import '../workspace/window_model.dart';
 import 'analog_clock.dart';
-import 'control_center.dart';
 import 'desk_icons.dart';
 import 'desk_search.dart';
-import 'notification_center.dart';
-import 'phone_mirror.dart';
 import 'taskbar_bar.dart';
 
 /// The desk — the product's home screen.
@@ -34,16 +30,10 @@ class Desk extends StatefulWidget {
     required this.onMediaAction,
     required this.onFocusWindow,
     required this.onCloseWindow,
-    required this.onToggleControl,
-    required this.onToggleClipboardSync,
-    required this.onSetVolume,
-    required this.onManagePhones,
-    required this.onOpenPermissions,
     required this.onOpenSettings,
+    required this.onToggleFullscreen,
+    required this.fullscreenActive,
     required this.onLaunchApplication,
-    required this.onDismissNotification,
-    required this.onActivateNotification,
-    required this.onDismissAllNotifications,
     required this.workspace,
     required this.windows,
     required this.minimisedWindows,
@@ -54,27 +44,25 @@ class Desk extends StatefulWidget {
   final DateTime now;
   final VoidCallback onOpenLauncher;
 
-  /// Opens a URL in the desktop's browser, for the top-left search bars.
+  /// Opens a URL in the desktop's browser, for the top-left search bar.
   final ValueChanged<String> onWebSearch;
+
+  /// Media transport for the strip folded into the dock.
   final ValueChanged<MediaAction> onMediaAction;
   final ValueChanged<String> onFocusWindow;
   final ValueChanged<String> onCloseWindow;
-  final void Function(DeviceControl control, bool enabled) onToggleControl;
-  final ValueChanged<bool> onToggleClipboardSync;
-  final void Function(String stream, int value) onSetVolume;
-  final VoidCallback onManagePhones;
-  final VoidCallback onOpenPermissions;
+
+  /// Opens the settings hub (the tray gear). Volume, clipboard, device control,
+  /// manage-phones and permissions all live behind it now — the reference tray
+  /// carries no such buttons.
   final VoidCallback onOpenSettings;
 
-  /// Launching from the mirrored phone goes through the same path as launching
-  /// from the drawer — there is one way to start an app, not two.
-  final ValueChanged<AndroidApplication> onLaunchApplication;
+  /// Enters/leaves edge-to-edge fullscreen for the focused window (tray button).
+  final VoidCallback onToggleFullscreen;
+  final bool fullscreenActive;
 
-  /// Notification actions. The phone owns the list; these ask it to change and
-  /// resolve when it has answered.
-  final Future<void> Function(String id) onDismissNotification;
-  final Future<void> Function(String id) onActivateNotification;
-  final Future<void> Function() onDismissAllNotifications;
+  /// Launching an app goes through the same path from every surface.
+  final ValueChanged<AndroidApplication> onLaunchApplication;
 
   /// The window compositor, painted between the desk's furniture and its
   /// taskbar.
@@ -95,29 +83,10 @@ class Desk extends StatefulWidget {
 }
 
 class _DeskState extends State<Desk> {
-  bool _controlsOpen = false;
-  // The phone mirror does not start shown. It is a decorative preview, not a
-  // live view of the real phone, so auto-opening it read as a broken mirror —
-  // the operator asked for it not to start on its own. It can still be opened
-  // from the tray when a real live mirror lands.
-  bool _mirrorOpen = false;
-  bool _notificationsOpen = false;
-
   /// The band reserved at the bottom for the floating dock, so a maximised
   /// window stays above it rather than running underneath. Covers the dock's
   /// glass (~52) plus its float margin (~12) with a small gap.
   static const double _taskbarHeight = 72;
-  static const double _mirrorWidth = 208;
-
-  /// Whether the desk is wide enough to float the mirror at the right edge.
-  ///
-  /// The mirror is `Positioned`, so when the window is narrow it does not
-  /// overflow and complain — it silently slides over the clock and the desk
-  /// icons. Below this width the phone is the first thing to go, matching the
-  /// desk's other layout breakpoint.
-  static const double _mirrorMinWidth = 820;
-  static bool _roomForMirror(BuildContext context) =>
-      MediaQuery.sizeOf(context).width >= _mirrorMinWidth;
 
   OpenDexSnapshot get snapshot => widget.snapshot;
   DateTime get now => widget.now;
@@ -203,109 +172,13 @@ class _DeskState extends State<Desk> {
               onMediaAction: widget.onMediaAction,
               trailing: SystemTray(
                 now: now,
-                telemetry: snapshot.telemetry,
-                // The tray dot claimed "linked" whenever recovery was
-                // idle, which is also true before the agent has ever
-                // connected. It has to mean the phone can actually be
-                // commanded, or it is telling people the opposite of the
-                // truth right when they need it.
-                linked:
-                    snapshot.recovery.phase == RecoveryPhase.idle &&
-                    snapshot.agentStatus == AgentConnectionStatus.connected,
-                onOpenControls: () =>
-                    setState(() => _controlsOpen = !_controlsOpen),
-                onOpenNotifications: () =>
-                    setState(() => _notificationsOpen = true),
-                notificationCount: snapshot.notifications.length,
-                phoneVisible: _mirrorOpen,
-                onTogglePhone: () => setState(() => _mirrorOpen = !_mirrorOpen),
+                onOpenSettings: widget.onOpenSettings,
+                onToggleFullscreen: widget.onToggleFullscreen,
+                fullscreenActive: widget.fullscreenActive,
               ),
             ),
           ),
         ),
-        if (_mirrorOpen && _roomForMirror(context))
-          Positioned(
-            // Floated at the right edge, above the dock.
-            right: DexSpace.lg,
-            bottom: _taskbarHeight + DexSpace.md,
-            child: Entrance(
-              order: 4,
-              rise: 12,
-              child: PhoneMirror(
-                width: _mirrorWidth,
-                overVideo: _streaming,
-                snapshot: snapshot,
-                now: now,
-                onClose: () => setState(() => _mirrorOpen = false),
-                onLaunch: widget.onLaunchApplication,
-              ),
-            ),
-          ),
-        if (_notificationsOpen)
-          // A surface that only closes by clicking outside it is a dead end
-          // for anyone using the keyboard.
-          Focus(
-            autofocus: true,
-            onKeyEvent: (FocusNode _, KeyEvent event) {
-              if (event is KeyDownEvent &&
-                  event.logicalKey == LogicalKeyboardKey.escape) {
-                setState(() => _notificationsOpen = false);
-                return KeyEventResult.handled;
-              }
-              return KeyEventResult.ignored;
-            },
-            child: NotificationCenter(
-              notifications: snapshot.notifications,
-              status: snapshot.notificationStatus,
-              applications: snapshot.applications,
-              now: now,
-              onClose: () => setState(() => _notificationsOpen = false),
-              onDismiss: widget.onDismissNotification,
-              onActivate: widget.onActivateNotification,
-              onDismissAll: widget.onDismissAllNotifications,
-              onOpenPermissions: () {
-                setState(() => _notificationsOpen = false);
-                widget.onOpenPermissions();
-              },
-            ),
-          ),
-        if (_controlsOpen) ...<Widget>[
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _controlsOpen = false),
-            ),
-          ),
-          // Anchored above the tray, which is where it opens from.
-          Positioned(
-            bottom: _taskbarHeight + 6,
-            right: DexSpace.md,
-            child: Entrance(
-              rise: 6,
-              child: ControlCenter(
-                telemetry: snapshot.telemetry,
-                clipboard: snapshot.clipboard,
-                connectionKind: snapshot.selectedDevice?.connectionKind,
-                agentStatus: snapshot.agentStatus,
-                onToggleControl: widget.onToggleControl,
-                onToggleClipboardSync: widget.onToggleClipboardSync,
-                onSetVolume: widget.onSetVolume,
-                onManagePhones: () {
-                  setState(() => _controlsOpen = false);
-                  widget.onManagePhones();
-                },
-                onOpenPermissions: () {
-                  setState(() => _controlsOpen = false);
-                  widget.onOpenPermissions();
-                },
-                onOpenSettings: () {
-                  setState(() => _controlsOpen = false);
-                  widget.onOpenSettings();
-                },
-              ),
-            ),
-          ),
-        ],
         ],
       ),
     );

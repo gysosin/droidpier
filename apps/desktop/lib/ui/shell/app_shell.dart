@@ -856,29 +856,14 @@ class _AppShellState extends State<AppShell> {
             onMediaAction: widget.facade.sendMediaAction,
             onFocusWindow: _focusOrRestore,
             onCloseWindow: widget.facade.closeWindow,
-            onToggleControl: widget.facade.setDeviceControl,
-            onToggleClipboardSync: widget.facade.setClipboardSync,
-            onSetVolume: widget.facade.setVolume,
-            onManagePhones: () => setState(() => _deviceDialogOpen = true),
-            onOpenPermissions: () => setState(() {
-              _permissionsOpen = true;
-              _drawerOpen = false;
-            }),
             onOpenSettings: () => setState(() {
               _settingsOpen = true;
               _drawerOpen = false;
             }),
+            onToggleFullscreen: _toggleFullscreen,
+            fullscreenActive: _fullscreenId != null,
             onLaunchApplication: (AndroidApplication app) =>
                 widget.facade.launchApplication(app.packageName),
-            onDismissNotification: (String id) async {
-              await widget.facade.dismissNotification(id);
-            },
-            onActivateNotification: (String id) async {
-              await widget.facade.activateNotification(id);
-            },
-            onDismissAllNotifications: () async {
-              await widget.facade.dismissAllNotifications();
-            },
             // The desk hosts the compositor rather than being its
             // background, so the taskbar can paint above app windows and
             // reserve the work area from them.
@@ -928,6 +913,14 @@ class _AppShellState extends State<AppShell> {
           wallpaperIndex: widget.wallpaperIndex,
           onWallpaperChanged: widget.onWallpaperChanged,
           deviceLabel: _s.selectedDevice?.name,
+          onManagePhones: () => setState(() {
+            _settingsOpen = false;
+            _deviceDialogOpen = true;
+          }),
+          onOpenPermissions: () => setState(() {
+            _settingsOpen = false;
+            _permissionsOpen = true;
+          }),
           onDisconnect: () {
             setState(() => _settingsOpen = false);
             widget.facade.disconnect();

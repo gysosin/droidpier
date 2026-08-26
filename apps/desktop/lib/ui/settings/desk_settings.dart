@@ -28,6 +28,8 @@ class DeskSettings extends StatelessWidget {
     required this.wallpaperIndex,
     required this.onWallpaperChanged,
     required this.onDisconnect,
+    this.onOpenPermissions,
+    this.onManagePhones,
     this.deviceLabel,
     super.key,
   });
@@ -39,6 +41,11 @@ class DeskSettings extends StatelessWidget {
   final int wallpaperIndex;
   final ValueChanged<int> onWallpaperChanged;
   final VoidCallback onDisconnect;
+
+  /// The tray no longer carries these; Settings is the hub. Null hides the row
+  /// (e.g. in the golden harness).
+  final VoidCallback? onOpenPermissions;
+  final VoidCallback? onManagePhones;
   final String? deviceLabel;
 
   @override
@@ -102,6 +109,39 @@ class DeskSettings extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (onManagePhones != null ||
+                        onOpenPermissions != null) ...<Widget>[
+                      const SizedBox(height: DexSpace.lg),
+                      _Group(
+                        title: 'Phone',
+                        colors: c,
+                        children: <Widget>[
+                          if (onManagePhones != null)
+                            _ActionRow(
+                              title: 'Manage phones',
+                              detail: 'Switch phone or pair a new one.',
+                              action: 'Open',
+                              onPressed: onManagePhones!,
+                              colors: c,
+                            ),
+                          if (onManagePhones != null &&
+                              onOpenPermissions != null)
+                            Divider(
+                              height: 1,
+                              thickness: DexStroke.hairline,
+                              color: c.line,
+                            ),
+                          if (onOpenPermissions != null)
+                            _ActionRow(
+                              title: 'Permissions',
+                              detail: 'What the phone has granted the desktop.',
+                              action: 'Open',
+                              onPressed: onOpenPermissions!,
+                              colors: c,
+                            ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: DexSpace.lg),
                     _Group(
                       title: 'Connection',

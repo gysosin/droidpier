@@ -33,16 +33,10 @@ void main() {
             onMediaAction: (_) {},
             onFocusWindow: (_) {},
             onCloseWindow: (_) {},
-            onToggleControl: (_, _) {},
-            onToggleClipboardSync: (_) {},
-            onSetVolume: (_, _) {},
-            onManagePhones: () {},
-            onOpenPermissions: () {},
             onOpenSettings: () {},
+            onToggleFullscreen: () {},
+            fullscreenActive: false,
             onLaunchApplication: (_) {},
-            onDismissNotification: (_) async {},
-            onActivateNotification: (_) async {},
-            onDismissAllNotifications: () async {},
             // Stands in for a maximised app window: opaque, and as large as
             // the workspace will let it be.
             workspace: const ColoredBox(
