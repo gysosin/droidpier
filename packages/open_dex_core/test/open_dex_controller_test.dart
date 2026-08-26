@@ -381,7 +381,9 @@ void main() {
       id,
       const WindowGeometry(x: 0, y: 0, width: 100, height: 100),
     );
-    final pointer = await controller.sendPointer(
+    // A pointer past the surface edge is ordinary mouse movement, not an error:
+    // it succeeds as a silent no-op and nothing is forwarded to the phone.
+    final outside = await controller.sendPointer(
       id,
       const WindowPointerSample(
         phase: WindowPointerPhase.move,
@@ -391,8 +393,21 @@ void main() {
       ),
     );
 
+    // A malformed sample — a negative pointer id here — is a real fault and is
+    // still rejected.
+    final malformed = await controller.sendPointer(
+      id,
+      const WindowPointerSample(
+        phase: WindowPointerPhase.move,
+        x: 10,
+        y: 10,
+        pointerId: -1,
+      ),
+    );
+
     expect(geometry.isSuccess, isFalse);
-    expect(pointer.isSuccess, isFalse);
+    expect(outside.isSuccess, isTrue);
+    expect(malformed.isSuccess, isFalse);
     expect(windows.pointers, isEmpty);
   });
 

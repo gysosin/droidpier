@@ -645,22 +645,30 @@ class OpenDexController implements OpenDexFacade {
     if (gateway == null || window.surface == null) {
       return _unsupported('embedded-window-input');
     }
+    // Malformed samples — non-finite coordinates or a negative pointer id — are
+    // never produced by a real gesture, so surfacing them helps catch a bug.
     if (!sample.x.isFinite ||
         !sample.y.isFinite ||
         !sample.scrollDeltaX.isFinite ||
         !sample.scrollDeltaY.isFinite ||
-        sample.pointerId < 0 ||
-        sample.x < 0 ||
-        sample.y < 0 ||
-        sample.x > window.surface!.pixelSize.width ||
-        sample.y > window.surface!.pixelSize.height) {
+        sample.pointerId < 0) {
       return const CommandFailure(
         OpenDexError(
           code: OpenDexErrorCode.capabilityUnavailable,
-          message: 'The pointer sample is outside the Android surface.',
+          message: 'The pointer sample is malformed.',
           capability: 'embedded-window-input',
         ),
       );
+    }
+    // A pointer outside the phone's surface is ordinary: the cursor moved off
+    // the mirrored screen, or a drag ran past its edge. Drop it silently — it
+    // used to surface as "The pointer sample is outside the Android surface",
+    // a warning that flashed under the window on nearly every mouse move.
+    if (sample.x < 0 ||
+        sample.y < 0 ||
+        sample.x > window.surface!.pixelSize.width ||
+        sample.y > window.surface!.pixelSize.height) {
+      return const CommandSuccess(null);
     }
     try {
       await gateway.sendPointer(sessionId, sample);

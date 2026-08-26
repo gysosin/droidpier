@@ -22,6 +22,25 @@ class AppGlyph extends StatelessWidget {
   final AndroidApplication app;
   final double size;
 
+  /// One [MemoryImage] per package, reused across every rebuild.
+  ///
+  /// `Image.memory` keys the image cache on the byte buffer's *identity*, and
+  /// `Uint8List.fromList(png)` produced a fresh buffer on every build. Since the
+  /// desk rebuilds on each telemetry tick — many times a second — every rebuild
+  /// was a cache miss that re-decoded the PNG, and the icon showed nothing while
+  /// it decoded: the whole grid flickered continuously whenever a window
+  /// streamed. Caching the provider makes the second build onward a cache hit,
+  /// so the icon is decoded once and never blinks.
+  static final Map<String, MemoryImage> _providers = <String, MemoryImage>{};
+
+  static MemoryImage _providerFor(AndroidApplication app, List<int> png) {
+    final MemoryImage? cached = _providers[app.packageName];
+    if (cached != null) return cached;
+    final MemoryImage provider = MemoryImage(Uint8List.fromList(png));
+    _providers[app.packageName] = provider;
+    return provider;
+  }
+
   @override
   Widget build(BuildContext context) {
     final List<int>? png = app.iconPng;
@@ -33,8 +52,8 @@ class AppGlyph extends StatelessWidget {
     if (png != null && png.isNotEmpty) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(radius),
-        child: Image.memory(
-          Uint8List.fromList(png),
+        child: Image(
+          image: _providerFor(app, png),
           width: size,
           height: size,
           filterQuality: FilterQuality.medium,
