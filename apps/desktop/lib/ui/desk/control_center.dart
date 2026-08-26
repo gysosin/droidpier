@@ -135,8 +135,18 @@ class ControlCenter extends StatelessWidget {
               a.key.compareTo(b.key),
         );
 
+    // Wi-Fi and Bluetooth ride the two wide pills at the top, as the reference
+    // has it; the rest are circular toggles in a grid below.
+    const List<DeviceControl> pillControls = <DeviceControl>[
+      DeviceControl.wifi,
+      DeviceControl.bluetooth,
+    ];
+    final List<DeviceControl> gridControls = DeviceControl.values
+        .where((DeviceControl c) => !pillControls.contains(c))
+        .toList();
+
     return SizedBox(
-      width: 300,
+      width: 372,
       child: GlassPanel(
         radius: DexRadius.dialog,
         fill: DexGlass.of(context).substrate,
@@ -149,12 +159,30 @@ class ControlCenter extends StatelessWidget {
               _Banner(text: _agentNotice!, colors: c),
               const SizedBox(height: DexSpace.md),
             ],
-            Wrap(
-              spacing: DexSpace.sm,
-              runSpacing: DexSpace.sm,
+            Row(
               children: <Widget>[
-                for (final DeviceControl control in DeviceControl.values)
-                  _Toggle(
+                for (final DeviceControl control in pillControls) ...<Widget>[
+                  if (control != pillControls.first)
+                    const SizedBox(width: DexSpace.sm),
+                  Expanded(
+                    child: _WidePill(
+                      control: control,
+                      value: _valueOf(control),
+                      lockedReason: _lockedReason(control),
+                      lockedDetail: _lockedDetail(control),
+                      onToggle: onToggleControl,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: DexSpace.md),
+            Wrap(
+              spacing: DexSpace.md,
+              runSpacing: DexSpace.md,
+              children: <Widget>[
+                for (final DeviceControl control in gridControls)
+                  _CircleToggle(
                     control: control,
                     value: _valueOf(control),
                     lockedReason: _lockedReason(control),
@@ -173,6 +201,11 @@ class ControlCenter extends StatelessWidget {
                   colors: c,
                 ),
             ],
+            const SizedBox(height: DexSpace.sm),
+            Text(
+              'Some controls may be restricted by Android.',
+              style: DexTheme.data(c, size: 10),
+            ),
             const SizedBox(height: DexSpace.md),
             Divider(color: c.line, height: DexStroke.hairline),
             const SizedBox(height: DexSpace.md),
@@ -262,8 +295,8 @@ class ControlCenter extends StatelessWidget {
   }
 }
 
-class _Toggle extends StatelessWidget {
-  const _Toggle({
+class _WidePill extends StatelessWidget {
+  const _WidePill({
     required this.control,
     required this.value,
     required this.lockedReason,
@@ -274,8 +307,6 @@ class _Toggle extends StatelessWidget {
   final DeviceControl control;
   final bool? value;
   final String? lockedReason;
-
-  /// The long form of [lockedReason], for the tooltip.
   final String? lockedDetail;
   final void Function(DeviceControl control, bool enabled) onToggle;
 
@@ -283,16 +314,136 @@ class _Toggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
     final (String label, IconData icon) = ControlCenter._describe(control);
-    // Null means the phone never reported this capability; a locked reason
-    // means it did, but using it would break the link. Those are two different
-    // things to tell someone, so they stay separate.
+    final bool known = value != null;
+    final bool on = value ?? false;
+    final String? locked = lockedReason;
+    final bool usable = known && locked == null;
+    final String sub = !known
+        ? 'Unavailable'
+        : locked != null
+        ? 'Restricted'
+        : on
+        ? 'On'
+        : 'Off';
+
+    return Semantics(
+      toggled: on,
+      enabled: usable,
+      button: true,
+      label: switch ((known, locked)) {
+        (false, _) => '$label, not available on this phone',
+        (true, final String reason?) => '$label, unavailable: $reason',
+        (true, null) => '$label, $sub',
+      },
+      child: Tooltip(
+        message: switch ((known, locked)) {
+          (false, _) => '$label is not available on this phone',
+          (true, final String _?) => lockedDetail ?? label,
+          (true, null) => label,
+        },
+        child: InkWell(
+          onTap: usable ? () => onToggle(control, !on) : null,
+          borderRadius: BorderRadius.circular(24),
+          child: AnimatedContainer(
+            duration: DexDuration.micro,
+            curve: DexMotion.arrive,
+            height: 60,
+            padding: const EdgeInsets.symmetric(
+              horizontal: DexSpace.sm,
+              vertical: DexSpace.sm,
+            ),
+            decoration: BoxDecoration(
+              color: on ? c.signal.withValues(alpha: 0.9) : c.raised,
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: on
+                        ? Colors.white
+                        : c.surface.withValues(alpha: 0.6),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 19,
+                    color: !known
+                        ? c.muted.withValues(alpha: 0.4)
+                        : on
+                        ? c.signal
+                        : c.muted,
+                  ),
+                ),
+                const SizedBox(width: DexSpace.sm),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: on ? Colors.white : c.text,
+                        ),
+                      ),
+                      Text(
+                        sub,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: DexTheme.data(
+                          c,
+                          size: 10,
+                          color: on
+                              ? Colors.white.withValues(alpha: 0.8)
+                              : c.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (locked != null)
+                  Icon(Icons.lock_outline, size: 12, color: on ? Colors.white : c.muted),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A circular quick-settings toggle with its label beneath, as controller_1 has
+/// them. A disabled control (no backend, or held by the transport) is dimmed.
+class _CircleToggle extends StatelessWidget {
+  const _CircleToggle({
+    required this.control,
+    required this.value,
+    required this.lockedReason,
+    required this.lockedDetail,
+    required this.onToggle,
+  });
+
+  final DeviceControl control;
+  final bool? value;
+  final String? lockedReason;
+  final String? lockedDetail;
+  final void Function(DeviceControl control, bool enabled) onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final DexColors c = Theme.of(context).extension<DexColors>()!;
+    final (String label, IconData icon) = ControlCenter._describe(control);
     final bool known = value != null;
     final bool on = value ?? false;
     final String? locked = lockedReason;
     final bool usable = known && locked == null;
 
-    // A locked control keeps reporting its real state — Wi-Fi is on, and
-    // saying otherwise to grey it out would be a lie about the phone.
     return Semantics(
       toggled: on,
       enabled: usable,
@@ -308,57 +459,46 @@ class _Toggle extends StatelessWidget {
           (true, final String _?) => lockedDetail ?? label,
           (true, null) => label,
         },
-        child: InkWell(
-          onTap: usable ? () => onToggle(control, !on) : null,
-          borderRadius: BorderRadius.circular(12),
-          child: AnimatedContainer(
-            duration: DexDuration.micro,
-            curve: DexMotion.arrive,
-            width: 84,
-            height: 62,
-            padding: const EdgeInsets.all(DexSpace.sm),
-            decoration: BoxDecoration(
-              color: on ? c.signal.withValues(alpha: 0.16) : c.raised,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: on ? c.signal : c.line,
-                width: DexStroke.hairline,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Icon(
-                      icon,
-                      size: 17,
-                      color: !known
-                          ? c.muted.withValues(alpha: 0.4)
-                          : on
-                          ? c.signal
-                          : c.muted,
-                    ),
-                    const Spacer(),
-                    if (locked != null)
-                      Icon(Icons.lock_outline, size: 12, color: c.muted),
-                  ],
-                ),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: !known
+        child: SizedBox(
+          width: 76,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              InkWell(
+                onTap: usable ? () => onToggle(control, !on) : null,
+                customBorder: const CircleBorder(),
+                child: AnimatedContainer(
+                  duration: DexDuration.micro,
+                  curve: DexMotion.arrive,
+                  width: 56,
+                  height: 56,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: on ? Colors.white : c.raised,
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 22,
+                    color: !usable
                         ? c.muted.withValues(alpha: 0.4)
-                        : usable && on
-                        ? c.text
-                        : c.muted,
+                        : on
+                        ? const Color(0xFF14171C)
+                        : c.text,
                   ),
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: DexSpace.xs),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: usable ? c.text : c.muted.withValues(alpha: 0.6),
+                ),
+              ),
+            ],
           ),
         ),
       ),
