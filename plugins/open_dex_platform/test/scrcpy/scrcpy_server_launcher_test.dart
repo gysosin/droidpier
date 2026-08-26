@@ -59,7 +59,6 @@ void main() {
       'new_display=1280x720/240',
       'flex_display=true',
       'vd_system_decorations=false',
-      'capture_orientation=@',
       'send_device_meta=true',
       'send_frame_meta=true',
       'send_stream_meta=true',

@@ -231,7 +231,14 @@ class ScrcpyServerLauncher implements ScrcpyServerStarter {
       'new_display=${displaySize.width}x${displaySize.height}/$dpi',
       'flex_display=true',
       'vd_system_decorations=false',
-      'capture_orientation=@',
+      // Deliberately no `capture_orientation` lock. Locking pinned the display
+      // to its initial (portrait) orientation, so a landscape-only app — a
+      // game, a video player — rendered sideways inside the fixed frame and
+      // never rotated. The lock existed for the legacy fixed-size texture,
+      // which a rotation would have corrupted. The direct pipeline instead
+      // follows the app: the display rotates with content, emits a new session
+      // header with the new dimensions, and the gateway swaps to a matching
+      // texture. Removing the lock is what lets landscape apps display upright.
       'send_device_meta=true',
       'send_frame_meta=true',
       'send_stream_meta=true',
