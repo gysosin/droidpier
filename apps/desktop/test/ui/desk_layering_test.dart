@@ -29,6 +29,7 @@ void main() {
             snapshot: facade.snapshot,
             now: DateTime.utc(2026, 8, 25, 10),
             onOpenLauncher: () {},
+            onWebSearch: (_) {},
             onMediaAction: (_) {},
             onFocusWindow: (_) {},
             onCloseWindow: (_) {},

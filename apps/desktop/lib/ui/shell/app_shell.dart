@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -648,6 +649,19 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
+  /// Opens a URL in the desktop's default browser, for the desk search bars.
+  ///
+  /// `xdg-open` is the portable Linux "open this with whatever handles it" —
+  /// no `url_launcher` dependency for a single call. Failures are swallowed:
+  /// a missing browser must not crash the desk.
+  Future<void> _openUrl(String url) async {
+    try {
+      await Process.start('xdg-open', <String>[url], mode: ProcessStartMode.detached);
+    } on ProcessException {
+      // No handler for the scheme; nothing sensible to do from the desk.
+    }
+  }
+
   /// Enters or leaves edge-to-edge fullscreen for the focused streaming window.
   ///
   /// Fullscreen shows only that window's video, filling the whole monitor with
@@ -807,6 +821,7 @@ class _AppShellState extends State<AppShell> {
             snapshot: _s,
             now: _now,
             onOpenLauncher: _toggleDrawer,
+            onWebSearch: _openUrl,
             onMediaAction: widget.facade.sendMediaAction,
             onFocusWindow: _focusOrRestore,
             onCloseWindow: widget.facade.closeWindow,

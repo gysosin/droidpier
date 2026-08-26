@@ -50,7 +50,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 120));
     }
 
-    final Finder search = find.byType(TextField);
+    // The desk itself now carries two search bars, so target the drawer's own
+    // field by its hint rather than "the only text field on screen".
+    final Finder search = find.ancestor(
+      of: find.text('Search apps…'),
+      matching: find.byType(TextField),
+    );
     expect(search, findsOneWidget, reason: 'the drawer should be open');
     await tester.enterText(search, 'map');
     await tester.pump();

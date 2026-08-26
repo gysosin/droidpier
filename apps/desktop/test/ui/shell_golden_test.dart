@@ -84,15 +84,18 @@ void main() {
       for (int i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 120));
       }
-      // The desk is a real desktop now: menu bar, widgets, dock.
-      expect(find.text('Open Android DEX'), findsWidgets);
-      expect(find.text('CLOCK'), findsOneWidget);
-      expect(find.text('NOW PLAYING'), findsOneWidget);
+      // The desk is a real desktop now: search bars, app icons, a bare clock
+      // top-right, and the dock.
+      expect(find.text('Search Google'), findsOneWidget);
+      expect(find.text('Ask Perplexity AI'), findsOneWidget);
       // Presence is not visibility: assert the entrance actually finished, or a
       // fully transparent screen would pass this test.
       final Opacity fade = tester.widget<Opacity>(
         find
-            .ancestor(of: find.text('CLOCK'), matching: find.byType(Opacity))
+            .ancestor(
+              of: find.text('Search Google'),
+              matching: find.byType(Opacity),
+            )
             .first,
       );
       expect(
@@ -128,8 +131,11 @@ void main() {
         await tester.pump(const Duration(milliseconds: 120));
       }
       // The drawer opened: its search field is present (the old 'Your apps'
-      // header was removed in the floating-launcher redesign).
-      expect(find.byType(EditableText), findsOneWidget);
+      // header was removed in the floating-launcher redesign). The desk itself
+      // now carries the two search bars, so three text fields are on screen —
+      // the drawer's is the one whose hint is 'Search apps'.
+      expect(find.byType(EditableText), findsNWidgets(3));
+      expect(find.text('Search apps…'), findsOneWidget);
       await expectLater(
         find.byType(AppShell),
         matchesGoldenFile('goldens/shell_launcher_$mode.png'),

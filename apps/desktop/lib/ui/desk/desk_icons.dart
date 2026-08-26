@@ -45,11 +45,15 @@ class DeskIcons extends StatelessWidget {
         final int rows = ((constraints.maxHeight - DexSpace.xl) / _tileHeight)
             .floor()
             .clamp(1, 8);
-        // One column, as the reference has it. Filling the desk with every app
-        // the phone owns — 77 on the operator's — turns the wallpaper into a
-        // second app drawer, buries the widgets and the mirror underneath it,
-        // and is slower to search than the drawer that already holds them all.
-        final List<AndroidApplication> shown = apps.take(rows).toList();
+        // A column-major grid down the left, as the reference has it: a few
+        // columns of the apps reached for without thinking, not every app the
+        // phone owns. The left half of the desk is theirs; the clock keeps the
+        // right, so cap the columns to that half.
+        final int cols =
+            (((constraints.maxWidth * 0.5) - DexSpace.xl) / tileWidth)
+                .floor()
+                .clamp(1, 4);
+        final List<AndroidApplication> shown = apps.take(rows * cols).toList();
 
         return Padding(
           padding: const EdgeInsets.all(DexSpace.xl),

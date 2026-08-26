@@ -135,6 +135,7 @@ void main() {
           ),
           now: DateTime.utc(2026, 8, 24, 22),
           onOpenLauncher: () {},
+          onWebSearch: (_) {},
           onMediaAction: (_) {},
           onFocusWindow: (_) {},
           onCloseWindow: (_) {},
@@ -154,8 +155,9 @@ void main() {
         ),
       );
       _expectNoOverflow(tester, size);
-      // The clock is the desk's anchor; it must survive every width.
-      expect(find.text('CLOCK'), findsOneWidget);
+      // The search bars anchor the desk's top-left; they must survive every
+      // width (the bare clock is dropped when the desk is too narrow for it).
+      expect(find.text('Search Google'), findsOneWidget);
     });
 
     testWidgets('taskbar lays out at $at', (WidgetTester tester) async {
@@ -236,6 +238,7 @@ void _mirrorRoomTests() {
         snapshot: snapshot,
         now: DateTime.utc(2026, 8, 25, 9),
         onOpenLauncher: () {},
+        onWebSearch: (_) {},
         onMediaAction: (_) {},
         onFocusWindow: (_) {},
         onCloseWindow: (_) {},

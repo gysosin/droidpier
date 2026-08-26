@@ -1,4 +1,6 @@
 
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
@@ -24,6 +26,8 @@ class TaskbarBar extends StatelessWidget {
     required this.onFocus,
     required this.onClose,
     required this.trailing,
+    this.media,
+    this.onMediaAction,
     super.key,
   });
 
@@ -36,6 +40,12 @@ class TaskbarBar extends StatelessWidget {
   /// The system tray, which sits at the opposite end.
   final Widget trailing;
 
+  /// The currently playing media, folded into the bar the way the DEX OS
+  /// reference does — art, title and transport ride the dock rather than a
+  /// separate desk card. Null (or unavailable playback) hides the strip.
+  final MediaState? media;
+  final ValueChanged<MediaAction>? onMediaAction;
+
   @override
   Widget build(BuildContext context) {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
@@ -44,6 +54,15 @@ class TaskbarBar extends StatelessWidget {
           (WorkspaceWindow w) => w.session.status != WindowSessionStatus.closed,
         )
         .toList();
+
+    // The media strip rides the dock only when the desk is wide enough to hold
+    // it beside the apps and tray; on a narrow window it would push the
+    // content-sized pill past the screen edge.
+    final bool showMedia =
+        media != null &&
+        media!.playback != PlaybackState.unavailable &&
+        onMediaAction != null &&
+        MediaQuery.sizeOf(context).width >= 900;
 
     // A floating dock, not a full-width bar. It sits above the bottom edge as a
     // rounded glass pill sized to its contents — apps button, the running apps,
@@ -65,6 +84,10 @@ class TaskbarBar extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             _AppsButton(onPressed: onOpenLauncher, colors: c),
+            if (showMedia) ...<Widget>[
+              const SizedBox(width: DexSpace.sm),
+              _MediaMini(media: media!, onAction: onMediaAction!, colors: c),
+            ],
             if (live.isNotEmpty) ...<Widget>[
               const SizedBox(width: DexSpace.sm),
               // Bounded so a dozen open apps scroll inside the dock rather than
@@ -141,6 +164,166 @@ class _AppsButton extends StatelessWidget {
                   Text('Apps', style: Theme.of(context).textTheme.labelLarge),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Now playing, folded into the dock: album art, the title and artist, and a
+/// prev / play-pause / next transport — the DEX OS reference carries media in
+/// the bar rather than in a desk card.
+class _MediaMini extends StatelessWidget {
+  const _MediaMini({
+    required this.media,
+    required this.onAction,
+    required this.colors,
+  });
+
+  final MediaState media;
+  final ValueChanged<MediaAction> onAction;
+  final DexColors colors;
+
+  bool get _playing => media.playback == PlaybackState.playing;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme t = Theme.of(context).textTheme;
+    final DexGlass glass = DexGlass.of(context);
+
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(
+        horizontal: DexSpace.sm,
+        vertical: 4,
+      ),
+      decoration: BoxDecoration(
+        color: glass.fill,
+        borderRadius: BorderRadius.circular(DexRadius.card),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          _MiniArt(media: media, colors: colors),
+          const SizedBox(width: DexSpace.sm),
+          // Title and artist, bounded so a long track name cannot stretch the
+          // whole dock across the screen.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 150),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  media.title ?? 'Nothing playing',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.labelLarge?.copyWith(color: colors.text),
+                ),
+                if (media.artist != null)
+                  Text(
+                    media.artist!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.labelSmall?.copyWith(color: colors.muted),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: DexSpace.xs),
+          _MiniTransport(
+            icon: Icons.skip_previous,
+            label: 'Previous track',
+            onPressed: () => onAction(MediaAction.previous),
+            colors: colors,
+          ),
+          _MiniTransport(
+            icon: _playing ? Icons.pause : Icons.play_arrow,
+            label: _playing ? 'Pause' : 'Play',
+            accent: true,
+            onPressed: () => onAction(MediaAction.playPause),
+            colors: colors,
+          ),
+          _MiniTransport(
+            icon: Icons.skip_next,
+            label: 'Next track',
+            onPressed: () => onAction(MediaAction.next),
+            colors: colors,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniArt extends StatelessWidget {
+  const _MiniArt({required this.media, required this.colors});
+
+  final MediaState media;
+  final DexColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    const double size = 34;
+    final Widget fallback = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: colors.raised,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Icon(Icons.music_note, size: 16, color: colors.muted),
+    );
+    final List<int>? art = media.artwork;
+    if (art == null || art.isEmpty) return fallback;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Image.memory(
+        Uint8List.fromList(art),
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
+      ),
+    );
+  }
+}
+
+class _MiniTransport extends StatelessWidget {
+  const _MiniTransport({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    required this.colors,
+    this.accent = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+  final DexColors colors;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      child: Tooltip(
+        message: label,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(DexRadius.control),
+          child: SizedBox(
+            width: 34,
+            height: 40,
+            child: Icon(
+              icon,
+              size: 18,
+              color: accent ? colors.signal : colors.text,
             ),
           ),
         ),

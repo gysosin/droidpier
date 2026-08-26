@@ -7,9 +7,10 @@ import '../motion/dex_motion.dart';
 import '../theme/dex_tokens.dart';
 import '../widgets/bench_backdrop.dart';
 import '../workspace/window_model.dart';
+import 'analog_clock.dart';
 import 'control_center.dart';
 import 'desk_icons.dart';
-import 'desk_widgets.dart';
+import 'desk_search.dart';
 import 'notification_center.dart';
 import 'phone_mirror.dart';
 import 'taskbar_bar.dart';
@@ -29,6 +30,7 @@ class Desk extends StatefulWidget {
     required this.snapshot,
     required this.now,
     required this.onOpenLauncher,
+    required this.onWebSearch,
     required this.onMediaAction,
     required this.onFocusWindow,
     required this.onCloseWindow,
@@ -51,6 +53,9 @@ class Desk extends StatefulWidget {
   final OpenDexSnapshot snapshot;
   final DateTime now;
   final VoidCallback onOpenLauncher;
+
+  /// Opens a URL in the desktop's browser, for the top-left search bars.
+  final ValueChanged<String> onWebSearch;
   final ValueChanged<MediaAction> onMediaAction;
   final ValueChanged<String> onFocusWindow;
   final ValueChanged<String> onCloseWindow;
@@ -103,23 +108,16 @@ class _DeskState extends State<Desk> {
   /// glass (~52) plus its float margin (~12) with a small gap.
   static const double _taskbarHeight = 72;
   static const double _mirrorWidth = 208;
-  static const double _widgetColumnWidth = 300;
 
-  /// Whether the desk is wide enough to show the mirror beside the widgets.
+  /// Whether the desk is wide enough to float the mirror at the right edge.
   ///
   /// The mirror is `Positioned`, so when the window is narrow it does not
-  /// overflow and complain — it silently slides under the widget column and
-  /// over the desk icons. Nothing in the test suite could see that. Below this
-  /// width the phone is the first thing to go: the widgets carry the same
-  /// battery and radio state in less room.
+  /// overflow and complain — it silently slides over the clock and the desk
+  /// icons. Below this width the phone is the first thing to go, matching the
+  /// desk's other layout breakpoint.
+  static const double _mirrorMinWidth = 820;
   static bool _roomForMirror(BuildContext context) =>
-      MediaQuery.sizeOf(context).width >=
-      _widgetColumnWidth +
-          _mirrorWidth +
-          // The desk icons own the left edge; without counting them the mirror
-          // clears the widget column and lands on top of the icons instead.
-          DeskIcons.tileWidth +
-          DexSpace.xxl * 2;
+      MediaQuery.sizeOf(context).width >= _mirrorMinWidth;
 
   OpenDexSnapshot get snapshot => widget.snapshot;
   DateTime get now => widget.now;
@@ -163,76 +161,24 @@ class _DeskState extends State<Desk> {
         fit: StackFit.expand,
         children: <Widget>[
           const DexWallpaper(),
-        Column(
-          children: <Widget>[
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Expanded(
-                    child: DeskIcons(
-                      applications: snapshot.applications,
-                      onLaunch: widget.onLaunchApplication,
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      0,
-                      DexSpace.lg,
-                      DexSpace.lg,
-                      DexSpace.lg,
-                    ),
-                    child: SizedBox(
-                      width: _widgetColumnWidth,
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            Entrance(
-                              order: 1,
-                              child: ClockWidget(now: now, recessive: _focused),
-                            ),
-                            const SizedBox(height: DexSpace.md),
-                            Entrance(
-                              order: 2,
-                              child: NowPlayingWidget(
-                                media: snapshot.media,
-                                onAction: widget.onMediaAction,
-                                recessive: _focused,
-                              ),
-                            ),
-                            const SizedBox(height: DexSpace.md),
-                            Entrance(
-                              order: 3,
-                              child: PhoneWidget(
-                                telemetry: snapshot.telemetry,
-                                device: snapshot.selectedDevice,
-                                recessive: _focused,
-                              ),
-                            ),
-                            const SizedBox(height: DexSpace.md),
-                            Entrance(
-                              order: 4,
-                              child: NotificationsWidget(
-                                notifications: snapshot.notifications,
-                                status: snapshot.notificationStatus,
-                                now: now,
-                                recessive: _focused,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          // Home furniture, over the wallpaper and under the app windows: the
+          // two search bars top-left, the app icons filling the left below
+          // them, and a large bare analog clock top-right — the DEX OS
+          // reference, which has no right-hand widget rail. Media, battery and
+          // notifications live in the dock and tray instead.
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: _taskbarHeight,
+            child: _Furniture(
+              now: now,
+              recessive: _focused,
+              applications: snapshot.applications,
+              onLaunch: widget.onLaunchApplication,
+              onWebSearch: widget.onWebSearch,
             ),
-            // Reserves the taskbar's height so desk furniture never sits under
-            // it. The taskbar itself is painted later, above the windows.
-            const SizedBox(height: _taskbarHeight),
-          ],
-        ),
+          ),
         // App windows: over the desk's furniture, under its taskbar, and inset
         // by the taskbar's height so one cannot be dragged out of reach.
         Positioned(
@@ -253,6 +199,8 @@ class _DeskState extends State<Desk> {
               onOpenLauncher: widget.onOpenLauncher,
               onFocus: widget.onFocusWindow,
               onClose: widget.onCloseWindow,
+              media: snapshot.media,
+              onMediaAction: widget.onMediaAction,
               trailing: SystemTray(
                 now: now,
                 telemetry: snapshot.telemetry,
@@ -277,9 +225,8 @@ class _DeskState extends State<Desk> {
         ),
         if (_mirrorOpen && _roomForMirror(context))
           Positioned(
-            // Beside the widget column, not under it: stacking them cost two
-            // widgets off the bottom of the screen.
-            right: _widgetColumnWidth + DexSpace.lg + DexSpace.md,
+            // Floated at the right edge, above the dock.
+            right: DexSpace.lg,
             bottom: _taskbarHeight + DexSpace.md,
             child: Entrance(
               order: 4,
@@ -361,6 +308,109 @@ class _DeskState extends State<Desk> {
         ],
         ],
       ),
+    );
+  }
+}
+
+/// The desk's home furniture, laid out over the wallpaper: search bars
+/// top-left, app icons filling the left beneath them, and a large bare analog
+/// clock top-right — the DEX OS reference layout.
+class _Furniture extends StatelessWidget {
+  const _Furniture({
+    required this.now,
+    required this.recessive,
+    required this.applications,
+    required this.onLaunch,
+    required this.onWebSearch,
+  });
+
+  final DateTime now;
+  final bool recessive;
+  final List<AndroidApplication> applications;
+  final ValueChanged<AndroidApplication> onLaunch;
+  final ValueChanged<String> onWebSearch;
+
+  /// The bare clock's diameter, and the width below which it is dropped so it
+  /// cannot collide with the search bars.
+  static const double _clockSize = 300;
+  static const double _clockMinWidth = 860;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double w = constraints.maxWidth;
+        final bool showClock = w >= _clockMinWidth;
+        // Leave the clock its corner: cap the search bars so a wide window does
+        // not run them under the clock.
+        final double searchMax =
+            (showClock ? w - _clockSize - DexSpace.xl * 3 : w - DexSpace.lg * 2)
+                .clamp(280.0, 620.0);
+
+        return Stack(
+          children: <Widget>[
+            // App icons fill the left, starting below the search bars.
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 190,
+              bottom: 0,
+              child: AnimatedOpacity(
+                duration: DexDuration.standard,
+                curve: DexMotion.arrive,
+                opacity: recessive ? 0.5 : 1,
+                child: DeskIcons(
+                  applications: applications,
+                  onLaunch: onLaunch,
+                ),
+              ),
+            ),
+            // Search bars, top-left.
+            Positioned(
+              top: DexSpace.lg,
+              left: DexSpace.lg,
+              child: Entrance(
+                order: 1,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: searchMax),
+                  child: DeskSearchBars(onSearch: onWebSearch),
+                ),
+              ),
+            ),
+            // A large bare analog clock, top-right — no card, lifted off the
+            // wallpaper by a soft shadow.
+            if (showClock)
+              Positioned(
+                top: DexSpace.xl,
+                right: DexSpace.xl,
+                child: Entrance(
+                  order: 2,
+                  child: AnimatedOpacity(
+                    duration: DexDuration.standard,
+                    curve: DexMotion.arrive,
+                    opacity: recessive ? 0.5 : 1,
+                    child: Container(
+                      width: _clockSize,
+                      height: _clockSize,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: <BoxShadow>[
+                          BoxShadow(
+                            color: Color(0x59000000),
+                            blurRadius: 34,
+                            spreadRadius: 2,
+                            offset: Offset(0, 12),
+                          ),
+                        ],
+                      ),
+                      child: AnalogClock(now: now),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
