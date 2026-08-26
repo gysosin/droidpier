@@ -140,15 +140,17 @@ void main() {
       expect(launched, 'com.example.chrome');
     });
 
-    testWidgets('system apps stay out of the launcher grid', (
+    testWidgets('system apps sit in their own section, with no toggle', (
       WidgetTester tester,
     ) async {
-      // The floating launcher shows user apps only; system packages are noise
-      // and there is no toggle cluttering the overview.
+      // The launcher splits apps into System and User sections, as the
+      // reference does — no toggle cluttering the overview.
       await tester.pumpWidget(_wrap(_drawer(), DexTheme.dark()));
       await tester.pump();
 
-      expect(find.text('System UI'), findsNothing);
+      expect(find.text('SYSTEM APPS'), findsOneWidget);
+      expect(find.text('USER APPS'), findsOneWidget);
+      expect(find.text('System UI'), findsOneWidget);
       expect(find.text('Show system apps'), findsNothing);
     });
 

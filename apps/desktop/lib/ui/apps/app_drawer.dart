@@ -8,6 +8,7 @@ import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
 import '../theme/dex_glass.dart';
 import '../theme/dex_tokens.dart';
+import '../theme/glass.dart';
 import '../util/app_display_name.dart';
 
 /// App drawer.
@@ -15,8 +16,8 @@ import '../util/app_display_name.dart';
 /// A real device reports on the order of eighty applications, so the drawer is
 /// built around finding one rather than around browsing all of them: the search
 /// field holds focus on open, typing filters, and Enter launches the first
-/// match. System packages are hidden by default — they are noise unless you
-/// went looking for them.
+/// match. Apps are split into System and User sections, as the reference has
+/// it, so the handful of system tools sit apart from everything installed.
 class AppDrawer extends StatefulWidget {
   const AppDrawer({
     required this.status,
@@ -42,7 +43,6 @@ class AppDrawer extends StatefulWidget {
 class _AppDrawerState extends State<AppDrawer> {
   final TextEditingController _query = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
-  final bool _showSystem = false;
 
   @override
   void initState() {
@@ -60,29 +60,32 @@ class _AppDrawerState extends State<AppDrawer> {
     super.dispose();
   }
 
-  List<AndroidApplication> get _visible {
+  bool _matches(AndroidApplication a) {
     final String q = _query.text.trim().toLowerCase();
-    final List<AndroidApplication> filtered =
-        widget.applications
-            .where((AndroidApplication a) => _showSystem || !a.isSystemApp)
-            .where(
-              (AndroidApplication a) =>
-                  q.isEmpty ||
-                  a.label.toLowerCase().contains(q) ||
-                  a.packageName.toLowerCase().contains(q),
-            )
-            .toList()
-          ..sort(
-            (AndroidApplication a, AndroidApplication b) =>
-                a.label.toLowerCase().compareTo(b.label.toLowerCase()),
-          );
-    return filtered;
+    return q.isEmpty ||
+        a.label.toLowerCase().contains(q) ||
+        a.packageName.toLowerCase().contains(q);
   }
 
+  static int _byLabel(AndroidApplication a, AndroidApplication b) =>
+      a.label.toLowerCase().compareTo(b.label.toLowerCase());
+
+  List<AndroidApplication> get _systemApps => widget.applications
+      .where((AndroidApplication a) => a.isSystemApp && _matches(a))
+      .toList()
+    ..sort(_byLabel);
+
+  List<AndroidApplication> get _userApps => widget.applications
+      .where((AndroidApplication a) => !a.isSystemApp && _matches(a))
+      .toList()
+    ..sort(_byLabel);
+
   void _launchFirst() {
-    final List<AndroidApplication> list = _visible;
-    if (list.isNotEmpty) {
-      widget.onLaunch(list.first.packageName);
+    // User apps are what people reach for; only fall back to a system match.
+    final List<AndroidApplication> user = _userApps;
+    final List<AndroidApplication> first = user.isNotEmpty ? user : _systemApps;
+    if (first.isNotEmpty) {
+      widget.onLaunch(first.first.packageName);
     }
   }
 
@@ -90,11 +93,11 @@ class _AppDrawerState extends State<AppDrawer> {
   Widget build(BuildContext context) {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
     final TextTheme t = Theme.of(context).textTheme;
-    final List<AndroidApplication> visible = _visible;
 
-    // A floating launcher, GNOME/Wayland-overview style: the desk shows through
-    // a blur behind a centred field and a grid of app icons — no opaque panel,
-    // no header, no bars. Tapping the blurred area dismisses.
+    // A floating launcher panel, after the DEX OS reference: the desk dims
+    // behind a large rounded glass card that carries the apps in a System /
+    // User split, with the search field pinned along the bottom. Tapping the
+    // dimmed desk dismisses it.
     return Stack(
       children: <Widget>[
         Positioned.fill(
@@ -102,12 +105,12 @@ class _AppDrawerState extends State<AppDrawer> {
             onTap: widget.onDismiss,
             behavior: HitTestBehavior.opaque,
             child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+              filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
               child: ColoredBox(
                 color: Colors.black.withValues(
                   alpha: Theme.of(context).brightness == Brightness.dark
-                      ? 0.5
-                      : 0.28,
+                      ? 0.42
+                      : 0.24,
                 ),
               ),
             ),
@@ -119,26 +122,46 @@ class _AppDrawerState extends State<AppDrawer> {
               horizontal: DexSpace.xxl,
               vertical: DexSpace.xl,
             ),
-            child: Column(
-              children: <Widget>[
-                // A slim, centred search. 80-odd apps still need one; kept
-                // narrow and unobtrusive so it reads as part of the overview,
-                // not a toolbar.
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    child: _SearchField(
-                      controller: _query,
-                      focusNode: _searchFocus,
-                      colors: c,
-                      onChanged: (_) => setState(() {}),
-                      onSubmitted: (_) => _launchFirst(),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1180),
+                child: GlassPanel(
+                  radius: DexRadius.panel,
+                  blur: 32,
+                  padding: const EdgeInsets.fromLTRB(
+                    DexSpace.xl,
+                    DexSpace.xl,
+                    DexSpace.xl,
+                    DexSpace.lg,
+                  ),
+                  // The tap-to-dismiss is the scrim behind; taps inside the
+                  // panel must not fall through to it.
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {},
+                    child: Column(
+                      children: <Widget>[
+                        Expanded(child: _body(context, c, t)),
+                        const SizedBox(height: DexSpace.md),
+                        // The search field lives along the bottom of the panel,
+                        // as the reference has it — wide, not a slim toolbar.
+                        Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 760),
+                            child: _SearchField(
+                              controller: _query,
+                              focusNode: _searchFocus,
+                              colors: c,
+                              onChanged: (_) => setState(() {}),
+                              onSubmitted: (_) => _launchFirst(),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                const SizedBox(height: DexSpace.xl),
-                Expanded(child: _body(context, c, t, visible)),
-              ],
+              ),
             ),
           ),
         ),
@@ -146,12 +169,7 @@ class _AppDrawerState extends State<AppDrawer> {
     );
   }
 
-  Widget _body(
-    BuildContext context,
-    DexColors c,
-    TextTheme t,
-    List<AndroidApplication> visible,
-  ) {
+  Widget _body(BuildContext context, DexColors c, TextTheme t) {
     if (widget.status == LoadStatus.loading) {
       return _Skeleton(colors: c);
     }
@@ -164,12 +182,14 @@ class _AppDrawerState extends State<AppDrawer> {
         colors: c,
       );
     }
-    if (visible.isEmpty) {
+
+    final List<AndroidApplication> system = _systemApps;
+    final List<AndroidApplication> user = _userApps;
+
+    if (system.isEmpty && user.isEmpty) {
       return _Notice(
         title: 'Nothing matches “${_query.text.trim()}”',
-        detail: _showSystem
-            ? 'Try a shorter search.'
-            : 'Try a shorter search, or include system apps.',
+        detail: 'Try a shorter search.',
         actionLabel: 'Clear search',
         onAction: () {
           _query.clear();
@@ -180,26 +200,85 @@ class _AppDrawerState extends State<AppDrawer> {
       );
     }
 
-    // Centred grid of icons, overview-style, capped so it stays a tidy block
-    // in the middle rather than stretching across a wide desk.
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 900),
-        child: GridView.builder(
-          padding: const EdgeInsets.symmetric(vertical: DexSpace.md),
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 116,
-            mainAxisExtent: 108,
-            crossAxisSpacing: DexSpace.lg,
-            mainAxisSpacing: DexSpace.lg,
-          ),
-          itemCount: visible.length,
-          itemBuilder: (BuildContext context, int i) => _AppTile(
-            app: visible[i],
-            colors: c,
-            onLaunch: () => widget.onLaunch(visible[i].packageName),
-          ),
-        ),
+    // Sectioned, System then User — the reference order. Empty sections (which
+    // happen while searching) drop out rather than leaving a bare header.
+    return SingleChildScrollView(
+      padding: const EdgeInsets.only(bottom: DexSpace.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (system.isNotEmpty) ...<Widget>[
+            _SectionHeader(label: 'System apps', colors: c),
+            _AppGrid(apps: system, colors: c, onLaunch: widget.onLaunch),
+          ],
+          if (system.isNotEmpty && user.isNotEmpty)
+            const SizedBox(height: DexSpace.lg),
+          if (user.isNotEmpty) ...<Widget>[
+            _SectionHeader(label: 'User apps', colors: c),
+            _AppGrid(apps: user, colors: c, onLaunch: widget.onLaunch),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// An uppercase, letter-spaced section label, as the reference sets above each
+/// block of apps.
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.label, required this.colors});
+
+  final String label;
+  final DexColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(
+        left: DexSpace.xs,
+        bottom: DexSpace.md,
+      ),
+      child: Text(
+        label.toUpperCase(),
+        style: DexTheme.data(
+          colors,
+          size: 11,
+          color: colors.muted,
+        ).copyWith(letterSpacing: 1.6),
+      ),
+    );
+  }
+}
+
+/// A non-scrolling grid of app tiles, sized to its content so several can stack
+/// inside one scroll view.
+class _AppGrid extends StatelessWidget {
+  const _AppGrid({
+    required this.apps,
+    required this.colors,
+    required this.onLaunch,
+  });
+
+  final List<AndroidApplication> apps;
+  final DexColors colors;
+  final ValueChanged<String> onLaunch;
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 116,
+        mainAxisExtent: 108,
+        crossAxisSpacing: DexSpace.md,
+        mainAxisSpacing: DexSpace.md,
+      ),
+      itemCount: apps.length,
+      itemBuilder: (BuildContext context, int i) => _AppTile(
+        app: apps[i],
+        colors: colors,
+        onLaunch: () => onLaunch(apps[i].packageName),
       ),
     );
   }
