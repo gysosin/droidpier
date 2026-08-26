@@ -8,6 +8,7 @@ import '../util/relative_time.dart';
 import '../theme/dex_colors.dart';
 import '../theme/dex_theme.dart';
 import '../theme/dex_tokens.dart';
+import 'analog_clock.dart';
 import 'desk_card.dart';
 
 /// Clock. The largest type on the desk, because a glance is the whole job.
@@ -44,40 +45,32 @@ class ClockWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final DexColors c = Theme.of(context).extension<DexColors>()!;
-    final int h = now.hour % 12 == 0 ? 12 : now.hour % 12;
-    final String m = now.minute.toString().padLeft(2, '0');
 
+    // The DEX OS reference leads with a drawn analog face; the day and date sit
+    // beneath it. The digital time still lives in the taskbar tray.
     return DeskCard(
       label: 'Clock',
       recessive: recessive,
-      // Scaled down rather than fixed: the fallback face is taller than the
-      // bundled one, and a widget that overflows when a font fails to load is a
-      // widget that overflows on somebody's machine.
+      // Scale-to-fit so the analog face and text always fit the card, whatever
+      // its height — an unscaled square clock overflows the small card.
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            SwapText(
-              '$h:$m',
-              style: TextStyle(
-                fontFamily: DexType.display,
-                fontFamilyFallback: DexType.displayFallback,
-                fontSize: 42,
-                fontWeight: FontWeight.w600,
-                height: 1,
-                letterSpacing: -1.5,
-                color: c.text,
-              ),
+            SizedBox(
+              width: 120,
+              height: 120,
+              child: AnalogClock(now: now),
             ),
             const SizedBox(height: DexSpace.sm),
             Text(
               _days[now.weekday - 1],
-              style: Theme.of(context).textTheme.labelLarge
-                  ?.copyWith(color: c.text),
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: c.text,
+              ),
             ),
             Text(
               '${_months[now.month - 1]} ${now.day}',
