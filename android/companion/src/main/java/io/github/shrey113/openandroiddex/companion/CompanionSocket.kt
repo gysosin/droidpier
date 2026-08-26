@@ -61,6 +61,11 @@ internal class CompanionSocket(
                 ),
         )
         onConnected()
+        // Replay the notifications already on the phone. The listener publishes
+        // them once, on onListenerConnected, which normally fires before this
+        // desktop socket exists — so without this the desktop only ever saw
+        // notifications posted after it connected, never the ones already there.
+        NotificationCommandBridge.publishActive()
     }
 
     override fun onMessage(webSocket: WebSocket, text: String) {
@@ -68,7 +73,12 @@ internal class CompanionSocket(
         if (message.optInt("v") != ProtocolEnvelope.VERSION) return
         when (message.optString("type")) {
             "ping" -> send("pong", JSONObject().put("replyTo", message.optString("id")))
-            "telemetry.request" -> onConnected()
+            "telemetry.request" -> {
+                onConnected()
+                // A re-sync request replays active notifications too, so a
+                // reconnect never leaves the desktop's list stale.
+                NotificationCommandBridge.publishActive()
+            }
             "notification.dismiss" -> replyNotificationCommand(message) {
                 val key = message.optJSONObject("data")?.optString("key").orEmpty()
                 if (key.isEmpty()) NotificationCommandResult(false, "not-found")
