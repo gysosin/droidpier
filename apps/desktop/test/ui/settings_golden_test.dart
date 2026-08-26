@@ -47,6 +47,8 @@ void main() {
           onSnapChanged: (_) {},
           themeMode: ThemeMode.dark,
           onThemeChanged: (_) {},
+          wallpaperIndex: 0,
+          onWallpaperChanged: (_) {},
           onDisconnect: () {},
           deviceLabel: 'Redmi Note 7 Pro',
         ),

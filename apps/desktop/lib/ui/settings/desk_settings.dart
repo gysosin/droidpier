@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../theme/dex_colors.dart';
+import '../theme/dex_glass.dart';
 import '../theme/dex_theme.dart';
 import '../theme/dex_tokens.dart';
+import '../theme/wallpapers.dart';
 import '../widgets/bench_backdrop.dart';
 
 /// Settings for the desk itself.
@@ -13,9 +15,9 @@ import '../widgets/bench_backdrop.dart';
 /// one, and this project has already shipped that mistake once with the
 /// permission buttons.
 ///
-/// What the reference has and this does not — resolution, brightness, wallpaper
-/// choice, keep-phone-screen-on, phone-as-second-surface — needs backend
-/// commands and an external-display concept that `OpenDexFacade` does not have.
+/// What the reference has and this does not — resolution, brightness,
+/// keep-phone-screen-on, phone-as-second-surface — needs backend commands and
+/// an external-display concept that `OpenDexFacade` does not have.
 /// Those are requested in `docs/PROJECT_SPEC.md` rather than mocked up here.
 class DeskSettings extends StatelessWidget {
   const DeskSettings({
@@ -23,6 +25,8 @@ class DeskSettings extends StatelessWidget {
     required this.onSnapChanged,
     required this.themeMode,
     required this.onThemeChanged,
+    required this.wallpaperIndex,
+    required this.onWallpaperChanged,
     required this.onDisconnect,
     this.deviceLabel,
     super.key,
@@ -32,6 +36,8 @@ class DeskSettings extends StatelessWidget {
   final ValueChanged<bool> onSnapChanged;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeChanged;
+  final int wallpaperIndex;
+  final ValueChanged<int> onWallpaperChanged;
   final VoidCallback onDisconnect;
   final String? deviceLabel;
 
@@ -71,6 +77,14 @@ class DeskSettings extends StatelessWidget {
                           colors: c,
                           value: themeMode,
                           onChanged: onThemeChanged,
+                        ),
+                        const SizedBox(height: DexSpace.md),
+                        _WallpaperRow(
+                          title: 'Wallpaper',
+                          detail: 'The desk background.',
+                          colors: c,
+                          selected: wallpaperIndex,
+                          onSelected: onWallpaperChanged,
                         ),
                       ],
                     ),
@@ -306,6 +320,123 @@ class _ActionRow extends StatelessWidget {
           ),
         ),
         child: Text(action),
+      ),
+    );
+  }
+}
+
+/// A row of wallpaper swatches; the selected one carries a ring.
+class _WallpaperRow extends StatelessWidget {
+  const _WallpaperRow({
+    required this.title,
+    required this.detail,
+    required this.colors,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String title;
+  final String detail;
+  final DexColors colors;
+  final int selected;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme t = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(title, style: t.titleSmall),
+        const SizedBox(height: 2),
+        Text(detail, style: t.bodySmall?.copyWith(color: colors.muted)),
+        const SizedBox(height: DexSpace.md),
+        Wrap(
+          spacing: DexSpace.md,
+          runSpacing: DexSpace.md,
+          children: <Widget>[
+            // Index 0 is the theme's own wallpaper; its swatch previews the
+            // current theme colours so it reads right in light and dark.
+            _Swatch(
+              choice: DexWallpaperChoice(
+                name: 'Default',
+                colors: DexGlass.of(context).wallpaper,
+              ),
+              selected: selected <= 0,
+              colors: colors,
+              onTap: () => onSelected(0),
+            ),
+            for (int i = 0; i < kWallpaperChoices.length; i++)
+              _Swatch(
+                choice: kWallpaperChoices[i],
+                selected: i + 1 == selected,
+                colors: colors,
+                onTap: () => onSelected(i + 1),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _Swatch extends StatelessWidget {
+  const _Swatch({
+    required this.choice,
+    required this.selected,
+    required this.colors,
+    required this.onTap,
+  });
+
+  final DexWallpaperChoice choice;
+  final bool selected;
+  final DexColors colors;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme t = Theme.of(context).textTheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${choice.name} wallpaper',
+      child: Tooltip(
+        message: choice.name,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(DexRadius.card),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Container(
+                width: 76,
+                height: 52,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(DexRadius.card),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: choice.colors,
+                  ),
+                  border: Border.all(
+                    color: selected ? colors.signal : colors.line,
+                    width: selected ? 2.5 : DexStroke.hairline,
+                  ),
+                ),
+                child: selected
+                    ? Icon(Icons.check, color: Colors.white, size: 20)
+                    : null,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                choice.name,
+                style: t.bodySmall?.copyWith(
+                  color: selected ? colors.text : colors.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

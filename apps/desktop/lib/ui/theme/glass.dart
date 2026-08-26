@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'dex_glass.dart';
 import 'dex_tokens.dart';
+import 'wallpapers.dart';
 
 /// A frosted panel: blurred backdrop, translucent fill, hairline edge.
 ///
@@ -157,12 +158,15 @@ class DeskWallpaper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glass = DexGlass.of(context);
+    // A wallpaper the person chose in Settings overrides the theme's gradient;
+    // absent one, the theme default stands.
+    final List<Color> colors = WallpaperScope.of(context) ?? glass.wallpaper;
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: glass.wallpaper,
+          colors: colors,
         ),
       ),
       child: DecoratedBox(

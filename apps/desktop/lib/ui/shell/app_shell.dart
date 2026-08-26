@@ -17,6 +17,7 @@ import '../recovery/recovery_overlay.dart';
 import '../settings/desk_settings.dart';
 import '../theme/dex_tokens.dart';
 import '../widgets/link_rail.dart';
+import '../theme/wallpapers.dart';
 import '../workspace/app_window.dart';
 import '../workspace/window_input.dart';
 import '../workspace/window_switcher.dart';
@@ -90,6 +91,10 @@ class _AppShellState extends State<AppShell> {
   bool _settingsOpen = false;
   bool _snapEnabled = true;
   bool _drawerOpen = false;
+
+  /// The chosen desk wallpaper, an index into [kWallpaperChoices]. Session-
+  /// scoped for now — it resets on restart until settings are persisted.
+  int _wallpaperIndex = 0;
 
   /// The window shown edge-to-edge with no desk, taskbar, or title bar, or null
   /// when nothing is fullscreen. F11 toggles it for the focused window; Escape
@@ -704,7 +709,20 @@ class _AppShellState extends State<AppShell> {
     // rather than pushed as routes do not get one for free. Providing it here
     // once means no surface has to remember to bring its own — a fault that has
     // already bitten three separate widgets in this codebase.
-    return Material(color: Colors.transparent, child: _content(context));
+    // WallpaperScope carries the chosen desk wallpaper down to every
+    // DeskWallpaper — the desk, the launcher, the boot ground — so one setting
+    // repaints them all. Index 0 is "Default": pass null so each theme keeps its
+    // own wallpaper (forcing a fixed gradient here would paint the light theme
+    // with a dark one). Only an explicit pick, 1 and up, overrides.
+    return WallpaperScope(
+      colors: _wallpaperIndex <= 0
+          ? null
+          : kWallpaperChoices[(_wallpaperIndex - 1).clamp(
+              0,
+              kWallpaperChoices.length - 1,
+            )].colors,
+      child: Material(color: Colors.transparent, child: _content(context)),
+    );
   }
 
   Widget _content(BuildContext context) {
@@ -864,6 +882,8 @@ class _AppShellState extends State<AppShell> {
           onSnapChanged: (bool v) => setState(() => _snapEnabled = v),
           themeMode: widget.themeMode,
           onThemeChanged: widget.onThemeChanged,
+          wallpaperIndex: _wallpaperIndex,
+          onWallpaperChanged: (int i) => setState(() => _wallpaperIndex = i),
           deviceLabel: _s.selectedDevice?.name,
           onDisconnect: () {
             setState(() => _settingsOpen = false);
