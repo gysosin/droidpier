@@ -18,9 +18,20 @@ class ReportingOpenDexFacade implements OpenDexFacade {
   @override
   Stream<OpenDexSnapshot> get states => delegate.states;
 
-  Future<CommandResult<T>> _report<T>(Future<CommandResult<T>> command) async {
+  Future<CommandResult<T>> _report<T>(
+    Future<CommandResult<T>> command, {
+    bool reportCapabilityGaps = true,
+  }) async {
     final result = await command;
-    if (result case CommandFailure<T>(:final error)) onError(error);
+    if (result case CommandFailure<T>(:final error)) {
+      // A capability the current build simply does not have is not a runtime
+      // error worth a banner — surfacing it turns every tap on an unsupported
+      // control (notification actions on a companion build) into a nag. Callers
+      // that would rather stay silent for those pass reportCapabilityGaps:false.
+      final bool capabilityGap =
+          error.code == OpenDexErrorCode.capabilityUnavailable;
+      if (reportCapabilityGaps || !capabilityGap) onError(error);
+    }
     return result;
   }
 
@@ -103,16 +114,22 @@ class ReportingOpenDexFacade implements OpenDexFacade {
       _report(delegate.openPermissionSettings(capability));
 
   @override
-  Future<VoidResult> dismissNotification(String notificationId) =>
-      _report(delegate.dismissNotification(notificationId));
+  Future<VoidResult> dismissNotification(String notificationId) => _report(
+    delegate.dismissNotification(notificationId),
+    reportCapabilityGaps: false,
+  );
 
   @override
-  Future<VoidResult> activateNotification(String notificationId) =>
-      _report(delegate.activateNotification(notificationId));
+  Future<VoidResult> activateNotification(String notificationId) => _report(
+    delegate.activateNotification(notificationId),
+    reportCapabilityGaps: false,
+  );
 
   @override
-  Future<VoidResult> dismissAllNotifications() =>
-      _report(delegate.dismissAllNotifications());
+  Future<VoidResult> dismissAllNotifications() => _report(
+    delegate.dismissAllNotifications(),
+    reportCapabilityGaps: false,
+  );
 
   @override
   Future<VoidResult> reconnect() => _report(delegate.reconnect());
