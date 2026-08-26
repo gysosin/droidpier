@@ -19,7 +19,9 @@ fi
 (
   cd "${repository_dir}/apps/desktop"
   "${flutter_bin}" pub get
-  "${flutter_bin}" build linux --release
+  # --no-tree-shake-icons: tree-shaking produced garbled Material icon glyphs
+  # on this build (wrong codepoints); ship the full icon font.
+  "${flutter_bin}" build linux --release --no-tree-shake-icons
 )
 
 stage_dir="$(mktemp -d)"

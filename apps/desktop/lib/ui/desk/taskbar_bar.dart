@@ -79,41 +79,53 @@ class TaskbarBar extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          // LEFT cluster: nav pill, running apps, media — each a floating pill.
-          if (showNav)
+          // LEFT cluster: nav pill and the running apps share one pill so the
+          // bar reads as clean segments, not a row of touching borders.
+          if (showNav || live.isNotEmpty)
             _Pill(
-              child: _NavPill(
-                onNavKey: onNavKey!,
-                enabled: navEnabled,
-                colors: c,
-              ),
-            ),
-          if (live.isNotEmpty) ...<Widget>[
-            const SizedBox(width: DexSpace.sm),
-            _Pill(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      for (int i = 0; i < live.length; i++) ...<Widget>[
-                        if (i > 0) const SizedBox(width: DexSpace.xs),
-                        _TaskEntry(
-                          window: live[i],
-                          minimised: minimised.contains(live[i].id),
-                          colors: c,
-                          onFocus: () => onFocus(live[i].id),
-                          onClose: () => onClose(live[i].id),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (showNav)
+                    _NavPill(
+                      onNavKey: onNavKey!,
+                      enabled: navEnabled,
+                      colors: c,
+                    ),
+                  if (showNav && live.isNotEmpty)
+                    Container(
+                      width: DexStroke.hairline,
+                      height: 28,
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: DexSpace.xs,
+                      ),
+                      color: c.line,
+                    ),
+                  if (live.isNotEmpty)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            for (int i = 0; i < live.length; i++) ...<Widget>[
+                              if (i > 0) const SizedBox(width: DexSpace.xs),
+                              _TaskEntry(
+                                window: live[i],
+                                minimised: minimised.contains(live[i].id),
+                                colors: c,
+                                onFocus: () => onFocus(live[i].id),
+                                onClose: () => onClose(live[i].id),
+                              ),
+                            ],
+                          ],
                         ),
-                      ],
-                    ],
-                  ),
-                ),
+                      ),
+                    ),
+                ],
               ),
             ),
-          ],
           if (showMedia) ...<Widget>[
             const SizedBox(width: DexSpace.sm),
             _Pill(
@@ -499,23 +511,16 @@ class _TaskEntry extends StatelessWidget {
               width: 48,
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: DexSpace.xs),
+              // Borderless: the entry sits inside the dock pill already, so its
+              // own hairline made a double edge. State reads from the fill and
+              // the running dot instead.
               decoration: BoxDecoration(
                 color: active
                     ? colors.signal.withValues(alpha: 0.28)
                     : hovered
                     ? glass.fillStrong
-                    : glass.fill,
+                    : Colors.transparent,
                 borderRadius: BorderRadius.circular(DexRadius.card),
-                border: Border.all(
-                  color: window.session.status == WindowSessionStatus.failed
-                      ? colors.fault
-                      : active
-                      ? colors.signal
-                      : hovered
-                      ? glass.strokeStrong
-                      : glass.stroke,
-                  width: DexStroke.hairline,
-                ),
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
