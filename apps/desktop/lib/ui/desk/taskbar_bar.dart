@@ -10,15 +10,13 @@ import '../theme/dex_glass.dart';
 import '../apps/app_glyph.dart';
 import '../theme/glass.dart';
 import '../theme/dex_tokens.dart';
-import '../util/app_display_name.dart';
 import '../workspace/window_model.dart';
 
 /// The taskbar, after the Meridian Desk reference.
 ///
-/// Bottom-left and labelled — `[Apps] [Files •] [Browser •]` — rather than a
-/// centred row of icons. The reference is explicit about this and it is the
-/// better choice for the product: an Android app's icon is often unfamiliar on
-/// a desktop, so the name carries recognition that the icon cannot.
+/// An `[Apps]` button, then a dock-style strip of running apps shown as their
+/// launcher icons with a running dot beneath each — the name lives in the
+/// tooltip. Icons keep the strip compact however many apps are open.
 class TaskbarBar extends StatelessWidget {
   const TaskbarBar({
     required this.windows,
@@ -155,7 +153,7 @@ class _AppsButton extends StatelessWidget {
   }
 }
 
-/// One running app: name, and a dot that says it is running.
+/// One running app: its launcher icon, and a dot that says it is running.
 class _TaskEntry extends StatelessWidget {
   const _TaskEntry({
     required this.window,
@@ -212,9 +210,10 @@ class _TaskEntry extends StatelessWidget {
             child: AnimatedContainer(
               duration: DexDuration.micro,
               curve: DexMotion.arrive,
-              height: 40,
-              constraints: const BoxConstraints(maxWidth: 190),
-              padding: const EdgeInsets.symmetric(horizontal: DexSpace.md),
+              height: 44,
+              width: 48,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: DexSpace.xs),
               decoration: BoxDecoration(
                 color: active
                     ? colors.signal.withValues(alpha: 0.28)
@@ -233,35 +232,19 @@ class _TaskEntry extends StatelessWidget {
                   width: DexStroke.hairline,
                 ),
               ),
-              child: Row(
+              // Icon-only, like a dock: the app's launcher icon identifies it,
+              // its name lives in the tooltip, and the dot underneath says it is
+              // running. A running-app strip of icons stays compact no matter how
+              // many are open, where names would crowd each other out.
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  // The app's real launcher icon leads the entry, so a running
-                  // app is recognised by its icon the way it is on any desktop
-                  // — not by a package name that often is not the app's name.
-                  AppGlyph(app: window.session.application, size: 22),
-                  const SizedBox(width: DexSpace.sm),
-                  Flexible(
-                    child: Text(
-                      isPlaceholderLabel(
-                        window.session.application.label,
-                        window.session.application.packageName,
-                      )
-                          ? displayNameFor(
-                              window.session.application.packageName,
-                            )
-                          : window.session.application.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: active ? colors.text : colors.muted,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: DexSpace.sm),
+                  AppGlyph(app: window.session.application, size: 24),
+                  const SizedBox(height: 3),
                   Container(
-                    width: 6,
-                    height: 6,
+                    width: 5,
+                    height: 5,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: _dot,

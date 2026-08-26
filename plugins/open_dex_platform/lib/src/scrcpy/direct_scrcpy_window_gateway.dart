@@ -663,14 +663,24 @@ class DirectScrcpyWindowGateway
   Future<void> sendKey(String sessionId, WindowKeySample sample) async {
     final session = _sessions[sessionId];
     if (session == null) throw _closedFailure();
-    final character = sample.character;
-    if (character != null && character.isNotEmpty) {
+    final String? character = sample.character;
+    // Send as typed text only when it is genuinely printable text and no
+    // command modifier is held. `event.character` is non-empty even for
+    // Backspace (U+0008), Enter, Tab and Escape — routing those to injectText
+    // typed a control character that did nothing, which is why Backspace
+    // appeared dead. And a Ctrl/Alt/Meta combination is a command (Ctrl+C), not
+    // text, so it must go as a keycode with meta-state even when it is a letter.
+    final bool command = sample.ctrl || sample.alt || sample.meta;
+    if (!command &&
+        character != null &&
+        character.isNotEmpty &&
+        _isPrintable(character)) {
       if (sample.phase == WindowKeyPhase.down) {
         await session.control.injectText(character);
       }
       return;
     }
-    final keycode = _androidKeyCode(sample.physicalKeyId);
+    final int? keycode = _androidKeyCode(sample.physicalKeyId);
     if (keycode == null) return;
     await session.control.injectKey(
       action: sample.phase == WindowKeyPhase.down
@@ -678,7 +688,29 @@ class DirectScrcpyWindowGateway
           : ScrcpyKeyAction.up,
       keycode: keycode,
       repeat: sample.repeat ? 1 : 0,
+      metaState: _metaState(sample),
     );
+  }
+
+  /// Whether [text] is real printable text rather than a control character.
+  ///
+  /// Backspace, Enter, Tab and Escape all arrive with a non-empty control-code
+  /// `character`; only code points at or above U+0020 (and not DEL) are text.
+  static bool _isPrintable(String text) {
+    for (final int rune in text.runes) {
+      if (rune < 0x20 || rune == 0x7f) return false;
+    }
+    return true;
+  }
+
+  /// The Android meta-state bitmask for the modifiers held on [sample].
+  static int _metaState(WindowKeySample sample) {
+    var meta = 0;
+    if (sample.shift) meta |= 0x01; // META_SHIFT_ON
+    if (sample.alt) meta |= 0x02; // META_ALT_ON
+    if (sample.ctrl) meta |= 0x1000; // META_CTRL_ON
+    if (sample.meta) meta |= 0x10000; // META_META_ON
+    return meta;
   }
 
   @override

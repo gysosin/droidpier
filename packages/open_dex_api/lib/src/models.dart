@@ -171,6 +171,10 @@ class WindowKeySample {
     required this.logicalKeyId,
     this.character,
     this.repeat = false,
+    this.ctrl = false,
+    this.shift = false,
+    this.alt = false,
+    this.meta = false,
   });
 
   final WindowKeyPhase phase;
@@ -178,6 +182,16 @@ class WindowKeySample {
   final int logicalKeyId;
   final String? character;
   final bool repeat;
+
+  /// Modifier keys held when this event fired.
+  ///
+  /// Carried so command combinations — Ctrl+C, Ctrl+A — reach the phone as a
+  /// keycode with the right meta-state, rather than being mistaken for typed
+  /// text. Without these the modifier is lost and the shortcut does nothing.
+  final bool ctrl;
+  final bool shift;
+  final bool alt;
+  final bool meta;
 }
 
 class WindowSessionState {

@@ -135,11 +135,18 @@ WindowKeySample? windowKeySample(KeyEvent event) {
     _ => null,
   };
   if (phase == null) return null;
+  final HardwareKeyboard keyboard = HardwareKeyboard.instance;
   return WindowKeySample(
     phase: phase,
     physicalKeyId: event.physicalKey.usbHidUsage,
     logicalKeyId: event.logicalKey.keyId,
     character: event.character,
     repeat: event is KeyRepeatEvent,
+    // Snapshot the modifiers so command combinations survive the trip: a Ctrl+C
+    // must arrive as a keycode with Ctrl set, not as the character 'c'.
+    ctrl: keyboard.isControlPressed,
+    shift: keyboard.isShiftPressed,
+    alt: keyboard.isAltPressed,
+    meta: keyboard.isMetaPressed,
   );
 }

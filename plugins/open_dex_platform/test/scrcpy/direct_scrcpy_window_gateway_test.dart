@@ -433,6 +433,93 @@ void main() {
     expect(server.capturedDisplaySize!.width, 1280);
     expect(server.capturedDisplaySize!.height, 896);
   });
+
+  test('backspace and Ctrl+C are sent as keycodes, plain text as text', () async {
+    final server = _FakeServerStarter();
+    final decoders = _FakeDecoderStarter();
+    final textures = _FakeTextureHost();
+    final gateway = DirectScrcpyWindowGateway(
+      serverStarter: server,
+      decoderStarter: decoders,
+      serverJarPath: '/runtime/scrcpy-server',
+      ffmpegExecutable: '/runtime/ffmpeg',
+      textureHost: textures,
+      processExecutor: const _FakeExecutor(),
+      surfaceRetireDelay: Duration.zero,
+    );
+    addTearDown(gateway.dispose);
+    final launched = await gateway.launch(_device, _application);
+    await server.firstControlMessage;
+    final String sid = launched.id;
+
+    Future<List<int>> delta(Future<void> Function() act) async {
+      final int before = server.controlBytes.length;
+      await act();
+      await _waitUntil(() => server.controlBytes.length > before);
+      return server.controlBytes.sublist(before);
+    }
+
+    // Backspace: character is the control code U+0008, but it must land as a
+    // KEYCODE_DEL (67) keycode, not as typed text.
+    final List<int> back = await delta(
+      () => gateway.sendKey(
+        sid,
+        const WindowKeySample(
+          phase: WindowKeyPhase.down,
+          physicalKeyId: 0x0007002a,
+          logicalKeyId: 0,
+          character: '\b',
+        ),
+      ),
+    );
+    expect(
+      back,
+      ScrcpyControlMessages.injectKey(
+        action: ScrcpyKeyAction.down,
+        keycode: 67,
+      ),
+      reason: 'backspace must be a keycode, not injected text',
+    );
+
+    // Ctrl+C: a letter, but with Ctrl held it is a command — a KEYCODE_C (31)
+    // with the CTRL meta bit, not the character c.
+    final List<int> copy = await delta(
+      () => gateway.sendKey(
+        sid,
+        const WindowKeySample(
+          phase: WindowKeyPhase.down,
+          physicalKeyId: 0x00070006,
+          logicalKeyId: 0,
+          character: 'c',
+          ctrl: true,
+        ),
+      ),
+    );
+    expect(
+      copy,
+      ScrcpyControlMessages.injectKey(
+        action: ScrcpyKeyAction.down,
+        keycode: 31,
+        metaState: 0x1000,
+      ),
+      reason: 'Ctrl+C must carry the CTRL meta bit as a keycode',
+    );
+
+    // A plain letter with no modifier is typed text (INJECT_TEXT, type 1).
+    final List<int> typed = await delta(
+      () => gateway.sendKey(
+        sid,
+        const WindowKeySample(
+          phase: WindowKeyPhase.down,
+          physicalKeyId: 0x00070007,
+          logicalKeyId: 0,
+          character: 'd',
+        ),
+      ),
+    );
+    expect(typed.first, 1, reason: 'plain text uses INJECT_TEXT (type 1)');
+  });
+
 }
 
 /// An [AdbClient] whose `shell` always returns [_output], for `wm size`.
