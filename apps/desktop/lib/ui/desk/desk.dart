@@ -91,7 +91,11 @@ class Desk extends StatefulWidget {
 
 class _DeskState extends State<Desk> {
   bool _controlsOpen = false;
-  bool _mirrorOpen = true;
+  // The phone mirror does not start shown. It is a decorative preview, not a
+  // live view of the real phone, so auto-opening it read as a broken mirror —
+  // the operator asked for it not to start on its own. It can still be opened
+  // from the tray when a real live mirror lands.
+  bool _mirrorOpen = false;
   bool _notificationsOpen = false;
 
   /// Narrow enough to sit beside the widget column without crowding it.

@@ -197,15 +197,18 @@ class _TaskEntry extends StatelessWidget {
       selected: active,
       label:
           '${minimised ? 'Restore' : 'Focus'} '
-          '${window.session.application.label}$_note, right-click to close',
+          '${window.session.application.label}$_note, hold to close',
       child: Tooltip(
         message:
             '${window.session.application.label}$_note'
-            '\nRight-click to close',
+            '\nHold to close',
         child: HoverLift(
           builder: (BuildContext context, bool hovered) => InkWell(
             onTap: onFocus,
-            onSecondaryTap: onClose,
+            // Close on a deliberate long-press, not on right-click. Right-click
+            // closing an app from the taskbar was an easy, destructive misfire;
+            // right-click belongs to the app (Back), not to killing it.
+            onLongPress: onClose,
             borderRadius: BorderRadius.circular(10),
             child: AnimatedContainer(
               duration: DexDuration.micro,

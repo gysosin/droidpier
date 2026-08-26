@@ -313,10 +313,11 @@ void main() {
       );
       await tester.pump();
       expect(find.bySemanticsLabel(RegExp('Restore Maps')), findsOneWidget);
-      // Closing a window is right-click only, so the spoken label has to say
-      // so — a screen reader user cannot discover a tooltip.
+      // Closing a window is a long-press (right-click no longer closes), so the
+      // spoken label has to say so — a screen reader user cannot discover a
+      // tooltip.
       expect(
-        find.bySemanticsLabel(RegExp('right-click to close')),
+        find.bySemanticsLabel(RegExp('hold to close')),
         findsWidgets,
       );
       // A failed window says so to a screen reader, not only by colour.

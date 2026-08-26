@@ -269,6 +269,13 @@ void _mirrorRoomTests() {
     for (int i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }
+    // The mirror no longer auto-starts; it is opened from the tray. Once
+    // opened, a wide desk has room to show it.
+    expect(find.byType(PhoneMirror), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Show the phone'));
+    for (int i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
     expect(find.byType(PhoneMirror), findsOneWidget);
   });
 
@@ -284,8 +291,12 @@ void _mirrorRoomTests() {
     for (int i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }
-    // The toggle stays — the person can still ask for it once there is room —
-    // but the mirror itself does not paint over the widgets.
+    // Even asked for, a narrow desk has no room: the mirror does not paint
+    // over the widgets.
+    await tester.tap(find.bySemanticsLabel('Show the phone'));
+    for (int i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
     expect(find.byType(PhoneMirror), findsNothing);
   });
 }
