@@ -43,6 +43,8 @@ import '../wireless/wireless_pairing_dialog.dart';
 /// deliberately empty: this app frames and drives those windows, it does not
 /// draw them.
 void _ignoreTheme(ThemeMode _) {}
+void _ignoreBool(bool _) {}
+void _ignoreInt(int _) {}
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -51,6 +53,10 @@ class AppShell extends StatefulWidget {
     this.now,
     this.themeMode = ThemeMode.dark,
     this.onThemeChanged = _ignoreTheme,
+    this.snapEnabled = true,
+    this.onSnapChanged = _ignoreBool,
+    this.wallpaperIndex = 0,
+    this.onWallpaperChanged = _ignoreInt,
     super.key,
   });
 
@@ -64,6 +70,16 @@ class AppShell extends StatefulWidget {
   /// it from within.
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeChanged;
+
+  /// Window edge-snapping, and its setter. Lifted out of the shell so it can be
+  /// persisted by whoever builds the app (see `DeskPreferences`).
+  final bool snapEnabled;
+  final ValueChanged<bool> onSnapChanged;
+
+  /// The chosen desk wallpaper — 0 is the theme default, 1..N select
+  /// [kWallpaperChoices] — and its setter. Persisted alongside the theme.
+  final int wallpaperIndex;
+  final ValueChanged<int> onWallpaperChanged;
 
   /// Fixed clock, for tests only.
   ///
@@ -88,12 +104,7 @@ class _AppShellState extends State<AppShell> {
   int _nextZ = 1;
 
   bool _settingsOpen = false;
-  bool _snapEnabled = true;
   bool _drawerOpen = false;
-
-  /// The chosen desk wallpaper, an index into [kWallpaperChoices]. Session-
-  /// scoped for now — it resets on restart until settings are persisted.
-  int _wallpaperIndex = 0;
 
   /// The window shown edge-to-edge with no desk, taskbar, or title bar, or null
   /// when nothing is fullscreen. F11 toggles it for the focused window; Escape
@@ -747,9 +758,9 @@ class _AppShellState extends State<AppShell> {
     // own wallpaper (forcing a fixed gradient here would paint the light theme
     // with a dark one). Only an explicit pick, 1 and up, overrides.
     return WallpaperScope(
-      colors: _wallpaperIndex <= 0
+      colors: widget.wallpaperIndex <= 0
           ? null
-          : kWallpaperChoices[(_wallpaperIndex - 1).clamp(
+          : kWallpaperChoices[(widget.wallpaperIndex - 1).clamp(
               0,
               kWallpaperChoices.length - 1,
             )].colors,
@@ -874,7 +885,7 @@ class _AppShellState extends State<AppShell> {
             workspace: Workspace(
               windows: _windows(context),
               intents: _intents,
-              snapEnabled: _snapEnabled,
+              snapEnabled: widget.snapEnabled,
               // The desk is already behind it; a second ground here would
               // paint over the wallpaper, the icons and the widgets.
               emptyChild: const SizedBox.shrink(),
@@ -910,12 +921,12 @@ class _AppShellState extends State<AppShell> {
       return _Overlay(
         onDismiss: () => setState(() => _settingsOpen = false),
         child: DeskSettings(
-          snapEnabled: _snapEnabled,
-          onSnapChanged: (bool v) => setState(() => _snapEnabled = v),
+          snapEnabled: widget.snapEnabled,
+          onSnapChanged: widget.onSnapChanged,
           themeMode: widget.themeMode,
           onThemeChanged: widget.onThemeChanged,
-          wallpaperIndex: _wallpaperIndex,
-          onWallpaperChanged: (int i) => setState(() => _wallpaperIndex = i),
+          wallpaperIndex: widget.wallpaperIndex,
+          onWallpaperChanged: widget.onWallpaperChanged,
           deviceLabel: _s.selectedDevice?.name,
           onDisconnect: () {
             setState(() => _settingsOpen = false);
