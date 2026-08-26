@@ -201,6 +201,16 @@ class _TitleBar extends StatelessWidget {
       child: Row(
         children: <Widget>[
           Expanded(child: draggableLabel),
+          // Expand to edge-to-edge fullscreen — the reference's ↗ button. Only
+          // a streaming window can fill the monitor, and only when the host
+          // provides a fullscreen surface (absent in test harnesses).
+          if (intents.fullscreen != null &&
+              window.session.status == WindowSessionStatus.streaming)
+            _WindowButton(
+              icon: Icons.open_in_full,
+              label: 'Fullscreen ${window.session.application.label}',
+              onPressed: () => intents.fullscreen!(window.id),
+            ),
           _WindowButton(
             icon: Icons.remove,
             label: 'Minimise ${window.session.application.label}',

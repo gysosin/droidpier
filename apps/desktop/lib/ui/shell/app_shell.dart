@@ -465,6 +465,7 @@ class _AppShellState extends State<AppShell> {
       g.x == 64 && g.y == 64 && g.width == 640 && g.height == 480;
 
   WorkspaceIntents get _intents => WorkspaceIntents(
+    fullscreen: _enterFullscreen,
     focus: (String id) => widget.facade.focusWindow(id),
     // Each of these does two things: update locally so the window answers the
     // pointer in the same frame, and tell the backend so the thing it owns —
@@ -696,6 +697,25 @@ class _AppShellState extends State<AppShell> {
   void _exitFullscreen() {
     if (_fullscreenId == null) return;
     setState(() => _fullscreenId = null);
+  }
+
+  /// Enters edge-to-edge fullscreen for a specific window — the title bar's
+  /// expand (↗) button. Only a streaming window can be shown; a window still
+  /// starting has nothing to fill the monitor with.
+  void _enterFullscreen(String id) {
+    final WorkspaceWindow? w = _workspace[id];
+    if (w == null ||
+        w.surface == null ||
+        w.session.status != WindowSessionStatus.streaming) {
+      return;
+    }
+    setState(() {
+      _fullscreenId = id;
+      _drawerOpen = false;
+      _settingsOpen = false;
+      _diagnosticsOpen = false;
+    });
+    widget.facade.focusWindow(id);
   }
 
   /// The window currently shown fullscreen, or null if it has closed or stopped

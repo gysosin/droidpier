@@ -42,7 +42,7 @@ class AppDrawer extends StatefulWidget {
 class _AppDrawerState extends State<AppDrawer> {
   final TextEditingController _query = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
-  bool _showSystem = false;
+  final bool _showSystem = false;
 
   @override
   void initState() {

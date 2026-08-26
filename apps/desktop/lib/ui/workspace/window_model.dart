@@ -126,6 +126,7 @@ class WorkspaceIntents {
     required this.setDisplayState,
     required this.close,
     required this.retry,
+    this.fullscreen,
     this.sendPointer,
   });
 
@@ -135,6 +136,11 @@ class WorkspaceIntents {
   final void Function(String id, WindowDisplayState state) setDisplayState;
   final ValueChanged<String> close;
   final ValueChanged<String> retry;
+
+  /// Enters edge-to-edge fullscreen for a window — the title bar's expand
+  /// button. Null where the host has no fullscreen surface (e.g. in a test
+  /// harness), in which case the button is hidden.
+  final ValueChanged<String>? fullscreen;
 
   /// Raw pointer input for the embedded surface, in surface pixels. Null while
   /// no backend is wired, in which case the surface consumes its own input.

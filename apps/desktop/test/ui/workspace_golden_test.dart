@@ -122,6 +122,7 @@ void main() {
                 setDisplayState: (_, _) {},
                 close: (_) {},
                 retry: (_) {},
+                fullscreen: (_) {},
               ),
               emptyChild: const SizedBox.expand(),
             ),
