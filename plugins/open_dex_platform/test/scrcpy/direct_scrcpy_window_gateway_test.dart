@@ -520,6 +520,74 @@ void main() {
     expect(typed.first, 1, reason: 'plain text uses INJECT_TEXT (type 1)');
   });
 
+
+  test('right-click sends Android Back, not a touch', () async {
+    final server = _FakeServerStarter();
+    final decoders = _FakeDecoderStarter();
+    final textures = _FakeTextureHost();
+    final gateway = DirectScrcpyWindowGateway(
+      serverStarter: server,
+      decoderStarter: decoders,
+      serverJarPath: '/runtime/scrcpy-server',
+      ffmpegExecutable: '/runtime/ffmpeg',
+      textureHost: textures,
+      processExecutor: const _FakeExecutor(),
+      surfaceRetireDelay: Duration.zero,
+    );
+    addTearDown(gateway.dispose);
+    final launched = await gateway.launch(_device, _application);
+    await server.firstControlMessage;
+    final String sid = launched.id;
+
+    Future<List<int>> delta(Future<void> Function() act) async {
+      final int before = server.controlBytes.length;
+      await act();
+      await _waitUntil(() => server.controlBytes.length > before);
+      return server.controlBytes.sublist(before);
+    }
+
+    // Right-press: one Back keycode down, then up. No touch.
+    final List<int> press = await delta(
+      () => gateway.sendPointer(
+        sid,
+        const WindowPointerSample(
+          phase: WindowPointerPhase.down,
+          x: 40,
+          y: 60,
+          pointerId: 7,
+          buttons: 0x02,
+        ),
+      ),
+    );
+    expect(
+      press,
+      <int>[
+        ...ScrcpyControlMessages.injectKey(
+          action: ScrcpyKeyAction.down,
+          keycode: 4,
+        ),
+        ...ScrcpyControlMessages.injectKey(
+          action: ScrcpyKeyAction.up,
+          keycode: 4,
+        ),
+      ],
+      reason: 'right-click is Back down+up, no INJECT_TOUCH',
+    );
+
+    // The release of that same right gesture is swallowed — no bytes at all.
+    final int before = server.controlBytes.length;
+    await gateway.sendPointer(
+      sid,
+      const WindowPointerSample(
+        phase: WindowPointerPhase.up,
+        x: 40,
+        y: 60,
+        pointerId: 7,
+      ),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(server.controlBytes.length, before, reason: 'right release is swallowed');
+  });
 }
 
 /// An [AdbClient] whose `shell` always returns [_output], for `wm size`.

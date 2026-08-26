@@ -633,6 +633,33 @@ class DirectScrcpyWindowGateway
     final size = session.surface.pixelSize;
     final x = sample.x.round().clamp(0, size.width - 1);
     final y = sample.y.round().clamp(0, size.height - 1);
+
+    // Right-click is Android Back, not a tap — the way scrcpy's own client maps
+    // the secondary mouse button. A right-press sends BACK once; the rest of the
+    // gesture (its move and release) is swallowed so it never lands as a stray
+    // touch, tracked by pointer id so a normal finger is unaffected.
+    const int secondaryButton = 0x02;
+    if (sample.phase == WindowPointerPhase.down &&
+        (sample.buttons & secondaryButton) != 0) {
+      session.secondaryPointers.add(sample.pointerId);
+      await session.control.injectKey(
+        action: ScrcpyKeyAction.down,
+        keycode: _androidBack,
+      );
+      await session.control.injectKey(
+        action: ScrcpyKeyAction.up,
+        keycode: _androidBack,
+      );
+      return;
+    }
+    if (session.secondaryPointers.contains(sample.pointerId)) {
+      if (sample.phase == WindowPointerPhase.up ||
+          sample.phase == WindowPointerPhase.cancel) {
+        session.secondaryPointers.remove(sample.pointerId);
+      }
+      return;
+    }
+
     if (sample.phase == WindowPointerPhase.scroll) {
       await session.control.injectScroll(
         x: x,
@@ -809,6 +836,9 @@ class DirectScrcpyWindowGateway
     }
   }
 
+  /// AKEYCODE_BACK — the Android Back key, sent for a right-click.
+  static const int _androidBack = 4;
+
   static int? _androidKeyCode(int physicalKeyId) {
     final usage = physicalKeyId & 0xffff;
     if (usage >= 0x04 && usage <= 0x1d) return 29 + usage - 0x04;
@@ -930,6 +960,10 @@ class _DirectSession {
   Completer<WindowBackendSession>? resizeCompletion;
   Timer? telemetryTimer;
   bool closed = false;
+
+  /// Pointer ids whose gesture began with the secondary (right) button, so the
+  /// rest of that gesture is swallowed after Back has been sent for it.
+  final Set<int> secondaryPointers = <int>{};
 
   WindowBackendSession get backendSession => WindowBackendSession(
     id: id,
