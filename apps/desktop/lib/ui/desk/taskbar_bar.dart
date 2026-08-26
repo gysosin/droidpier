@@ -54,6 +54,9 @@ class TaskbarBar extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: DexSpace.md),
       child: GlassPanel(
         radius: 22,
+        // Borderless: the dock reads as a clean floating pill, separated from
+        // the desk by its shadow alone rather than a hairline edge.
+        stroke: Colors.transparent,
         padding: const EdgeInsets.symmetric(
           horizontal: DexSpace.sm,
           vertical: DexSpace.xs,
