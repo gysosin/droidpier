@@ -346,7 +346,12 @@ void main() {
 
     await tester.tap(find.byTooltip('Settings'));
     await settle(tester);
-    // Manage phones is the first 'Open' action row in Settings.
+    // Manage phones is the first 'Open' action row in Settings; scroll it into
+    // view first (the settings page scrolls).
+    await tester.ensureVisible(
+      find.widgetWithText(OutlinedButton, 'Open').first,
+    );
+    await settle(tester);
     await tester.tap(find.widgetWithText(OutlinedButton, 'Open').first);
     await settle(tester);
     await tester.tap(find.widgetWithText(TextButton, 'Pair over Wi-Fi'));

@@ -19,25 +19,27 @@ class DexWallpaperChoice {
 /// a different mood without leaving the dark, saturated family the glass reads
 /// well over.
 const List<DexWallpaperChoice> kWallpaperChoices = <DexWallpaperChoice>[
+  // Named after the phone companion's wallpaper set (Android_app_2.png). Painted
+  // as rich diagonal gradients rather than the photos, which we cannot ship.
   DexWallpaperChoice(
-    name: 'Aurora',
-    colors: <Color>[Color(0xFF1E3A8A), Color(0xFF1E40AF), Color(0xFF7C3AED)],
+    name: 'Deep Midnight',
+    colors: <Color>[Color(0xFF0B2A3A), Color(0xFF0F766E), Color(0xFF1E3A8A)],
   ),
   DexWallpaperChoice(
-    name: 'Dusk',
-    colors: <Color>[Color(0xFF3B0764), Color(0xFF831843), Color(0xFFB45309)],
+    name: 'Nordic Aurora',
+    colors: <Color>[Color(0xFF3B1F53), Color(0xFF7C3AED), Color(0xFFDB2777)],
   ),
   DexWallpaperChoice(
-    name: 'Teal',
-    colors: <Color>[Color(0xFF042F2E), Color(0xFF0F766E), Color(0xFF1E3A8A)],
+    name: 'Volcanic Sunset',
+    colors: <Color>[Color(0xFF2E1065), Color(0xFF6D28D9), Color(0xFF9D174D)],
+  ),
+  DexWallpaperChoice(
+    name: 'Mist Canopy',
+    colors: <Color>[Color(0xFF1E293B), Color(0xFF6B5B95), Color(0xFFA78BBA)],
   ),
   DexWallpaperChoice(
     name: 'Slate',
     colors: <Color>[Color(0xFF0F172A), Color(0xFF1E293B), Color(0xFF334155)],
-  ),
-  DexWallpaperChoice(
-    name: 'Ember',
-    colors: <Color>[Color(0xFF450A0A), Color(0xFF7C2D12), Color(0xFF9A3412)],
   ),
   DexWallpaperChoice(
     name: 'Forest',

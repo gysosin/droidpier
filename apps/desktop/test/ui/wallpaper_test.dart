@@ -46,10 +46,11 @@ void main() {
         home: const DeskWallpaper(child: SizedBox()),
       ),
     );
-    // The default is the first preset (Aurora), which the theme also carries.
+    // Without a WallpaperScope, DeskWallpaper paints the theme's own wallpaper
+    // gradient (DexGlass.wallpaper), not a picker preset.
     expect(
       wallpaperGradient(tester).colors,
-      kWallpaperChoices.first.colors,
+      const <Color>[Color(0xFF1E3A8A), Color(0xFF1E40AF), Color(0xFF7C3AED)],
     );
   });
 }
