@@ -56,9 +56,30 @@ class _WorkspaceState extends State<Workspace> {
   /// following it, which is a large part of what reads as lag.
   String? _interactingId;
 
+  /// Live geometry of a window being dragged. Held here so a title-bar drag
+  /// rebuilds only the workspace, not the whole shell; committed to the backend
+  /// on release.
+  final Map<String, WindowGeometry> _drag = <String, WindowGeometry>{};
+
   void _setInteracting(String? id) {
     if (_interactingId == id) return;
     setState(() => _interactingId = id);
+  }
+
+  void _onDragMove(String id, Offset delta, Size size) {
+    WindowGeometry? base = _drag[id];
+    if (base == null) {
+      final WorkspaceWindow? w = widget.windows
+          .cast<WorkspaceWindow?>()
+          .firstWhere((WorkspaceWindow? w) => w?.id == id, orElse: () => null);
+      if (w == null) return; // window closed mid-drag
+      base = w.geometry;
+    }
+    setState(() {
+      _drag[id] = base!
+          .copyWith(x: base.x + delta.dx, y: base.y + delta.dy)
+          .clampedTo(size);
+    });
   }
 
   void _onDragTo(String id, Offset global, Size size) {
@@ -86,21 +107,29 @@ class _WorkspaceState extends State<Workspace> {
 
   void _onDragEnd(Size size) {
     final WindowSnap? zone = _preview;
-    final String? id = _draggingId;
+    final String? id = _interactingId;
+    final WindowGeometry? dragged = id != null ? _drag.remove(id) : null;
     setState(() {
       _preview = null;
       _draggingId = null;
       // Released: a snap or restore from here *should* animate.
       _interactingId = null;
     });
-    if (zone == null || id == null) {
+    if (id == null) {
       return;
     }
     if (zone == WindowSnap.maximise) {
       widget.intents.setDisplayState(id, WindowDisplayState.maximised);
       return;
     }
-    widget.intents.move(id, zone.geometryIn(size));
+    if (zone != null) {
+      widget.intents.move(id, zone.geometryIn(size));
+      return;
+    }
+    // No snap zone: commit the window's final dragged position to the backend.
+    if (dragged != null) {
+      widget.intents.move(id, dragged);
+    }
   }
 
   @override
@@ -133,7 +162,11 @@ class _WorkspaceState extends State<Workspace> {
             for (final WorkspaceWindow w in visible)
               _Positioned(
                 key: ValueKey<String>(w.id),
-                window: w,
+                // While dragging, render this window at its live local geometry
+                // so the whole shell need not rebuild on every pointer move.
+                window: _drag.containsKey(w.id)
+                    ? w.copyWith(geometry: _drag[w.id]!)
+                    : w,
                 workspaceSize: size,
                 intents: widget.intents,
                 animated: _interactingId != w.id,
@@ -141,6 +174,7 @@ class _WorkspaceState extends State<Workspace> {
                   _onMoveStart(w.id);
                   _onDragTo(w.id, p, size);
                 },
+                onDragMove: (Offset delta) => _onDragMove(w.id, delta, size),
                 onDragEnd: () => _onDragEnd(size),
                 onResizeStart: () => _setInteracting(w.id),
                 onResizeEnd: () => _setInteracting(null),
@@ -159,6 +193,7 @@ class _Positioned extends StatelessWidget {
     required this.intents,
     this.animated = true,
     this.onDragTo,
+    this.onDragMove,
     this.onDragEnd,
     this.onResizeStart,
     this.onResizeEnd,
@@ -174,6 +209,7 @@ class _Positioned extends StatelessWidget {
   final bool animated;
 
   final ValueChanged<Offset>? onDragTo;
+  final ValueChanged<Offset>? onDragMove;
   final VoidCallback? onDragEnd;
   final VoidCallback? onResizeStart;
   final VoidCallback? onResizeEnd;
@@ -229,6 +265,7 @@ class _Positioned extends StatelessWidget {
               intents: intents,
               workspaceSize: workspaceSize,
               onDragTo: onDragTo,
+              onDragMove: onDragMove,
               onDragEnd: onDragEnd,
             ),
           ),

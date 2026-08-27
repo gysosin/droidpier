@@ -20,6 +20,7 @@ class AppWindow extends StatelessWidget {
     required this.intents,
     required this.workspaceSize,
     this.onDragTo,
+    this.onDragMove,
     this.onDragEnd,
     super.key,
   });
@@ -32,6 +33,10 @@ class AppWindow extends StatelessWidget {
   /// the workspace can preview a snap. The window itself deliberately does not
   /// decide snapping: only the workspace knows where the edges are.
   final ValueChanged<Offset>? onDragTo;
+
+  /// Reports each drag delta so the workspace can move the window in its own
+  /// local state — the whole shell no longer rebuilds on every pointer move.
+  final ValueChanged<Offset>? onDragMove;
   final VoidCallback? onDragEnd;
 
   @override
@@ -92,6 +97,7 @@ class AppWindow extends StatelessWidget {
                   intents: intents,
                   workspaceSize: workspaceSize,
                   onDragTo: onDragTo,
+                  onDragMove: onDragMove,
                   onDragEnd: onDragEnd,
                 ),
                 Expanded(
@@ -117,6 +123,7 @@ class _TitleBar extends StatelessWidget {
     required this.intents,
     required this.workspaceSize,
     this.onDragTo,
+    this.onDragMove,
     this.onDragEnd,
   });
 
@@ -124,6 +131,7 @@ class _TitleBar extends StatelessWidget {
   final WorkspaceIntents intents;
   final Size workspaceSize;
   final ValueChanged<Offset>? onDragTo;
+  final ValueChanged<Offset>? onDragMove;
   final VoidCallback? onDragEnd;
 
   void _toggleMaximise() {
@@ -159,13 +167,10 @@ class _TitleBar extends StatelessWidget {
         if (window.displayState == WindowDisplayState.maximised) {
           return;
         }
-        final WindowGeometry next = window.geometry
-            .copyWith(
-              x: window.geometry.x + d.delta.dx,
-              y: window.geometry.y + d.delta.dy,
-            )
-            .clampedTo(workspaceSize);
-        intents.move(window.id, next);
+        // The workspace applies this delta in its own state and commits to the
+        // backend only on release, so a drag no longer rebuilds the whole shell
+        // on every pointer move.
+        onDragMove?.call(d.delta);
       },
       child: Container(
         height: 34,
