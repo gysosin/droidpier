@@ -415,6 +415,15 @@ class CompanionBootComponent
         final Object? dur = message.data['durationMs'];
         final Object? title = message.data['title'];
         final Object? artist = message.data['artist'];
+        final Object? art = message.data['artwork'];
+        List<int>? artwork;
+        if (art is String && art.isNotEmpty) {
+          try {
+            artwork = base64Decode(art);
+          } on FormatException {
+            artwork = null;
+          }
+        }
         _media = MediaState(
           status: LoadStatus.ready,
           playback: switch (message.data['playback']) {
@@ -425,6 +434,7 @@ class CompanionBootComponent
           },
           title: title is String && title.isNotEmpty ? title : null,
           artist: artist is String && artist.isNotEmpty ? artist : null,
+          artwork: artwork,
           positionMs: pos is num ? pos.toInt() : null,
           durationMs: dur is num && dur > 0 ? dur.toInt() : null,
         );

@@ -9,6 +9,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -19,6 +20,8 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import org.json.JSONObject
 
 class CompanionService : Service() {
@@ -96,26 +99,40 @@ class CompanionService : Service() {
             PlaybackState.STATE_PAUSED -> "paused"
             else -> "stopped"
         }
-        CompanionEventBus.send(
-            "media.update",
-            JSONObject()
-                .put("playback", playback)
-                .put(
-                    "title",
-                    meta?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty(),
+        val json = JSONObject()
+            .put("playback", playback)
+            .put(
+                "title",
+                meta?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty(),
+            )
+            .put(
+                "artist",
+                (meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                    ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST))
+                    .orEmpty(),
+            )
+            .put("positionMs", state?.position ?: 0L)
+            .put(
+                "durationMs",
+                meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
+            )
+        val art = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        if (art != null) {
+            try {
+                val scaled = Bitmap.createScaledBitmap(art, 160, 160, true)
+                val out = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                json.put(
+                    "artwork",
+                    Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP),
                 )
-                .put(
-                    "artist",
-                    (meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                        ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST))
-                        .orEmpty(),
-                )
-                .put("positionMs", state?.position ?: 0L)
-                .put(
-                    "durationMs",
-                    meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
-                ),
-        )
+            } catch (_: Exception) {
+                // A bad bitmap must not stop the rest of the media update.
+            }
+        }
+        CompanionEventBus.send("media.update", json)
     }
 
     override fun onCreate() {
