@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/glass.dart';
+import 'package:flutter/services.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
 import '../motion/dex_motion.dart';
@@ -10,6 +11,7 @@ import 'analog_clock.dart';
 import 'control_center.dart';
 import 'desk_icons.dart';
 import 'desk_search.dart';
+import 'notification_center.dart';
 import 'taskbar_bar.dart';
 
 /// The desk — the product's home screen.
@@ -38,6 +40,10 @@ class Desk extends StatefulWidget {
     required this.onToggleControl,
     required this.onToggleClipboardSync,
     required this.onSetVolume,
+    required this.onOpenPermissions,
+    required this.onDismissNotification,
+    required this.onActivateNotification,
+    required this.onDismissAllNotifications,
     required this.onLaunchApplication,
     required this.workspace,
     required this.windows,
@@ -76,6 +82,14 @@ class Desk extends StatefulWidget {
   final ValueChanged<bool> onToggleClipboardSync;
   final void Function(String stream, int value) onSetVolume;
 
+  /// Opens the phone's permission settings, from the notification centre.
+  final VoidCallback onOpenPermissions;
+
+  /// Notification actions, from the notification centre (the tray bell).
+  final Future<void> Function(String id) onDismissNotification;
+  final Future<void> Function(String id) onActivateNotification;
+  final Future<void> Function() onDismissAllNotifications;
+
   /// Launching an app goes through the same path from every surface.
   final ValueChanged<AndroidApplication> onLaunchApplication;
 
@@ -104,6 +118,9 @@ class Desk extends StatefulWidget {
 class _DeskState extends State<Desk> {
   /// Whether the control panel (quick settings) is open, from the tray.
   bool _controlsOpen = false;
+
+  /// Whether the notification centre is open, from the tray bell.
+  bool _notificationsOpen = false;
 
   /// The band reserved at the bottom for the floating dock, so a maximised
   /// window stays above it rather than running underneath. Covers the dock's
@@ -203,6 +220,9 @@ class _DeskState extends State<Desk> {
                 now: now,
                 telemetry: snapshot.telemetry,
                 onOpenControls: () => setState(() => _controlsOpen = true),
+                onOpenNotifications: () =>
+                    setState(() => _notificationsOpen = true),
+                notificationCount: snapshot.notifications.length,
                 onOpenSettings: widget.onOpenSettings,
                 onToggleFullscreen: widget.onToggleFullscreen,
                 fullscreenActive: widget.fullscreenActive,
@@ -239,6 +259,32 @@ class _DeskState extends State<Desk> {
             ),
           ),
         ],
+        if (_notificationsOpen)
+          Focus(
+            autofocus: true,
+            onKeyEvent: (FocusNode _, KeyEvent event) {
+              if (event is KeyDownEvent &&
+                  event.logicalKey == LogicalKeyboardKey.escape) {
+                setState(() => _notificationsOpen = false);
+                return KeyEventResult.handled;
+              }
+              return KeyEventResult.ignored;
+            },
+            child: NotificationCenter(
+              notifications: snapshot.notifications,
+              status: snapshot.notificationStatus,
+              applications: snapshot.applications,
+              now: now,
+              onClose: () => setState(() => _notificationsOpen = false),
+              onDismiss: widget.onDismissNotification,
+              onActivate: widget.onActivateNotification,
+              onDismissAll: widget.onDismissAllNotifications,
+              onOpenPermissions: () {
+                setState(() => _notificationsOpen = false);
+                widget.onOpenPermissions();
+              },
+            ),
+          ),
         ],
       ),
     );

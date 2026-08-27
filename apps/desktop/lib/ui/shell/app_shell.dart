@@ -884,6 +884,19 @@ class _AppShellState extends State<AppShell> {
             onToggleControl: widget.facade.setDeviceControl,
             onToggleClipboardSync: widget.facade.setClipboardSync,
             onSetVolume: widget.facade.setVolume,
+            onOpenPermissions: () => setState(() {
+              _permissionsOpen = true;
+              _drawerOpen = false;
+            }),
+            onDismissNotification: (String id) async {
+              await widget.facade.dismissNotification(id);
+            },
+            onActivateNotification: (String id) async {
+              await widget.facade.activateNotification(id);
+            },
+            onDismissAllNotifications: () async {
+              await widget.facade.dismissAllNotifications();
+            },
             onLaunchApplication: (AndroidApplication app) =>
                 widget.facade.launchApplication(app.packageName),
             // The desk hosts the compositor rather than being its

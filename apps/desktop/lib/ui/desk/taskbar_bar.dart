@@ -554,6 +554,8 @@ class SystemTray extends StatelessWidget {
     required this.now,
     required this.telemetry,
     required this.onOpenControls,
+    required this.onOpenNotifications,
+    required this.notificationCount,
     required this.onOpenSettings,
     required this.onToggleFullscreen,
     required this.fullscreenActive,
@@ -565,6 +567,10 @@ class SystemTray extends StatelessWidget {
 
   /// Opens the control panel (quick settings).
   final VoidCallback onOpenControls;
+
+  /// Opens the notification centre; the badge shows how many are waiting.
+  final VoidCallback onOpenNotifications;
+  final int notificationCount;
   final VoidCallback onOpenSettings;
   final VoidCallback onToggleFullscreen;
   final bool fullscreenActive;
@@ -584,6 +590,12 @@ class SystemTray extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
+        _Bell(
+          count: notificationCount,
+          onPressed: onOpenNotifications,
+          colors: c,
+        ),
+        const SizedBox(width: DexSpace.xs),
         // Live status → opens the control panel.
         _StatusCluster(
           telemetry: telemetry,
@@ -687,6 +699,83 @@ class _StatusCluster extends StatelessWidget {
                     const SizedBox(width: 4),
                     Text('$battery%', style: DexTheme.data(colors, size: 11)),
                   ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The notification bell, with a count badge like the reference tray's "4".
+class _Bell extends StatelessWidget {
+  const _Bell({
+    required this.count,
+    required this.onPressed,
+    required this.colors,
+  });
+
+  final int count;
+  final VoidCallback onPressed;
+  final DexColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final DexGlass glass = DexGlass.of(context);
+    final String label = count == 0
+        ? 'Notifications, none waiting'
+        : count == 1
+        ? 'Notifications, 1 waiting'
+        : 'Notifications, $count waiting';
+    return Semantics(
+      button: true,
+      label: label,
+      child: Tooltip(
+        message: label,
+        child: HoverLift(
+          builder: (BuildContext context, bool hovered) => InkWell(
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(DexRadius.card),
+            child: AnimatedContainer(
+              duration: DexDuration.micro,
+              curve: DexMotion.arrive,
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: hovered ? glass.fillStrong : Colors.transparent,
+                borderRadius: BorderRadius.circular(DexRadius.card),
+              ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: <Widget>[
+                  Icon(Icons.notifications_none, size: 18, color: colors.text),
+                  if (count > 0)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        constraints: const BoxConstraints(minWidth: 14),
+                        height: 14,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: colors.signal,
+                          borderRadius: BorderRadius.circular(7),
+                        ),
+                        child: Text(
+                          count > 9 ? '9+' : '$count',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            height: 1,
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
