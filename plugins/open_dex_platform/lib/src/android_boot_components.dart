@@ -386,7 +386,9 @@ class CompanionBootComponent
           bluetoothEnabled: message.data['bluetoothEnabled'] is bool
               ? message.data['bluetoothEnabled'] as bool
               : _telemetry.bluetoothEnabled,
-          airplaneMode: _telemetry.airplaneMode,
+          airplaneMode: message.data['airplaneMode'] is bool
+              ? message.data['airplaneMode'] as bool
+              : _telemetry.airplaneMode,
           rotationLocked: message.data['rotationLocked'] is bool
               ? message.data['rotationLocked'] as bool
               : _telemetry.rotationLocked,

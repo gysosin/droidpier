@@ -69,6 +69,10 @@ final class AgentCommand {
                 "/system/bin/settings", "put", "system", "accelerometer_rotation",
                 enabled ? "0" : "1"
             );
+            case "airplaneMode" -> new ProcessBuilder(
+                "/system/bin/cmd", "connectivity", "airplane-mode",
+                enabled ? "enable" : "disable"
+            );
             default -> throw new IllegalArgumentException("Unsupported device control");
         };
     }
