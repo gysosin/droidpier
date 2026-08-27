@@ -370,6 +370,8 @@ class CompanionBootComponent
           airplaneMode: _telemetry.airplaneMode,
           rotationLocked: _telemetry.rotationLocked,
           torchEnabled: _telemetry.torchEnabled,
+          mobileDataEnabled: _telemetry.mobileDataEnabled,
+          locationEnabled: _telemetry.locationEnabled,
           volume: _telemetry.volume,
           linkLatency: _telemetry.linkLatency,
           throughput: _telemetry.throughput,
@@ -393,6 +395,12 @@ class CompanionBootComponent
               ? message.data['rotationLocked'] as bool
               : _telemetry.rotationLocked,
           torchEnabled: _telemetry.torchEnabled,
+          mobileDataEnabled: message.data['mobileDataEnabled'] is bool
+              ? message.data['mobileDataEnabled'] as bool
+              : _telemetry.mobileDataEnabled,
+          locationEnabled: message.data['locationEnabled'] is bool
+              ? message.data['locationEnabled'] as bool
+              : _telemetry.locationEnabled,
           volume: _volumeLevels(message.data['volume'], _telemetry.volume),
           linkLatency: _telemetry.linkLatency,
           throughput: _telemetry.throughput,

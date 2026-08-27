@@ -237,6 +237,8 @@ class DeviceTelemetry {
     this.airplaneMode,
     this.rotationLocked,
     this.torchEnabled,
+    this.mobileDataEnabled,
+    this.locationEnabled,
     this.volume = const {},
     this.linkLatency,
     this.throughput,
@@ -250,6 +252,8 @@ class DeviceTelemetry {
   final bool? airplaneMode;
   final bool? rotationLocked;
   final bool? torchEnabled;
+  final bool? mobileDataEnabled;
+  final bool? locationEnabled;
   final Map<String, VolumeLevel> volume;
   final TelemetryMeasurement? linkLatency;
   final TelemetryMeasurement? throughput;
@@ -433,7 +437,15 @@ class OpenDexSnapshot {
 
 enum MediaAction { previous, playPause, next }
 
-enum DeviceControl { wifi, bluetooth, airplaneMode, rotationLock, torch }
+enum DeviceControl {
+  wifi,
+  bluetooth,
+  airplaneMode,
+  rotationLock,
+  torch,
+  mobileData,
+  location,
+}
 
 /// An Android navigation key, for the desk's bottom nav pill.
 ///

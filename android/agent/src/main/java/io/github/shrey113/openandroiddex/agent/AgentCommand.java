@@ -73,6 +73,13 @@ final class AgentCommand {
                 "/system/bin/cmd", "connectivity", "airplane-mode",
                 enabled ? "enable" : "disable"
             );
+            case "mobileData" -> new ProcessBuilder(
+                "/system/bin/svc", "data", enabled ? "enable" : "disable"
+            );
+            case "location" -> new ProcessBuilder(
+                "/system/bin/cmd", "location", "set-location-enabled",
+                enabled ? "true" : "false"
+            );
             default -> throw new IllegalArgumentException("Unsupported device control");
         };
     }

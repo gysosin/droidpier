@@ -843,6 +843,15 @@ class OpenDexController implements OpenDexFacade {
             rotationLocked: control == DeviceControl.rotationLock
                 ? enabled
                 : telemetry.rotationLocked,
+            airplaneMode: control == DeviceControl.airplaneMode
+                ? enabled
+                : telemetry.airplaneMode,
+            mobileDataEnabled: control == DeviceControl.mobileData
+                ? enabled
+                : telemetry.mobileDataEnabled,
+            locationEnabled: control == DeviceControl.location
+                ? enabled
+                : telemetry.locationEnabled,
           ),
         ),
       );
@@ -1508,15 +1517,20 @@ class OpenDexController implements OpenDexFacade {
     bool? wifiEnabled,
     bool? bluetoothEnabled,
     bool? rotationLocked,
+    bool? airplaneMode,
+    bool? mobileDataEnabled,
+    bool? locationEnabled,
     Map<String, VolumeLevel>? volume,
   }) => DeviceTelemetry(
     batteryPercentage: source.batteryPercentage,
     charging: source.charging,
     wifiEnabled: wifiEnabled ?? source.wifiEnabled,
     bluetoothEnabled: bluetoothEnabled ?? source.bluetoothEnabled,
-    airplaneMode: source.airplaneMode,
+    airplaneMode: airplaneMode ?? source.airplaneMode,
     rotationLocked: rotationLocked ?? source.rotationLocked,
     torchEnabled: source.torchEnabled,
+    mobileDataEnabled: mobileDataEnabled ?? source.mobileDataEnabled,
+    locationEnabled: locationEnabled ?? source.locationEnabled,
     volume: volume ?? source.volume,
     linkLatency: source.linkLatency,
     throughput: source.throughput,

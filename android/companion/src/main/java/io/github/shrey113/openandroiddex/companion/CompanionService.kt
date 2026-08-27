@@ -116,6 +116,18 @@ class CompanionService : Service() {
                         0,
                     ) == 1,
                 )
+                .put(
+                    "mobileDataEnabled",
+                    Settings.Global.getInt(contentResolver, "mobile_data", 0) == 1,
+                )
+                .put(
+                    "locationEnabled",
+                    Settings.Secure.getInt(
+                        contentResolver,
+                        Settings.Secure.LOCATION_MODE,
+                        0,
+                    ) != 0,
+                )
                 .put("volume", volumes),
         )
     }

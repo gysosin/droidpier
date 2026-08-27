@@ -64,6 +64,8 @@ class ControlCenter extends StatelessWidget {
     DeviceControl.airplaneMode => telemetry.airplaneMode,
     DeviceControl.rotationLock => telemetry.rotationLocked,
     DeviceControl.torch => telemetry.torchEnabled,
+    DeviceControl.mobileData => telemetry.mobileDataEnabled,
+    DeviceControl.location => telemetry.locationEnabled,
   };
 
   /// Why a control that the phone *does* support still cannot be used.
@@ -123,6 +125,8 @@ class ControlCenter extends StatelessWidget {
     DeviceControl.airplaneMode => ('Airplane mode', Icons.airplanemode_active),
     DeviceControl.rotationLock => ('Rotation lock', Icons.screen_lock_rotation),
     DeviceControl.torch => ('Torch', Icons.flashlight_on),
+    DeviceControl.mobileData => ('Mobile data', Icons.signal_cellular_alt),
+    DeviceControl.location => ('Location', Icons.location_on),
   };
 
   @override

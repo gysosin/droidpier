@@ -119,6 +119,8 @@ class AgentCommandGateway implements DeviceCommandGateway, PermissionGateway {
     DeviceControl.bluetooth,
     DeviceControl.rotationLock,
     DeviceControl.airplaneMode,
+    DeviceControl.mobileData,
+    DeviceControl.location,
   };
 
   static BackendFailure _unavailable(String message, String capability) =>

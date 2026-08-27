@@ -45,9 +45,17 @@ public class AgentCommandTest {
             "enable",
             AgentCommand.deviceControl("airplaneMode", true).command().get(3)
         );
+        assertEquals(
+            "enable",
+            AgentCommand.deviceControl("mobileData", true).command().get(2)
+        );
+        assertEquals(
+            "true",
+            AgentCommand.deviceControl("location", true).command().get(3)
+        );
         assertThrows(
             IllegalArgumentException.class,
-            () -> AgentCommand.deviceControl("location", true)
+            () -> AgentCommand.deviceControl("torch", true)
         );
     }
 
