@@ -47,6 +47,7 @@ class BackendStateUpdate {
     this.permissions,
     this.notificationStatus,
     this.notifications,
+    this.media,
   });
 
   final DeviceTelemetry? telemetry;
@@ -54,6 +55,7 @@ class BackendStateUpdate {
   final PermissionState? permissions;
   final LoadStatus? notificationStatus;
   final List<NotificationItem>? notifications;
+  final MediaState? media;
 }
 
 abstract interface class BackendStateProvider {

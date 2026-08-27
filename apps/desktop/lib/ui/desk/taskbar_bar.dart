@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -350,6 +351,10 @@ class _MediaMini extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: t.labelSmall?.copyWith(color: colors.muted),
                   ),
+                if (media.durationMs != null && media.durationMs! > 0) ...<Widget>[
+                  const SizedBox(height: 4),
+                  _MediaProgress(media: media, colors: colors),
+                ],
               ],
             ),
           ),
@@ -374,6 +379,79 @@ class _MediaMini extends StatelessWidget {
             colors: colors,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A live-ticking media progress bar. The phone reports a position sample; this
+/// extrapolates from it locally while playing, so the bar moves smoothly
+/// without the phone streaming a value every tick.
+class _MediaProgress extends StatefulWidget {
+  const _MediaProgress({required this.media, required this.colors});
+
+  final MediaState media;
+  final DexColors colors;
+
+  @override
+  State<_MediaProgress> createState() => _MediaProgressState();
+}
+
+class _MediaProgressState extends State<_MediaProgress> {
+  Timer? _timer;
+  int _baseMs = 0;
+  DateTime _baseAt = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_MediaProgress old) {
+    super.didUpdateWidget(old);
+    if (old.media.positionMs != widget.media.positionMs ||
+        old.media.playback != widget.media.playback) {
+      _sync();
+    }
+  }
+
+  void _sync() {
+    _baseMs = widget.media.positionMs ?? 0;
+    _baseAt = DateTime.now();
+    _timer?.cancel();
+    if (widget.media.playback == PlaybackState.playing) {
+      _timer = Timer.periodic(const Duration(milliseconds: 500), (_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final int? dur = widget.media.durationMs;
+    if (dur == null || dur <= 0) return const SizedBox.shrink();
+    final bool playing = widget.media.playback == PlaybackState.playing;
+    final int elapsed = playing
+        ? DateTime.now().difference(_baseAt).inMilliseconds
+        : 0;
+    final double value = ((_baseMs + elapsed) / dur).clamp(0.0, 1.0);
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(2),
+        child: LinearProgressIndicator(
+          value: value,
+          minHeight: 3,
+          backgroundColor: widget.colors.line,
+          valueColor: AlwaysStoppedAnimation<Color>(widget.colors.signal),
+        ),
       ),
     );
   }

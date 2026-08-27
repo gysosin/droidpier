@@ -5,10 +5,15 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
@@ -24,6 +29,93 @@ class CompanionService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             sendBattery(intent)
         }
+    }
+
+    private var mediaManager: MediaSessionManager? = null
+    private val mediaControllers = mutableListOf<MediaController>()
+
+    private val mediaCallback = object : MediaController.Callback() {
+        override fun onPlaybackStateChanged(state: PlaybackState?) = sendMedia()
+        override fun onMetadataChanged(metadata: MediaMetadata?) = sendMedia()
+        override fun onSessionDestroyed() = sendMedia()
+    }
+
+    private val sessionsChangedListener =
+        MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+            attachMediaControllers(controllers ?: emptyList())
+            sendMedia()
+        }
+
+    private fun setupMedia() {
+        val manager = getSystemService(MediaSessionManager::class.java) ?: return
+        mediaManager = manager
+        val component = ComponentName(this, NotificationBridgeService::class.java)
+        try {
+            manager.addOnActiveSessionsChangedListener(
+                sessionsChangedListener,
+                component,
+            )
+            attachMediaControllers(manager.getActiveSessions(component))
+            sendMedia()
+        } catch (_: SecurityException) {
+            // Notification access not granted yet; media stays unavailable.
+        }
+    }
+
+    private fun attachMediaControllers(controllers: List<MediaController>) {
+        mediaControllers.forEach { it.unregisterCallback(mediaCallback) }
+        mediaControllers.clear()
+        controllers.forEach {
+            it.registerCallback(mediaCallback)
+            mediaControllers.add(it)
+        }
+    }
+
+    private fun teardownMedia() {
+        mediaControllers.forEach { it.unregisterCallback(mediaCallback) }
+        mediaControllers.clear()
+        mediaManager?.removeOnActiveSessionsChangedListener(sessionsChangedListener)
+        mediaManager = null
+    }
+
+    private fun sendMedia() {
+        val active = mediaControllers.firstOrNull {
+            it.playbackState?.state == PlaybackState.STATE_PLAYING
+        } ?: mediaControllers.firstOrNull()
+        if (active == null) {
+            CompanionEventBus.send(
+                "media.update",
+                JSONObject().put("playback", "unavailable"),
+            )
+            return
+        }
+        val meta = active.metadata
+        val state = active.playbackState
+        val playback = when (state?.state) {
+            PlaybackState.STATE_PLAYING -> "playing"
+            PlaybackState.STATE_PAUSED -> "paused"
+            else -> "stopped"
+        }
+        CompanionEventBus.send(
+            "media.update",
+            JSONObject()
+                .put("playback", playback)
+                .put(
+                    "title",
+                    meta?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty(),
+                )
+                .put(
+                    "artist",
+                    (meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                        ?: meta?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST))
+                        .orEmpty(),
+                )
+                .put("positionMs", state?.position ?: 0L)
+                .put(
+                    "durationMs",
+                    meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
+                ),
+        )
     }
 
     override fun onCreate() {
@@ -42,12 +134,14 @@ class CompanionService : Service() {
         }
         socket?.close()
         socket = CompanionSocket(token, ::sendSnapshot).also { it.connect() }
+        setupMedia()
         return START_STICKY
     }
 
     override fun onDestroy() {
         socket?.close()
         socket = null
+        teardownMedia()
         if (receiverRegistered) unregisterReceiver(batteryReceiver)
         super.onDestroy()
     }
@@ -57,6 +151,7 @@ class CompanionService : Service() {
     private fun sendSnapshot() {
         sendBattery(registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
         sendDeviceState()
+        sendMedia()
         val enabledListeners = Settings.Secure.getString(
             contentResolver,
             "enabled_notification_listeners",

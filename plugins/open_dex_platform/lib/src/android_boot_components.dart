@@ -182,6 +182,7 @@ class CompanionBootComponent
   Map<String, Object?> _helloData = const {};
   DeviceTelemetry _telemetry = const DeviceTelemetry();
   PermissionState _permissions = const PermissionState();
+  MediaState? _media;
   final Map<String, NotificationItem> _notifications = {};
 
   @override
@@ -197,6 +198,7 @@ class CompanionBootComponent
   BackendStateUpdate get currentUpdate => BackendStateUpdate(
     telemetry: _telemetry,
     permissions: _permissions,
+    media: _media,
     notificationStatus: _permissions.status == LoadStatus.idle
         ? LoadStatus.idle
         : _notifications.isEmpty
@@ -351,6 +353,7 @@ class CompanionBootComponent
     _helloData = const {};
     _telemetry = const DeviceTelemetry();
     _permissions = const PermissionState();
+    _media = null;
     _notifications.clear();
   }
 
@@ -405,6 +408,25 @@ class CompanionBootComponent
           linkLatency: _telemetry.linkLatency,
           throughput: _telemetry.throughput,
           framesPerSecond: _telemetry.framesPerSecond,
+        );
+        break;
+      case 'media.update':
+        final Object? pos = message.data['positionMs'];
+        final Object? dur = message.data['durationMs'];
+        final Object? title = message.data['title'];
+        final Object? artist = message.data['artist'];
+        _media = MediaState(
+          status: LoadStatus.ready,
+          playback: switch (message.data['playback']) {
+            'playing' => PlaybackState.playing,
+            'paused' => PlaybackState.paused,
+            'stopped' => PlaybackState.stopped,
+            _ => PlaybackState.unavailable,
+          },
+          title: title is String && title.isNotEmpty ? title : null,
+          artist: artist is String && artist.isNotEmpty ? artist : null,
+          positionMs: pos is num ? pos.toInt() : null,
+          durationMs: dur is num && dur > 0 ? dur.toInt() : null,
         );
         break;
       case 'permissions.update':

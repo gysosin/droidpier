@@ -1340,6 +1340,7 @@ class OpenDexController implements OpenDexFacade {
         permissions: update.permissions,
         notificationStatus: update.notificationStatus,
         notifications: update.notifications,
+        media: update.media,
       ),
     );
   }

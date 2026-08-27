@@ -317,6 +317,8 @@ class MediaState {
     this.title,
     this.artist,
     this.artwork,
+    this.positionMs,
+    this.durationMs,
   });
 
   final LoadStatus status;
@@ -324,6 +326,12 @@ class MediaState {
   final String? title;
   final String? artist;
   final List<int>? artwork;
+
+  /// Playback position and total length, for the scrubber. The UI extrapolates
+  /// a live position from [positionMs] while [playback] is playing, so the bar
+  /// ticks without the phone streaming a value every second.
+  final int? positionMs;
+  final int? durationMs;
 }
 
 enum PermissionGrant { granted, denied, requiresSettings, unavailable }
