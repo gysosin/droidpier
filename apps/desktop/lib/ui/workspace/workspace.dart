@@ -216,9 +216,36 @@ class _Positioned extends StatelessWidget {
 
   /// Maximised fills the workspace it is given; the shell has already reserved
   /// the menu bar and dock, so "the workspace" is exactly this box.
-  Rect get _rect => window.displayState == WindowDisplayState.maximised
-      ? Offset.zero & workspaceSize
-      : window.geometry.rect;
+  Rect get _rect {
+    if (window.displayState != WindowDisplayState.maximised) {
+      return window.geometry.rect;
+    }
+    // Maximise fills the work area *at the video's own aspect ratio* and
+    // centres the result, rather than taking the whole rectangle and leaving
+    // black bars where a portrait (or otherwise mismatched) phone screen cannot
+    // fill a landscape monitor. The surface then covers the window exactly —
+    // no black empty space, and still no stretch.
+    final WindowSurface? surface = window.surface;
+    if (surface == null ||
+        surface.pixelSize.width <= 0 ||
+        surface.pixelSize.height <= 0) {
+      return Offset.zero & workspaceSize;
+    }
+    final double aspect =
+        surface.pixelSize.width / surface.pixelSize.height;
+    double w = workspaceSize.width;
+    double h = w / aspect;
+    if (h > workspaceSize.height) {
+      h = workspaceSize.height;
+      w = h * aspect;
+    }
+    return Rect.fromLTWH(
+      (workspaceSize.width - w) / 2,
+      (workspaceSize.height - h) / 2,
+      w,
+      h,
+    );
+  }
 
   /// Grab margin around the frame.
   static const double _slop = 8;
