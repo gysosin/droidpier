@@ -101,6 +101,15 @@ class _AppShellState extends State<AppShell> {
   /// snapshot — the widgets below already read it as if it were remote, so the
   /// swap is mechanical.
   final Map<String, WorkspaceWindow> _workspace = <String, WorkspaceWindow>{};
+
+  /// Windows already fitted to their video's aspect ratio (once, when the first
+  /// frame revealed it). Kept so a person can freely resize afterwards.
+  final Set<String> _aspectFitted = <String>{};
+
+  /// The title-bar height the controller subtracts from the window when mapping
+  /// it to a phone-display resolution. Kept in sync so a fitted window's
+  /// *content* matches the video aspect exactly — no black bars.
+  static const double _windowChrome = 34;
   int _nextZ = 1;
 
   bool _settingsOpen = false;
@@ -303,6 +312,34 @@ class _AppShellState extends State<AppShell> {
         );
       }
     }
+
+    // Once a window's first frame reveals the app's aspect ratio, size the
+    // window to it (once). A portrait app then opens in a portrait window and
+    // the phone display stays portrait, instead of the default landscape window
+    // resizing the display wide and greying the app out. Skipped while dragging
+    // or once the person has been given the chance to resize.
+    for (final WindowSessionState session in _s.windows) {
+      final String id = session.id;
+      final WorkspaceWindow? w = _workspace[id];
+      if (w == null || _aspectFitted.contains(id) || _dragging == id) continue;
+      final WindowSurface? surface = w.surface;
+      if (surface == null ||
+          surface.pixelSize.width <= 0 ||
+          surface.pixelSize.height <= 0) {
+        continue;
+      }
+      _aspectFitted.add(id);
+      if (w.displayState != WindowDisplayState.normal) continue;
+      final WindowGeometry fitted = _fitToSurface(surface, approx, w.geometry);
+      if ((fitted.width - w.geometry.width).abs() < 1 &&
+          (fitted.height - w.geometry.height).abs() < 1) {
+        continue;
+      }
+      _workspace[id] = w.copyWith(geometry: fitted);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(widget.facade.moveWindow(id, fitted));
+      });
+    }
     for (final MapEntry<String, WorkspaceWindow> entry in _workspace.entries) {
       if (_s.windows.any((WindowSessionState w) => w.id == entry.key)) continue;
       final WorkspaceWindow gone = entry.value;
@@ -474,6 +511,37 @@ class _AppShellState extends State<AppShell> {
   /// reporting the default it gives every new session.
   static bool _isUnplaced(WindowGeometry g) =>
       g.x == 64 && g.y == 64 && g.width == 640 && g.height == 480;
+
+  /// A window geometry whose *content* (height minus the title bar) matches the
+  /// video's aspect ratio, sized to ~85% of the work area and centred on the
+  /// window's current centre. The surface then fills the window with no black
+  /// bars, and the phone display the controller derives from the content keeps
+  /// the app's own aspect (so a portrait app is never greyed onto a wide
+  /// display).
+  WindowGeometry _fitToSurface(
+    WindowSurface surface,
+    Size workspace,
+    WindowGeometry current,
+  ) {
+    final double aspect =
+        surface.pixelSize.width / surface.pixelSize.height;
+    double contentH = workspace.height * 0.85 - _windowChrome;
+    double w = contentH * aspect;
+    final double maxW = workspace.width * 0.9;
+    if (w > maxW) {
+      w = maxW;
+      contentH = w / aspect;
+    }
+    final double h = contentH + _windowChrome;
+    final double cx = current.x + current.width / 2;
+    final double cy = current.y + current.height / 2;
+    return WindowGeometry(
+      x: cx - w / 2,
+      y: cy - h / 2,
+      width: w,
+      height: h,
+    ).clampedTo(workspace);
+  }
 
   WorkspaceIntents get _intents => WorkspaceIntents(
     fullscreen: _enterFullscreen,
