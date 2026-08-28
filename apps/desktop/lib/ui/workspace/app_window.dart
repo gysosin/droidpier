@@ -91,6 +91,12 @@ class AppWindow extends StatelessWidget {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(DexRadius.panel),
             child: Column(
+              // Stretch, or the body sizes to the portrait video's width and the
+              // semi-transparent window glass — showing the desk — fills the
+              // rest. Stretched, the black letterbox in _Surface covers the full
+              // width, so a maximised portrait app is bordered by black, not the
+              // desk, and the video still keeps its aspect (no stretch).
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 _TitleBar(
                   window: window,
