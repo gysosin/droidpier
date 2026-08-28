@@ -1,6 +1,5 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:open_dex_api/open_dex_api.dart';
 
 import '../motion/dex_motion.dart';
@@ -10,6 +9,7 @@ import '../theme/dex_glass.dart';
 import '../theme/dex_tokens.dart';
 import '../theme/glass.dart';
 import '../util/app_display_name.dart';
+import 'app_glyph.dart';
 
 /// App drawer.
 ///
@@ -379,7 +379,11 @@ class _AppTile extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                _Icon(app: app, shownName: shown, colors: colors),
+                // AppGlyph, not a local Image.memory: it caches one MemoryImage
+                // per package, so the grid does not re-decode (and blink) every
+                // time the shell rebuilds — which media/telemetry updates now do
+                // often.
+                AppGlyph(app: app, size: 40),
                 const SizedBox(height: DexSpace.sm),
                 Text(
                   placeholder ? displayNameFor(app.packageName) : app.label,
@@ -406,73 +410,6 @@ class _AppTile extends StatelessWidget {
     );
   }
 }
-
-class _Icon extends StatelessWidget {
-  const _Icon({
-    required this.app,
-    required this.shownName,
-    required this.colors,
-  });
-
-  final AndroidApplication app;
-
-  /// The name actually displayed, which the lettered fallback must match.
-  /// Taking the letter from the raw label gave every app "C", because every
-  /// label was a `com.…` package name.
-  final String shownName;
-
-  final DexColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    const double size = 40;
-    final List<int>? png = app.iconPng;
-    if (png != null && png.isNotEmpty) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(DexRadius.control),
-        child: Image.memory(
-          Uint8List.fromList(png),
-          width: size,
-          height: size,
-          filterQuality: FilterQuality.medium,
-          // A bad PNG must not take the whole grid down with it.
-          errorBuilder: (_, _, _) =>
-              _LetterTile(name: shownName, colors: colors),
-        ),
-      );
-    }
-    return _LetterTile(name: shownName, colors: colors);
-  }
-}
-
-class _LetterTile extends StatelessWidget {
-  const _LetterTile({required this.name, required this.colors});
-
-  final String name;
-  final DexColors colors;
-
-  @override
-  Widget build(BuildContext context) {
-    final String letter = name.trim().isEmpty
-        ? '?'
-        : name.trim()[0].toUpperCase();
-    return Container(
-      width: 40,
-      height: 40,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: colors.raised,
-        borderRadius: BorderRadius.circular(DexRadius.control),
-        border: Border.all(color: colors.line, width: DexStroke.hairline),
-      ),
-      child: Text(
-        letter,
-        style: DexTheme.data(colors, size: 16, color: colors.muted),
-      ),
-    );
-  }
-}
-
 class _Skeleton extends StatelessWidget {
   const _Skeleton({required this.colors});
 
