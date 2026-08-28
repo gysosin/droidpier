@@ -525,7 +525,10 @@ class _AppShellState extends State<AppShell> {
   ) {
     final double aspect =
         surface.pixelSize.width / surface.pixelSize.height;
-    double contentH = workspace.height * 0.85 - _windowChrome;
+    // 0.78, not the full height: leave room for the floating dock band at the
+    // bottom so a tall portrait window is not forced taller than the work area
+    // (which would push its title bar off the top).
+    double contentH = workspace.height * 0.78 - _windowChrome;
     double w = contentH * aspect;
     final double maxW = workspace.width * 0.9;
     if (w > maxW) {

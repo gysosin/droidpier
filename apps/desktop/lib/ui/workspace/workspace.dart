@@ -218,7 +218,10 @@ class _Positioned extends StatelessWidget {
   /// the menu bar and dock, so "the workspace" is exactly this box.
   Rect get _rect {
     if (window.displayState != WindowDisplayState.maximised) {
-      return window.geometry.rect;
+      // Always clamp to the real work area, so a geometry that arrives
+      // off-screen — from the backend echo, an aspect-fit, or a stale drag —
+      // can never leave the title bar above the top edge, unreachable.
+      return window.geometry.clampedTo(workspaceSize).rect;
     }
     // Maximise fills the work area *at the video's own aspect ratio* and
     // centres the result, rather than taking the whole rectangle and leaving
