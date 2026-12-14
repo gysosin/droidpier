@@ -112,3 +112,7 @@ Original DroidPier code is licensed under [Apache-2.0](LICENSE). Bundled compone
 retain their own licenses; see [NOTICE](NOTICE) and [third-party notices](docs/THIRD_PARTY.md).
 DroidPier builds on Flutter, Android tooling, and scrcpy. It is independent of and
 not endorsed by Google, Samsung, Genymobile, or their affiliated products.
+
+## Author
+
+Built by [Abhishek Thakur](https://xyfo.in), Infrastructure and AI Platform Engineer.
